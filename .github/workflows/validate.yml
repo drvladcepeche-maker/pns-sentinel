@@ -29,6 +29,8 @@ jobs:
         run: deno test supabase/functions/telegram-bot/tests/
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
+      - name: Syntax-check Android worker updater
+        run: bash -n scripts/android-worker-install-update.sh
       - name: Syntax-check vendored Termux bridge
         run: |
           node --check termux-bridge/bridge.mjs
