@@ -18,7 +18,7 @@ On Android 10 / API 29 and lower, `capture_ui` continues to return Accessibility
 1. Confirm that the active Accessibility window belongs to the selected Puzzles & Survival package.
 2. Collect visible, non-editable Accessibility labels.
 3. Confirm the game window is present in the interactive-window list and is active/focused.
-4. Fail closed if any other visible accessibility window intersects the game window.
+4. Fail closed if any other visible accessibility window intersects the game window. The sole exception is a strictly identified Android navigation bar: `TYPE_SYSTEM`, package `com.android.systemui`, exact title `NavigationBar0`, full display width, anchored to the physical bottom edge, and no taller than 10% of display height. Status bar, notification shade, heads-up notifications, control center, keyboards, accessibility overlays, other apps, unknown titles and unknown geometries remain blocking.
 5. On API 30+, capture the default display using `takeScreenshot`.
 6. Validate the game-window bounds against the captured bitmap; reject empty, inverted, negative, or out-of-image bounds without clamping.
 7. Crop the in-memory bitmap to the game-window rectangle before ML Kit receives it.
@@ -98,3 +98,10 @@ No screenshot is persisted as a file. OCR output is returned through the existin
 - Text-only OCR is not enough to identify icons, colors, ownership markers, or game state.
 - No action may be taken based solely on a recognized string. A separate classifier and post-action verification layer are required.
 - Device build and live gameplay validation have not yet been run in this repository workflow.
+
+
+## Android system-window allowlist
+
+The Redmi 10C reports a visible bottom navigation window while the immersive Unity game window spans the display. The guard therefore permits only the exact bottom navigation window signature observed on this device. This is not a package-wide exception for `com.android.systemui`. The pure helper is unit-tested against status-bar, notification-shade, unknown-system-window, keyboard, foreign-package, partial-width, non-bottom and oversized cases. Any unrecognized system window continues to block OCR.
+
+The allowlist is deliberately device/layout-specific. If an OEM update changes the window title or geometry, OCR fails closed until the new window signature is independently inspected and tested.
