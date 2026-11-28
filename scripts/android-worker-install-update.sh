@@ -69,6 +69,9 @@ info "Target: ${MODEL:-unknown}, Android API ${API:-unknown}, serial $SERIAL"
 
 INSTALLED_PATHS="$(adb_cmd shell pm path "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
 [[ "$INSTALLED_PATHS" == package:* ]] || fail "Package is not installed. First install remains a normal user-confirmed operation."
+PATH_COUNT="$(printf '%s\\n' "$INSTALLED_PATHS" | grep -c '^package:' || true)"
+[[ "$PATH_COUNT" == "1" ]] || fail "Installed package has multiple APK splits. Use a separately reviewed split-aware backup/update workflow; refusing a partial backup."
+INSTALLED_APK_PATH="$(printf '%s\\n' "$INSTALLED_PATHS" | sed -n 's/^package://p' | head -n 1)"
 
 BEFORE_DUMP="$(adb_cmd shell dumpsys package "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
 BEFORE_VERSION="$(printf '%s\n' "$BEFORE_DUMP" | sed -n 's/.*versionCode=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
@@ -76,6 +79,20 @@ if [[ "$BEFORE_VERSION" =~ ^[0-9]+$ ]] && (( APK_VERSION < BEFORE_VERSION )); th
   fail "Version downgrade blocked (installed=$BEFORE_VERSION, APK=$APK_VERSION). Build a higher versionCode; automatic -d downgrade is intentionally disabled."
 fi
 info "Version preflight: installed=${BEFORE_VERSION:-unknown}, APK=$APK_VERSION"
+
+# Preserve the currently installed APK before attempting replacement.
+BACKUP_DIR="${BACKUP_DIR:-$HOME/psurvival-worker-backups}"
+mkdir -p "$BACKUP_DIR" || fail "Cannot create APK backup directory: $BACKUP_DIR"
+BACKUP_APK="$BACKUP_DIR/${PACKAGE}-${BEFORE_VERSION:-unknown}-$(date +%Y%m%d-%H%M%S).apk"
+[[ ! -e "$BACKUP_APK" ]] || fail "Backup path already exists; refusing to overwrite: $BACKUP_APK"
+adb_cmd pull "$INSTALLED_APK_PATH" "$BACKUP_APK" >/dev/null || fail "Could not preserve the currently installed APK; update aborted."
+[[ -s "$BACKUP_APK" ]] || fail "Backup APK is empty; update aborted."
+if command -v sha256sum >/dev/null 2>&1; then
+  BACKUP_SHA256="$(sha256sum "$BACKUP_APK" | awk '{print $1}')"
+  info "Rollback APK preserved: $BACKUP_APK (SHA-256: $BACKUP_SHA256)"
+else
+  info "Rollback APK preserved: $BACKUP_APK"
+fi
 
 # Preflight free /data space. Do not delete user data to make room.
 DF="$(adb_cmd shell df -k /data 2>/dev/null | tr -d '\r' | tail -n 1 || true)"
@@ -109,8 +126,8 @@ printf '%s\n' "$INSTALL_OUTPUT" | grep -q '^Success$' || fail "ADB did not repor
 # Confirm exact package/version and service declaration after PackageManager commit.
 AFTER_DUMP="$(adb_cmd shell dumpsys package "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
 AFTER_VERSION="$(printf '%s\n' "$AFTER_DUMP" | sed -n 's/.*versionCode=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
-[[ "$AFTER_VERSION" == "$APK_VERSION" ]] || fail "Installed version verification failed (expected=$APK_VERSION, found=${AFTER_VERSION:-unknown}). Package may have updated; inspect before retrying."
-printf '%s\n' "$AFTER_DUMP" | grep -Fq "$SERVICE" || fail "Updated APK does not declare expected AccessibilityService. Do not uninstall; restore a known-good build over ADB after reviewing the manifest."
+[[ "$AFTER_VERSION" == "$APK_VERSION" ]] || fail "Installed version verification failed (expected=$APK_VERSION, found=${AFTER_VERSION:-unknown}). Package may have updated; rollback APK is at $BACKUP_APK. Inspect before retrying or restore with adb install -r "$BACKUP_APK"."
+printf '%s\n' "$AFTER_DUMP" | grep -Fq "$SERVICE" || fail "Updated APK does not declare expected AccessibilityService. Do not uninstall; rollback APK is at $BACKUP_APK. Restore with adb install -r "$BACKUP_APK" if the backup matches the installed signing identity."
 
 CURRENT="$(adb_cmd shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r' || true)"
 [[ "$CURRENT" == "null" ]] && CURRENT=""
