@@ -1,55 +1,41 @@
-# Android worker installation and Accessibility Service recovery
+# Android worker installation, update recovery, and error handling
 
-This repository uses a dedicated debug package on the Redmi 10C:
+Target package: `com.psurvival.worker.debug`  
+Accessibility component: `com.psurvival.worker.debug/com.psurvival.worker.WorkerAccessibilityService`
 
-- Package: `com.psurvival.worker.debug`
-- Accessibility component: `com.psurvival.worker.debug/com.psurvival.worker.WorkerAccessibilityService`
-
-## Supported deployment paths
-
-### 1. Existing installation: unattended update over an already-authorized ADB connection
-
-Use:
+## Safe update command
 
 ```bash
 bash scripts/android-worker-install-update.sh /path/to/psurvival-worker-debug.apk
 ```
 
-The script:
+The updater requires an existing installation and an already-authorized ADB target. It requires `apkanalyzer` or Android `aapt` to verify the APK application ID and versionCode before installation. It records SHA-256 when `sha256sum` is available, checks version downgrade and available `/data` space, and runs only `adb install -r`.
 
-1. Requires an online, already-authorized ADB target (defaults to `127.0.0.1:5555`; override with `ANDROID_SERIAL`).
-2. Refuses to perform a first-time installation. The first installation remains subject to Android/OEM confirmation.
-3. Uses `adb install -r`, which updates the existing package and preserves its app data when the signing certificate matches.
-4. Confirms that the expected AccessibilityService is declared in the installed package.
-5. Reads the existing `enabled_accessibility_services` list and preserves every other entry.
-6. If the project's exact service component is missing, appends only that component and sets `accessibility_enabled=1` using the already-authorized ADB shell.
-7. Verifies both the secure setting and the active service reported by `dumpsys accessibility`.
+After installation it verifies the installed versionCode, checks that the expected service is declared, preserves the full existing accessibility-service list, restores only this project's previously authorized component if absent, and confirms the service is active through `dumpsys accessibility`.
 
-The script does not disable Android security checks, modify Play Protect/verifier settings, grant unrelated permissions, or enable any other accessibility service. If the OEM refuses the secure-setting write or the service does not become active, the script stops and reports that device-side confirmation may be required.
+## Error matrix and recovery
 
-### 2. Shizuku shell (fallback)
+| Failure | Likely cause | Safe response |
+|---|---|---|
+| ADB offline / unauthorized / no device | Wi-Fi/USB transport lost, ADB authorization revoked, wrong serial | Reconnect the existing authorized transport. If authorization was revoked, confirm it normally on-device. No install retry until target reports `device`. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | APK signed with a different certificate | Stop. Rebuild with the original signing key and verify provenance. Never uninstall automatically; that would erase app data. |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | APK versionCode is lower than installed | Build a higher versionCode. Do not add `-d` automatically. |
+| `INSTALL_FAILED_INSUFFICIENT_STORAGE` / `INSTALL_FAILED_DEXOPT` | Insufficient internal storage or dex optimization failure | Inspect `df -k /data` and system logs; free space manually. Never clear app data or delete package-manager directories automatically. |
+| `INSTALL_FAILED_MISSING_SPLIT` / invalid APK | Incomplete split APK set, damaged or malformed APK | Obtain the correct universal APK or complete split set. A separate reviewed workflow may use `adb install-multiple`; this single-APK script must not guess split membership. |
+| `INSTALL_FAILED_OLDER_SDK`, `NO_MATCHING_ABIS`, CPU ABI error | Build targets a newer Android API or unsupported CPU architecture | Rebuild for the device's minSdk/ABI; do not force installation. |
+| `INSTALL_FAILED_USER_RESTRICTED`, verifier failure/timeout, blocked | OEM policy, USB install restriction, package verifier, pending user action | Resolve through normal Android/OEM UI. Do not disable verifier, Play Protect, or security policy. |
+| Provider / duplicate permission / shared-user conflict | Manifest identity collision with another installed package | Correct the manifest or package identity after review; do not remove unrelated packages. |
+| ADB reports Success but post-check fails | Wrong artifact, service removed/renamed, package state not as expected, service crash | Stop and preserve app data. Inspect package dump, service declaration, accessibility dump and logcat. Restore a known-good signed APK only after confirming it matches the installed signing identity. |
 
-A Shizuku-authorized shell can perform the same narrowly scoped settings operation, provided the Shizuku server is running and the terminal app is authorized. The shell commands are:
+## Retry policy
 
-```bash
-settings get secure enabled_accessibility_services
-settings put secure enabled_accessibility_services "<existing-list>:com.psurvival.worker.debug/com.psurvival.worker.WorkerAccessibilityService"
-settings put secure accessibility_enabled 1
-```
+Only a clearly transient ADB transport failure receives one reconnect and one retry. PackageManager errors are not retried automatically because repeating them cannot repair a signing, version, manifest, storage, policy, or ABI problem. The updater never uses `adb uninstall`, `-d`, `-t`, `-g`, `pm clear`, broad permission grants, or package-manager directory cleanup.
 
-Never replace the entire list with only the worker component; merge it with the current value. The project script currently prefers the already-working ADB transport and does not depend on Shizuku.
+A successful `adb install -r` is not by itself considered success: package version, service declaration, secure setting and active service are checked separately.
 
-### 3. Root
+## Split APKs
 
-A root shell can write the same secure settings. Root is not required for this project and must not be introduced merely to automate updates.
-
-### 4. Android Device Owner / MDM
-
-Device Owner policy can restrict which accessibility services are permitted, but Android's `DevicePolicyManager.setSecureSetting()` does not provide a general mechanism to silently enable a third-party accessibility service. Do not provision the personal Redmi as a managed device solely for this task.
-
-### 5. Normal Android Settings UI
-
-For first installation, a new device, a revoked ADB authorization, or an OEM restriction that blocks shell writes, open the system Accessibility Settings page and enable the service through the normal user-controlled flow. This is the supported fallback, not a failure to automate an already authorized update.
+Android platform-tools documents `install-multiple` for a complete set of APK splits. Do not pass only `base.apk` when configuration splits are required. Keep split installation as a separate explicit workflow that validates a common package name, version and signing identity across every APK.
 
 ## Current Redmi 10C baseline (2026-11-28)
 
@@ -57,13 +43,10 @@ For first installation, a new device, a revoked ADB authorization, or an OEM res
 - Android API: 33
 - ADB target: `127.0.0.1:5555`
 - Debug package installed: `com.psurvival.worker.debug`
-- Accessibility component listed in secure settings: yes
-- Global accessibility enabled: yes
+- Accessibility component currently enabled and active
 - ADB shell UID: `2000(shell)`
-- Shizuku from Termux: connection timed out during this check; not currently the preferred transport
-
-The installer was syntax/flow tested with a mocked ADB executable on the connected Termux environment. A real APK update and a forced service-recovery path have not yet been run by this script.
+- Shizuku from Termux timed out; ADB remains the preferred transport
 
 ## Security boundary
 
-An AccessibilityService can inspect UI content and perform gestures. Enable only this exact project component, preserve other enabled services, and never treat ADB/Shizuku shell access as permission to enable unrelated services. Do not automate first-time user confirmation or disable platform security controls.
+First install, revoked ADB authorization, and OEM-blocked operations may require normal user confirmation. Never bypass Play Protect/package verification, silently grant unrelated access, remove the app to force an update, or delete user data. If an update fails, leave the previous installation intact and report the exact PackageManager error.
