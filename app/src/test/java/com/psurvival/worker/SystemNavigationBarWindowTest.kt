@@ -24,7 +24,11 @@ class SystemNavigationBarWindowTest {
         assertTrue(allowed())
     }
 
-    @Test fun acceptsRootlessSystemNavigationBarWhenAndroidOmitsWindowRoot() {\n        assertTrue(allowed(packageName = ""))\n    }\n\n    @Test fun rejectsStatusBarAtTop() {
+    @Test fun acceptsRootlessSystemNavigationBarWhenAndroidOmitsWindowRoot() {
+        assertTrue(allowed(packageName = ""))
+    }
+
+    @Test fun rejectsStatusBarAtTop() {
         assertFalse(allowed(title = "StatusBar", top = 0, bottom = 49))
     }
 
