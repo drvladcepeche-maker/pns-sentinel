@@ -83,7 +83,7 @@ info "Version preflight: installed=${BEFORE_VERSION:-unknown}, APK=$APK_VERSION"
 # Preserve the currently installed APK before attempting replacement.
 BACKUP_DIR="${BACKUP_DIR:-$HOME/psurvival-worker-backups}"
 mkdir -p "$BACKUP_DIR" || fail "Cannot create APK backup directory: $BACKUP_DIR"
-BACKUP_APK="$BACKUP_DIR/${PACKAGE}-${BEFORE_VERSION:-unknown}-$(date +%Y%m%d-%H%M%S).apk"
+BACKUP_APK="$BACKUP_DIR/${PACKAGE}-${BEFORE_VERSION:-unknown}-$(date +%Y%m%d-%H%M%S)-$.apk"
 [[ ! -e "$BACKUP_APK" ]] || fail "Backup path already exists; refusing to overwrite: $BACKUP_APK"
 adb_cmd pull "$INSTALLED_APK_PATH" "$BACKUP_APK" >/dev/null || fail "Could not preserve the currently installed APK; update aborted."
 [[ -s "$BACKUP_APK" ]] || fail "Backup APK is empty; update aborted."
