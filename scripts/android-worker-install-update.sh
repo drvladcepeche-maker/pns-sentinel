@@ -22,6 +22,21 @@ command -v "$ADB_BIN" >/dev/null 2>&1 || fail "adb is not installed or not on PA
 
 adb_cmd() { "$ADB_BIN" -s "$SERIAL" "$@"; }
 
+classify_install_error() {
+  local output="$1"
+  case "$output" in
+    *INSTALL_FAILED_UPDATE_INCOMPATIBLE*|*signatures\ do\ not\ match*) printf 'Signing-certificate mismatch. Keep the installed app/data; rebuild APK with the original signing key. Never auto-uninstall. Details: %s' "$output" ;;
+    *INSTALL_FAILED_VERSION_DOWNGRADE*) printf 'Version downgrade rejected. Increase versionCode; automatic -d is disabled. Details: %s' "$output" ;;
+    *INSTALL_FAILED_INSUFFICIENT_STORAGE*|*INSTALL_FAILED_DEXOPT*) printf 'Storage/DEX optimization failure. Check df -k /data and logs; updater will not delete data. Details: %s' "$output" ;;
+    *INSTALL_FAILED_MISSING_SPLIT*|*INSTALL_FAILED_INVALID_APK*) printf 'Invalid or incomplete APK/split set. Obtain the complete universal APK or all splits and use a reviewed install-multiple workflow. Details: %s' "$output" ;;
+    *INSTALL_FAILED_OLDER_SDK*|*INSTALL_FAILED_NEWER_SDK*|*INSTALL_FAILED_NO_MATCHING_ABIS*|*INSTALL_FAILED_CPU_ABI_INCOMPATIBLE*) printf 'APK is incompatible with Android SDK/CPU ABI. Build for this device. Details: %s' "$output" ;;
+    *INSTALL_FAILED_USER_RESTRICTED*|*INSTALL_FAILED_VERIFICATION_FAILURE*|*INSTALL_FAILED_VERIFICATION_TIMEOUT*|*INSTALL_FAILED_ABORTED*|*INSTALL_FAILED_BLOCKED*) printf 'Android/OEM policy or package verifier blocked installation. Resolve through normal device controls; no security bypass is attempted. Details: %s' "$output" ;;
+    *INSTALL_FAILED_CONFLICTING_PROVIDER*|*INSTALL_FAILED_DUPLICATE_PERMISSION*|*INSTALL_FAILED_SHARED_USER_INCOMPATIBLE*) printf 'Manifest/permission identity conflict. Correct package manifest; do not remove another app automatically. Details: %s' "$output" ;;
+    *) printf 'ADB/PackageManager update failed. Preserve installed app and inspect exact output/logcat before retrying. Details: %s' "$output" ;;
+  esac
+}
+
+
 # Require a manifest parser so a wrong APK cannot be installed under this workflow.
 APK_ID=""
 APK_VERSION=""
@@ -118,16 +133,3 @@ ACCESSIBILITY="$(adb_cmd shell dumpsys accessibility 2>/dev/null | tr -d '\r' ||
 printf '%s\n' "$ACCESSIBILITY" | grep -Fq "$SERVICE" || fail "Setting is present but Android has not confirmed the service active. Inspect Accessibility Settings and service crash logs."
 info "SUCCESS: package $PACKAGE versionCode=$APK_VERSION installed; expected AccessibilityService is active."
 
-classify_install_error() {
-  local output="$1"
-  case "$output" in
-    *INSTALL_FAILED_UPDATE_INCOMPATIBLE*|*signatures\ do\ not\ match*) printf 'Signing-certificate mismatch. Keep the installed app/data; rebuild APK with the original signing key. Never auto-uninstall. Details: %s' "$output" ;;
-    *INSTALL_FAILED_VERSION_DOWNGRADE*) printf 'Version downgrade rejected. Increase versionCode; automatic -d is disabled. Details: %s' "$output" ;;
-    *INSTALL_FAILED_INSUFFICIENT_STORAGE*|*INSTALL_FAILED_DEXOPT*) printf 'Storage/DEX optimization failure. Check df -k /data and logs; updater will not delete data. Details: %s' "$output" ;;
-    *INSTALL_FAILED_MISSING_SPLIT*|*INSTALL_FAILED_INVALID_APK*) printf 'Invalid or incomplete APK/split set. Obtain the complete universal APK or all splits and use a reviewed install-multiple workflow. Details: %s' "$output" ;;
-    *INSTALL_FAILED_OLDER_SDK*|*INSTALL_FAILED_NEWER_SDK*|*INSTALL_FAILED_NO_MATCHING_ABIS*|*INSTALL_FAILED_CPU_ABI_INCOMPATIBLE*) printf 'APK is incompatible with Android SDK/CPU ABI. Build for this device. Details: %s' "$output" ;;
-    *INSTALL_FAILED_USER_RESTRICTED*|*INSTALL_FAILED_VERIFICATION_FAILURE*|*INSTALL_FAILED_VERIFICATION_TIMEOUT*|*INSTALL_FAILED_ABORTED*|*INSTALL_FAILED_BLOCKED*) printf 'Android/OEM policy or package verifier blocked installation. Resolve through normal device controls; no security bypass is attempted. Details: %s' "$output" ;;
-    *INSTALL_FAILED_CONFLICTING_PROVIDER*|*INSTALL_FAILED_DUPLICATE_PERMISSION*|*INSTALL_FAILED_SHARED_USER_INCOMPATIBLE*) printf 'Manifest/permission identity conflict. Correct package manifest; do not remove another app automatically. Details: %s' "$output" ;;
-    *) printf 'ADB/PackageManager update failed. Preserve installed app and inspect exact output/logcat before retrying. Details: %s' "$output" ;;
-  esac
-}
