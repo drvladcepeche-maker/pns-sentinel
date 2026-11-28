@@ -15,6 +15,15 @@ android {
         versionName = "0.1.4"
     }
 
+    // Keep CI/debug installs side-by-side with an existing user installation.
+    // Debug signing keys are ephemeral on hosted runners, so a debug APK must
+    // not attempt to update the production package.
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
