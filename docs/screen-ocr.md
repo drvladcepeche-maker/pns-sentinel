@@ -18,7 +18,7 @@ On Android 10 / API 29 and lower, `capture_ui` continues to return Accessibility
 1. Confirm that the active Accessibility window belongs to the selected Puzzles & Survival package.
 2. Collect visible, non-editable Accessibility labels.
 3. Confirm the game window is present in the interactive-window list and is active/focused.
-4. Fail closed if any other visible accessibility window intersects the game window. The sole exception is a strictly identified Android navigation bar: `TYPE_SYSTEM`, package `com.android.systemui`, exact title `NavigationBar0`, full display width, anchored to the physical bottom edge, and no taller than 10% of display height. Status bar, notification shade, heads-up notifications, control center, keyboards, accessibility overlays, other apps, unknown titles and unknown geometries remain blocking.
+4. Fail closed if any other visible accessibility window intersects the game window. The sole exception is a strictly identified Android navigation bar: `TYPE_SYSTEM`, system window type, either package `com.android.systemui` or a null accessibility root (as Android may expose for system bars), exact title `NavigationBar0`, full display width, anchored to the physical bottom edge, and no taller than 10% of display height. Status bar, notification shade, heads-up notifications, control center, keyboards, accessibility overlays, other apps, unknown titles and unknown geometries remain blocking.
 5. On API 30+, capture the default display using `takeScreenshot`.
 6. Validate the game-window bounds against the captured bitmap; reject empty, inverted, negative, or out-of-image bounds without clamping.
 7. Crop the in-memory bitmap to the game-window rectangle before ML Kit receives it.
