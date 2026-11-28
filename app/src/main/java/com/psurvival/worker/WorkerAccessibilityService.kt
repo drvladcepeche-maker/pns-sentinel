@@ -15,6 +15,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -433,7 +434,21 @@ class WorkerAccessibilityService : AccessibilityService() {
                 } finally {
                     windowRoot?.recycle()
                 }
-                if (packageName != selectedPackage && packageName != "com.global.ztmslg") {
+                val isKnownNavigationBar = SystemNavigationBarWindow.isAllowed(
+                    windowType = window.type,
+                    packageName = packageName,
+                    title = window.title?.toString().orEmpty(),
+                    left = bounds.left,
+                    top = bounds.top,
+                    right = bounds.right,
+                    bottom = bounds.bottom,
+                    displayWidth = displayMetrics.widthPixels,
+                    displayHeight = displayMetrics.heightPixels
+                )
+                if (packageName != selectedPackage &&
+                    packageName != "com.global.ztmslg" &&
+                    !isKnownNavigationBar
+                ) {
                     return false
                 }
             }
