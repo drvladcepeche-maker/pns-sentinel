@@ -9,7 +9,7 @@ Accessibility component: `com.psurvival.worker.debug/com.psurvival.worker.Worker
 bash scripts/android-worker-install-update.sh /path/to/psurvival-worker-debug.apk
 ```
 
-The updater requires an existing installation and an already-authorized ADB target. It requires `apkanalyzer` or Android `aapt` to verify the APK application ID and versionCode before installation. It records SHA-256 when `sha256sum` is available, checks version downgrade and available `/data` space, and runs only `adb install -r`.
+The updater requires an existing installation and an already-authorized ADB target. It requires `apkanalyzer` or Android `aapt` to verify the APK application ID and versionCode before installation. It records SHA-256 when `sha256sum` is available, checks version downgrade and available `/data` space, and runs only `adb install -r`. Before replacement it pulls the currently installed APK into `$HOME/psurvival-worker-backups` (override with `BACKUP_DIR`). It aborts if the installed package is split into multiple APKs or if the backup cannot be verified as a non-empty file.
 
 After installation it verifies the installed versionCode, checks that the expected service is declared, preserves the full existing accessibility-service list, restores only this project's previously authorized component if absent, and confirms the service is active through `dumpsys accessibility`.
 
@@ -31,7 +31,7 @@ After installation it verifies the installed versionCode, checks that the expect
 
 Only a clearly transient ADB transport failure receives one reconnect and one retry. PackageManager errors are not retried automatically because repeating them cannot repair a signing, version, manifest, storage, policy, or ABI problem. The updater never uses `adb uninstall`, `-d`, `-t`, `-g`, `pm clear`, broad permission grants, or package-manager directory cleanup.
 
-A successful `adb install -r` is not by itself considered success: package version, service declaration, secure setting and active service are checked separately.
+A successful `adb install -r` is not by itself considered success: package version, service declaration, secure setting and active service are checked separately. If a post-install check fails, the preserved APK path is printed; after reviewing the cause, restore it with `adb install -r /path/to/backup.apk` (only if it has the same signing identity).
 
 ## Split APKs
 
