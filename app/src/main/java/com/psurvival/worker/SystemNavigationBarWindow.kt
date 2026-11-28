@@ -26,7 +26,11 @@ internal object SystemNavigationBarWindow {
         displayHeight: Int
     ): Boolean {
         if (windowType != AccessibilityWindowInfo.TYPE_SYSTEM) return false
-        if (packageName != SYSTEM_UI_PACKAGE || title != NAVIGATION_BAR_TITLE) return false
+        // Some Android builds expose a null accessibility root for system-owned bars.
+        // In that case the exact system-window type + title + strict edge geometry
+        // is the available identity; do not accept any non-empty foreign package.
+        if (packageName.isNotEmpty() && packageName != SYSTEM_UI_PACKAGE) return false
+        if (title != NAVIGATION_BAR_TITLE) return false
         if (displayWidth <= 0 || displayHeight <= 0) return false
         if (left != 0 || right != displayWidth || bottom != displayHeight) return false
         val height = bottom - top
