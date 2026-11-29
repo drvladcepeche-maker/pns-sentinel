@@ -337,6 +337,12 @@ class WorkerAccessibilityService : AccessibilityService() {
         val configuredWorkerId = getSharedPreferences("worker", MODE_PRIVATE)
             .getString("worker_id", "").orEmpty().trim()
         if (configuredWorkerId.isNotEmpty()) body.put("worker_id", configuredWorkerId)
+        val packageName = applicationContext.packageName
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        body.put("client_package", packageName)
+        body.put("client_version", packageInfo.versionName ?: "unknown")
+        @Suppress("DEPRECATION")
+        body.put("client_version_code", packageInfo.versionCode)
         val connection = URL("https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/psurvival-worker")
             .openConnection() as HttpURLConnection
         try {
