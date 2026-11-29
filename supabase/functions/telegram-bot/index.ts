@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
 import { validateDailySteps } from "./daily_steps.ts";
+import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
 
@@ -180,14 +181,6 @@ async function setProfileSetting(telegramUserId: number, key: string, rawValue: 
     : "Сохранён пакет игры: " + String(value) + ".";
 }
 
-const SCENARIOS: Record<string, { title: string; points: string[] }> = {
-  launch: { title: "Запуск игры", points: [] },
-  daily_rewards: { title: "Ежедневные награды", points: ["daily_rewards"] },
-  alliance: { title: "Альянс", points: ["alliance"] },
-  tavern: { title: "Таверна Ноя", points: ["tavern"] },
-  mail: { title: "Почта", points: ["mail"] },
-};
-
 async function savePoint(telegramUserId: number, name: string, x: number, y: number): Promise<void> {
   const settings = await readProfileSettings(telegramUserId);
   const points = settings.points && typeof settings.points === "object" && !Array.isArray(settings.points)
@@ -234,7 +227,7 @@ function formatJobSummary(job: StoredJob): string {
   return line + "\n  UI: " + visible.join(" · ");
 }
 
-async function enqueueDailyJob(telegramUserId: number, chatId: number, updateId: number, steps: unknown[]): Promise<StoredJob> {
+async function enqueueDailyJob(telegramUserId: number, chatId: number, updateId: number, steps: unknown[], scenarioName = "custom"): Promise<StoredJob> {
   const idempotencyKey = `telegram_update_${updateId}`;
   const rows = await databaseRequest<StoredJob[]>(
     "psurvival_bot_jobs?on_conflict=telegram_user_id,idempotency_key",
@@ -243,7 +236,7 @@ async function enqueueDailyJob(telegramUserId: number, chatId: number, updateId:
       telegram_user_id: telegramUserId,
       chat_id: chatId,
       task_type: "daily_routine",
-      payload: { requested_via: "telegram", steps },
+      payload: { requested_via: "telegram", scenario: scenarioName, steps },
       status: "queued",
       idempotency_key: idempotencyKey,
     }],
@@ -487,7 +480,7 @@ Deno.serve(async (req: Request) => {
       reply = "Бот подключён. Это облачный прототип для Puzzles & Survival. Используй /help для списка команд.";
       break;
     case "help":
-      reply = "Команды бота:\n/start — проверить подключение\n/help — список команд\n/status — проверить облачный вебхук\n/settings — показать сохранённые настройки\n/set — изменить настройку\n/tasks — последние задания\n/daily — поставить сохранённый сценарий в очередь\n/scenarios — список готовых сценариев\n/scenario <имя> — запустить сценарий\n/point <имя> <x> <y> — откалибровать точку\n/register_worker — зарегистрировать Android-исполнитель\n/rotate_worker — перевыпустить токен исполнителя\n/about — возможности прототипа\n/telegram_match — проверить номера контактов через серверную MTProto-сессию (только владелец)\n/telegram_status — состояние проверки контактов\n/sherlock <username> — поиск публичных профилей по username\n/sherlock_status — последние поисковые задания Sherlock\n/sherlock_history — история поисков Sherlock";
+      reply = "Команды бота:\n/start — проверить подключение\n/help — список команд\n/status — проверить облачный вебхук\n/settings — показать сохранённые настройки\n/set — изменить настройку\n/tasks — последние задания\n/daily — поставить сохранённый сценарий в очередь\n/scenarios — список готовых сценариев\n/scenario <имя> — запустить готовый сценарий\n/point <имя> <x> <y> — откалибровать точку\n/register_worker — зарегистрировать Android-исполнитель\n/rotate_worker — перевыпустить токен исполнителя\n/about — возможности прототипа\n/telegram_match — проверить номера контактов через серверную MTProto-сессию (только владелец)\n/telegram_status — состояние проверки контактов\n/sherlock <username> — поиск публичных профилей по username\n/sherlock_status — последние поисковые задания Sherlock\n/sherlock_history — история поисков Sherlock";
       break;
     case "settings": {
       if (telegramUserId === undefined || !serviceKey()) {
@@ -541,35 +534,48 @@ Deno.serve(async (req: Request) => {
       catch { reply = "Не удалось сохранить точку в Supabase."; }
       break;
     }
-    case "scenarios":
-      reply = "Сценарии (для точек сначала нужна калибровка):\n" +
-        Object.entries(SCENARIOS).map(([name, item]) => `• ${name} — ${item.title}`).join("\n") +
-        "\nКалибровка: /point daily_rewards x y, /point alliance x y, /point tavern x y, /point mail x y. Значения x/y — 0–10000.";
+    case "scenarios": {
+      const packageName = "com.global.ztmslg";
+      reply = "Готовые безопасные сценарии (только навигация и чтение):\\n" +
+        listScenarioNames().map((name) => {
+          const scenario = SCENARIOS[name];
+          const steps = buildScenario(name, packageName) ?? [];
+          return `• ${name} — ${scenario.title} (${steps.length} шагов)\\n  ${scenario.description}`;
+        }).join("\\n") +
+        "\\nЗапуск: /scenario <имя>. Для статуса задания: /tasks.";
       break;
+    }
     case "scenario": {
-      if (telegramUserId === undefined || !serviceKey()) { reply = "Очередь заданий недоступна."; break; }
-      const name = text.replace(/^\/scenario(?:@[a-z0-9_]+)?\s*/i, "").trim().toLowerCase();
+      if (telegramUserId === undefined || chatId !== telegramUserId || !serviceKey()) {
+        reply = "Запуск сценариев доступен только в личном чате при подключённом хранилище.";
+        break;
+      }
+      const name = text.replace(/^\\/scenario(?:@[a-z0-9_]+)?\\s*/i, "").trim().toLowerCase();
       const scenario = SCENARIOS[name];
-      if (!scenario) { reply = "Неизвестный сценарий. Используй /scenarios."; break; }
+      if (!scenario) {
+        reply = "Неизвестный сценарий. Используй /scenarios; задание не создано.";
+        break;
+      }
       try {
         const settings = await readProfileSettings(telegramUserId);
-        const points = settings.points && typeof settings.points === "object" && !Array.isArray(settings.points)
-          ? settings.points as Record<string, unknown> : {};
-        const missing = scenario.points.filter((point) => !points[point] || typeof points[point] !== "object");
-        if (missing.length) {
-          reply = `Сценарий ${name} не поставлен в очередь: не откалиброваны точки ${missing.join(", ")}.\nОткрой игру и отправь /point <имя> <x> <y> для каждой точки. Координаты — доли экрана 0–10000; точные координаты определяешь ты на устройстве.`;
+        const packageName = typeof settings.game_package === "string" && settings.game_package.trim()
+          ? settings.game_package.trim()
+          : "com.global.ztmslg";
+        const steps = buildScenario(name, packageName);
+        if (!steps) {
+          reply = "Не удалось собрать сценарий. Задание не создано.";
           break;
         }
-        const packageName = typeof settings.game_package === "string" ? settings.game_package : "com.global.ztmslg";
-        const steps: unknown[] = [{ type: "launch_app", package_name: packageName }, { type: "wait", duration_ms: 5000 }];
-        for (const pointName of scenario.points) {
-          const point = points[pointName] as Record<string, unknown>;
-          steps.push({ type: "tap_relative", x: point.x, y: point.y });
-          steps.push({ type: "wait", duration_ms: 1500 });
+        const validation = validateDailySteps(steps, packageName);
+        if (validation) {
+          reply = "Сценарий не прошёл проверку безопасности: " + validation + " Задание не создано.";
+          break;
         }
-        const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps);
-        reply = `Сценарий ${name} (${scenario.title}) поставлен в очередь. ID: ${job.id}; статус: ${job.status}.\nОн выполнит запуск игры и нажатие по откалиброванной точке входа. Дальнейшие действия внутри экранов нужно калибровать отдельно.`;
-      } catch { reply = "Не удалось создать сценарий. Проверь Supabase и повтори попытку."; }
+        const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps, name);
+        reply = `Сценарий «${scenario.title}» поставлен в очередь. ID: ${job.id}; статус: ${job.status}; шагов: ${steps.length}.\\nРежим: только навигация и чтение. Результат выполнения смотри в /tasks.`;
+      } catch {
+        reply = "Не удалось создать сценарий. Проверь Supabase и повтори попытку.";
+      }
       break;
     }
     case "tasks": {
