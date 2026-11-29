@@ -22,3 +22,14 @@ export function isPrivateTelegramChat(
     Number.isSafeInteger(telegramUserId) &&
     chatId === telegramUserId;
 }
+
+
+const PRIVATE_ONLY_COMMANDS = new Set([
+  "myid", "settings", "set", "point", "scenario", "worker_status", "tasks", "daily",
+  "register_worker", "rotate_worker", "telegram_match", "telegram_status",
+  "sherlock", "sherlock_status", "sherlock_history",
+]);
+
+export function requiresPrivateChat(command: string): boolean {
+  return PRIVATE_ONLY_COMMANDS.has(command.toLowerCase());
+}
