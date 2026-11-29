@@ -121,8 +121,12 @@ jobs:
                 },
               }),
             });
-            if (!response.ok) {
-              throw new Error(`Graphify MCP protocol response should use HTTP 200, got ${response.status}`);
+            if (response.status === 401) {
+              // The edge gateway may reject the request before it reaches JSON-RPC.
+              continue;
+            }
+            if (response.status !== 200) {
+              throw new Error(`Graphify MCP should reject auth at HTTP or JSON-RPC layer, got HTTP ${response.status}`);
             }
             const payload = await response.json();
             if (payload?.error?.code !== -32001) {
