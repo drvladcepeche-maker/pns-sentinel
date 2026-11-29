@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
+import { validateDailySteps } from "./daily_steps.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
 
@@ -151,84 +152,32 @@ async function readProfileSettings(telegramUserId: number): Promise<ProfileSetti
   return rows[0]?.settings ?? {};
 }
 
-function validateDailySteps(value: unknown): string | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 30) {
-    return "daily_steps должен быть JSON-массивом из 1–30 шагов.";
-  }
-  for (const [index, step] of value.entries()) {
-    if (!step || typeof step !== "object" || Array.isArray(step)) return `Шаг ${index + 1}: ожидается JSON-объект.`;
-    const item = step as Record<string, unknown>;
-    switch (item.type) {
-      case "wait":
-        if (typeof item.duration_ms !== "number" || !Number.isInteger(item.duration_ms) || item.duration_ms < 250 || item.duration_ms > 10000) {
-          return `Шаг ${index + 1}: duration_ms должен быть целым числом 250–10000.`;
-        }
-        break;
-      case "back":
-        break;
-      case "tap_text":
-        if (typeof item.text !== "string" || !item.text.trim() || item.text.length > 120) return `Шаг ${index + 1}: нужен text длиной до 120 символов.`;
-        break;
-      case "tap_description":
-        if (typeof item.description !== "string" || !item.description.trim() || item.description.length > 120) return `Шаг ${index + 1}: нужен description длиной до 120 символов.`;
-        break;
-      case "tap_coordinates":
-      case "tap_relative":
-        if (!Number.isInteger(item.x) || !Number.isInteger(item.y) || (item.x as number) < 0 || (item.y as number) < 0 || (item.x as number) > 10000 || (item.y as number) > 10000) {
-          return `Шаг ${index + 1}: x и y должны быть целыми координатами 0–10000.`;
-        }
-        break;
-      case "tap_point":
-        if (typeof item.name !== "string" || !/^[a-z0-9_]{1,40}$/.test(item.name)) return `Шаг ${index + 1}: tap_point требует name.`;
-        if (!Number.isInteger(item.x) || !Number.isInteger(item.y) || (item.x as number) < 0 || (item.y as number) < 0 || (item.x as number) > 10000 || (item.y as number) > 10000) {
-          return `Шаг ${index + 1}: tap_point требует x и y в диапазоне 0–10000.`;
-        }
-        break;
-      case "swipe":
-        for (const coordinate of ["start_x", "start_y", "end_x", "end_y"]) {
-          if (!Number.isInteger(item[coordinate]) || (item[coordinate] as number) < 0 || (item[coordinate] as number) > 10000) return `Шаг ${index + 1}: swipe требует координаты 0–10000.`;
-        }
-        if (item.duration_ms !== undefined && (!Number.isInteger(item.duration_ms) || (item.duration_ms as number) < 100 || (item.duration_ms as number) > 10000)) return `Шаг ${index + 1}: duration_ms должен быть 100–10000.`;
-        break;
-      case "capture_ui":
-        break;
-      case "launch_app":
-        if (typeof item.package_name !== "string" || !/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(item.package_name)) {
-          return `Шаг ${index + 1}: package_name должен быть идентификатором Android-пакета.`;
-        }
-        break;
-      default:
-        return `Шаг ${index + 1}: неизвестный тип. Допустимы wait, back, tap_text, tap_description, tap_coordinates, tap_relative, tap_point, swipe, capture_ui, launch_app.`;
-    }
-  }
-  return null;
-}
-
 async function setProfileSetting(telegramUserId: number, key: string, rawValue: string): Promise<string> {
+  if (key !== "game_package" && key !== "daily_steps") return "Допустимые ключи: game_package, daily_steps."; 
+  const settings = await readProfileSettings(telegramUserId);
   let value: unknown;
   if (key === "game_package") {
-    if (!/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(rawValue)) return "game_package должен быть идентификатором Android-пакета.";
+    if (!/^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$/.test(rawValue)) return "game_package должен быть идентификатором Android-пакета."; 
     value = rawValue;
-  } else if (key === "daily_steps") {
-    try { value = JSON.parse(rawValue); } catch { return "daily_steps должен содержать корректный JSON-массив."; }
-    const validation = validateDailySteps(value);
-    if (validation) return validation;
   } else {
-    return "Допустимые ключи: game_package, daily_steps.";
+    try { value = JSON.parse(rawValue); } catch { return "daily_steps должен содержать корректный JSON-массив."; }
+    const selectedGamePackage = typeof settings.game_package === "string" && settings.game_package.trim()
+      ? settings.game_package.trim()
+      : "com.global.ztmslg";
+    const validation = validateDailySteps(value, selectedGamePackage);
+    if (validation) return validation;
   }
-
-  const settings = await readProfileSettings(telegramUserId);
   settings[key] = value;
-  const query = new URLSearchParams({ telegram_user_id: `eq.${telegramUserId}` });
+  const query = new URLSearchParams({ telegram_user_id: "eq." + telegramUserId });
   const updated = await databaseRequest<Array<{ telegram_user_id: number }>>(
-    `psurvival_bot_profiles?${query.toString()}`,
+    "psurvival_bot_profiles?" + query.toString(),
     "PATCH",
     { settings, updated_at: new Date().toISOString() },
   );
   if (!updated?.length) throw new Error("profile_setting_update_failed");
   return key === "daily_steps"
-    ? `Сохранён сценарий из ${(value as unknown[]).length} шагов.`
-    : `Сохранён пакет игры: ${String(value)}.`;
+    ? "Сохранён сценарий из " + (value as unknown[]).length + " шагов."
+    : "Сохранён пакет игры: " + String(value) + ".";
 }
 
 const SCENARIOS: Record<string, { title: string; points: string[] }> = {
