@@ -24,8 +24,8 @@ android {
         applicationId = "com.psurvival.worker.migrated"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1-migration"
+        versionCode = 3
+        versionName = "1.0.2-migration-ocr"
     }
 
     buildTypes {
@@ -35,7 +35,7 @@ android {
         }
     }
 
-    compileOptions {
+    buildTypes {\n        getByName("release") {\n            signingConfig = signingConfigs.getByName("migrationRelease")\n            isMinifyEnabled = false\n        }\n    }\n\n    compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
