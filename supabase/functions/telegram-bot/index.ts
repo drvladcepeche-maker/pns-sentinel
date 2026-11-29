@@ -573,7 +573,7 @@ Deno.serve(async (req: Request) => {
           reply = "Сценарий не прошёл проверку безопасности: " + validation + " Задание не создано.";
           break;
         }
-        const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps, name);
+        const job = await enqueueDailyJob(telegramUserId, telegramUserId, updateId, steps, name);
         reply = `Сценарий «${scenario.title}» поставлен в очередь. ID: ${job.id}; статус: ${job.status}; шагов: ${steps.length}.\nРежим: только навигация и чтение. Результат выполнения смотри в /tasks.`;
       } catch {
         reply = "Не удалось создать сценарий. Проверь Supabase и повтори попытку.";
