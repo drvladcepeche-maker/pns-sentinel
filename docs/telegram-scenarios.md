@@ -27,7 +27,7 @@ The four section-inspection tasks use a unique OCR word target, require a confid
 
 All built-in tasks are navigation and observation only. They do not claim rewards, upgrade buildings, train troops, spend resources or premium currency, purchase items, start battles, move units, change hero formations, or send alliance messages. The Android Worker independently pins every built-in task's exact step sequence, OCR word, waits, screen assertions and selected game package. The selected-game foreground guard remains mandatory at every interaction and capture boundary.
 
-A Telegram acknowledgement means only that a task was queued. Use `/tasks` for the execution result. The UI/OCR report is evidence of what was visible, not proof of hidden game state.
+A Telegram acknowledgement means only that a task was queued. Use `/tasks` for the execution result. The bot reports the scenario name, terminal status, executed step count, recognized screen categories and OCR text from the captured screens. The UI/OCR report is evidence of what was visible, not proof of hidden game state.
 
 ## Existing verified route
 
