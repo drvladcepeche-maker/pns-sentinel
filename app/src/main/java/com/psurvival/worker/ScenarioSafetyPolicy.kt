@@ -1,0 +1,79 @@
+package com.psurvival.worker
+
+import org.json.JSONArray
+
+/**
+ * Defense-in-depth validation for Telegram built-in presets.
+ * Custom routines retain the existing user-configured step support. Named presets
+ * are pinned to reviewed step sequences so altered payloads cannot silently change them.
+ */
+internal object ScenarioSafetyPolicy {
+    private data class Preset(
+        val stepTypes: List<String>,
+        val tapCoordinates: Map<Int, Pair<Int, Int>> = emptyMap(),
+        val screenAssertions: Map<Int, String> = emptyMap(),
+        val waits: Map<Int, Long> = emptyMap(),
+    )
+
+    private val presets = mapOf(
+        "city_check" to Preset(
+            stepTypes = listOf("launch_app", "wait", "assert_screen", "capture_ui"),
+            screenAssertions = mapOf(2 to "city"),
+            waits = mapOf(1 to 8_000L),
+        ),
+        "screen_snapshot" to Preset(
+            stepTypes = listOf("launch_app", "wait", "capture_ui"),
+            waits = mapOf(1 to 8_000L),
+        ),
+        "shooter_camp_roundtrip" to Preset(
+            stepTypes = listOf(
+                "launch_app", "wait", "assert_screen", "tap_coordinates",
+                "wait", "tap_coordinates", "wait", "assert_screen",
+                "capture_ui", "back", "back", "wait", "tap_coordinates",
+                "wait", "assert_screen", "capture_ui",
+            ),
+            tapCoordinates = mapOf(
+                3 to (363 to 625),
+                5 to (234 to 730),
+                12 to (200 to 900),
+            ),
+            screenAssertions = mapOf(2 to "city", 7 to "building", 14 to "city"),
+            waits = mapOf(1 to 8_000L, 4 to 1_000L, 6 to 1_000L, 11 to 500L, 13 to 800L),
+        ),
+    )
+
+    fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
+        if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
+        if (scenarioName == "custom") return null
+
+        val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
+        if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
+
+        for (index in preset.stepTypes.indices) {
+            val step = steps.optJSONObject(index)
+                ?: return "Built-in scenario contains an invalid step at index $index"
+            if (step.optString("type") != preset.stepTypes[index]) {
+                return "Built-in scenario step type mismatch at index $index"
+            }
+            if (index == 0 && step.optString("package_name") != selectedGamePackage) {
+                return "Built-in scenario launch package does not match the selected game"
+            }
+            preset.waits[index]?.let { expected ->
+                if (step.optLong("duration_ms", Long.MIN_VALUE) != expected) {
+                    return "Built-in scenario wait mismatch at index $index"
+                }
+            }
+            preset.screenAssertions[index]?.let { expected ->
+                if (step.optString("category") != expected) {
+                    return "Built-in scenario screen assertion mismatch at index $index"
+                }
+            }
+            preset.tapCoordinates[index]?.let { expected ->
+                if (step.optInt("x", Int.MIN_VALUE) != expected.first ||
+                    step.optInt("y", Int.MIN_VALUE) != expected.second
+                ) return "Built-in scenario tap target mismatch at index $index"
+            }
+        }
+        return null
+    }
+}
