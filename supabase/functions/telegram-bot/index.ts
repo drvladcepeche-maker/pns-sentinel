@@ -3,7 +3,7 @@ import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
 import { validateDailySteps } from "./daily_steps.ts";
 import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
-import { isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
+import { isCommandAddressedToBot, isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
 import { formatWorkerStatus, type WorkerDeviceStatus } from "./worker_status.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
@@ -462,6 +462,9 @@ Deno.serve(async (req: Request) => {
   if (chatId === undefined || !text) return json({ ok: true, ignored: true });
 
   const parsedCommand = parseTelegramCommand(text);
+  if (parsedCommand && !isCommandAddressedToBot(parsedCommand.addressedTo, "PnsSurvival_bot")) {
+    return json({ ok: true, ignored: true, reason: "command_addressed_to_another_bot" });
+  }
   const command = parsedCommand?.name ?? "";
   const commandArgs = parsedCommand?.args ?? "";
 
@@ -632,10 +635,22 @@ Deno.serve(async (req: Request) => {
       try {
         const settings = await readProfileSettings(telegramUserId);
         const configuredSteps = Array.isArray(settings.daily_steps) ? settings.daily_steps : [];
-        const launchOnly = configuredSteps.length === 0 && typeof settings.game_package === "string";
+        const selectedGamePackage = typeof settings.game_package === "string" && settings.game_package.trim()
+          ? settings.game_package.trim()
+          : "com.global.ztmslg";
+        const launchOnly = configuredSteps.length === 0 && typeof settings.game_package === "string" && settings.game_package.trim().length > 0;
         const steps = configuredSteps.length
           ? configuredSteps
-          : launchOnly ? [{ type: "launch_app", package_name: settings.game_package as string }] : [];
+          : launchOnly ? [{ type: "launch_app", package_name: selectedGamePackage }] : [];
+        if (steps.length === 0) {
+          reply = "Сценарий не настроен: задание не создано. Сначала задай /set game_package или /set daily_steps.";
+          break;
+        }
+        const validation = validateDailySteps(steps, selectedGamePackage);
+        if (validation) {
+          reply = "Сохранённый сценарий не прошёл проверку безопасности: " + validation + " Задание не создано. Исправь его через /set daily_steps.";
+          break;
+        }
         const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps);
         reply = configuredSteps.length
           ? `Задание daily_routine сохранено в Supabase. ID: ${job.id}. Статус: ${job.status}. Шагов сценария: ${steps.length}.`
