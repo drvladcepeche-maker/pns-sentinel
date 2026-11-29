@@ -12,7 +12,7 @@ Deno.test("parses a command without arguments", () => {
 Deno.test("parses bot-addressed commands and preserves the full argument string", () => {
   assertEquals(parseTelegramCommand("/scenario@PnsSurvival_bot Shooter_Camp_Roundtrip"), {
     name: "scenario",
-    addressedTo: "pns_survival_bot",
+    addressedTo: "pnssurvival_bot",
     args: "Shooter_Camp_Roundtrip",
   });
 });
