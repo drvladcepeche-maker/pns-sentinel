@@ -536,13 +536,13 @@ Deno.serve(async (req: Request) => {
     }
     case "scenarios": {
       const packageName = "com.global.ztmslg";
-      reply = "Готовые безопасные сценарии (только навигация и чтение):\\n" +
+      reply = "Готовые безопасные сценарии (только навигация и чтение):\n" +
         listScenarioNames().map((name) => {
           const scenario = SCENARIOS[name];
           const steps = buildScenario(name, packageName) ?? [];
-          return `• ${name} — ${scenario.title} (${steps.length} шагов)\\n  ${scenario.description}`;
-        }).join("\\n") +
-        "\\nЗапуск: /scenario <имя>. Для статуса задания: /tasks.";
+          return `• ${name} — ${scenario.title} (${steps.length} шагов)\n  ${scenario.description}`;
+        }).join("\n") +
+        "\nЗапуск: /scenario <имя>. Для статуса задания: /tasks.";
       break;
     }
     case "scenario": {
@@ -550,7 +550,7 @@ Deno.serve(async (req: Request) => {
         reply = "Запуск сценариев доступен только в личном чате при подключённом хранилище.";
         break;
       }
-      const name = text.replace(/^\\/scenario(?:@[a-z0-9_]+)?\\s*/i, "").trim().toLowerCase();
+      const name = text.replace(/^\/scenario(?:@[a-z0-9_]+)?\\s*/i, "").trim().toLowerCase();
       const scenario = SCENARIOS[name];
       if (!scenario) {
         reply = "Неизвестный сценарий. Используй /scenarios; задание не создано.";
@@ -572,7 +572,7 @@ Deno.serve(async (req: Request) => {
           break;
         }
         const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps, name);
-        reply = `Сценарий «${scenario.title}» поставлен в очередь. ID: ${job.id}; статус: ${job.status}; шагов: ${steps.length}.\\nРежим: только навигация и чтение. Результат выполнения смотри в /tasks.`;
+        reply = `Сценарий «${scenario.title}» поставлен в очередь. ID: ${job.id}; статус: ${job.status}; шагов: ${steps.length}.\nРежим: только навигация и чтение. Результат выполнения смотри в /tasks.`;
       } catch {
         reply = "Не удалось создать сценарий. Проверь Supabase и повтори попытку.";
       }
