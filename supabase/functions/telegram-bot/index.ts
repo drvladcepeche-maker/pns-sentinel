@@ -210,23 +210,41 @@ async function listUserJobs(telegramUserId: number): Promise<StoredJob[]> {
 }
 
 function formatJobSummary(job: StoredJob): string {
-  const line = `• ${job.task_type}: ${job.status} (${job.id.slice(0, 8)})`;
-  const result = job.result;
-  if (!result || typeof result !== "object") return line;
+  const result = job.result && typeof job.result === "object" ? job.result : {};
+  const scenario = typeof result.scenario === "string" ? result.scenario : job.task_type;
+  const executed = Number.isInteger(result.executed_steps) ? Number(result.executed_steps) : null;
+  let output = `• ${scenario}: ${job.status} (${job.id.slice(0, 8)})`;
+  if (executed !== null) output += `; шагов: ${executed}`;
+  if (job.last_error) output += `\n  Ошибка: ${job.last_error.slice(0, 220)}`;
+
   const snapshots = Array.isArray(result.ui_snapshots) ? result.ui_snapshots : [];
-  const first = snapshots[0];
-  if (!first || typeof first !== "object") return line;
-  const labels = Array.isArray((first as Record<string, unknown>).labels)
-    ? (first as Record<string, unknown>).labels as unknown[]
-    : [];
-  const visible = labels.slice(0, 5).flatMap((item) => {
-    if (!item || typeof item !== "object") return [];
-    const row = item as Record<string, unknown>;
-    const value = [row.text, row.description].find((v) => typeof v === "string" && v.trim());
-    return typeof value === "string" ? [value.trim().slice(0, 70)] : [];
-  });
-  if (!visible.length) return line + "\n  UI snapshot: labels unavailable (Unity may not expose accessibility text).";
-  return line + "\n  UI: " + visible.join(" · ");
+  const sections = snapshots.slice(0, 5).map((snapshot, index) => {
+    if (!snapshot || typeof snapshot !== "object") return "";
+    const row = snapshot as Record<string, unknown>;
+    const classification = row.screen_classification && typeof row.screen_classification === "object"
+      ? row.screen_classification as Record<string, unknown>
+      : {};
+    const category = typeof classification.category === "string" ? classification.category : "unknown";
+    const confidence = typeof classification.confidence === "number"
+      ? ` (${Math.round(classification.confidence * 100)}%)`
+      : "";
+    const ocr = row.screenshot_ocr && typeof row.screenshot_ocr === "object"
+      ? row.screenshot_ocr as Record<string, unknown>
+      : {};
+    const ocrText = typeof ocr.text === "string" ? ocr.text.replace(/\s+/g, " ").trim().slice(0, 650) : "";
+    const labels = Array.isArray(row.labels) ? row.labels : [];
+    const visible = labels.slice(0, 8).flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const label = item as Record<string, unknown>;
+      const value = [label.text, label.description].find((v) => typeof v === "string" && v.trim());
+      return typeof value === "string" ? [value.trim().slice(0, 80)] : [];
+    });
+    const detail = ocrText || visible.join(" · ") || "текст интерфейса не распознан";
+    return `\n  Экран ${index + 1}: ${category}${confidence}\n  ${detail}`;
+  }).filter(Boolean);
+  if (sections.length) output += sections.join("");
+  else if (job.status === "succeeded") output += "\n  Интерфейсные снимки не приложены.";
+  return output.slice(0, 3500);
 }
 
 async function enqueueDailyJob(telegramUserId: number, chatId: number, updateId: number, steps: unknown[], scenarioName = "custom"): Promise<StoredJob> {
