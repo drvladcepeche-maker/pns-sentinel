@@ -4,21 +4,30 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
+import android.graphics.Bitmap
+import android.view.Display
+import android.os.Build
+import com.googlecode.tesseract.android.TessBaseAPI
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class WorkerAccessibilityService : AccessibilityService() {
     private val executor = Executors.newScheduledThreadPool(2)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val ocrLock = Any()
+    @Volatile private var tesseractApi: TessBaseAPI? = null
     @Volatile private var activeJobId: String? = null
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
@@ -35,7 +44,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
         val activePackage = event.packageName?.toString().orEmpty()
-        if (activePackage != selectedPackage && activePackage != "com.global.ztmslg") return
+        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
 
         // Record only explicit accessibility click events. No screenshots, text fields,
         // passwords, chat contents, or events from other apps are captured.
@@ -93,6 +102,10 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         executor.shutdownNow()
+        synchronized(ocrLock) {
+            runCatching { tesseractApi?.recycle() }
+            tesseractApi = null
+        }
         super.onDestroy()
     }
 
@@ -132,8 +145,14 @@ class WorkerAccessibilityService : AccessibilityService() {
             capturedUiSnapshots.clear()
             val payload = job.optJSONObject("payload") ?: JSONObject()
             val steps = payload.optJSONArray("steps") ?: JSONArray()
-            if (steps.length() == 0) throw IllegalArgumentException("Задание не содержит steps; шаблон действий не настроен")
+            val scenarioName = payload.optString("scenario", "custom").ifBlank { "custom" }
+            val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+                .getString("selected_game_package", "com.global.ztmslg")
+                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage)
+            if (safetyError != null) throw IllegalArgumentException(safetyError)
             val result = JSONObject().put("executed_steps", steps.length()).put("task_type", job.optString("task_type"))
+                .put("scenario", scenarioName)
             for (i in 0 until steps.length()) {
                 val step = steps.optJSONObject(i) ?: throw IllegalArgumentException("Некорректный шаг #$i")
                 executeStep(step)
@@ -165,22 +184,83 @@ class WorkerAccessibilityService : AccessibilityService() {
                 Thread.sleep(millis)
             }
             "back" -> {
+                requireSelectedGameForeground()
                 if (!performGlobalAction(GLOBAL_ACTION_BACK)) throw IllegalStateException("Не удалось выполнить Back")
             }
             "tap_text" -> {
+                requireSelectedGameForeground()
                 val needle = step.optString("text").trim()
                 if (needle.isEmpty() || !tapMatchingNode(needle, false)) throw IllegalStateException("Не найден кликабельный текст: $needle")
             }
+            "tap_ocr_word" -> {
+                requireSelectedGameForeground()
+                val needle = step.optString("text").trim()
+                val normalizedNeedle = needle.lowercase(java.util.Locale.ROOT).filter { it.isLetterOrDigit() }
+                if (normalizedNeedle.isEmpty() || needle.any { it.isWhitespace() }) {
+                    throw IllegalArgumentException("tap_ocr_word requires one word in text")
+                }
+                val snapshot = captureGameUiSnapshot()
+                capturedUiSnapshots.add(snapshot)
+                val words = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words")
+                    ?: throw IllegalStateException("OCR word boxes are unavailable")
+                val matches = (0 until words.length()).mapNotNull { index ->
+                    words.optJSONObject(index)?.takeIf { item ->
+                        item.optString("text").lowercase(java.util.Locale.ROOT)
+                            .filter { it.isLetterOrDigit() } == normalizedNeedle
+                    }
+                }
+                if (matches.size != 1) {
+                    throw IllegalStateException("OCR word match must be unique: $needle (matches=${matches.size})")
+                }
+                val match = matches.single()
+                val confidence = match.optDouble("confidence", -1.0)
+                if (confidence < 55.0) {
+                    throw IllegalStateException("OCR confidence too low for tap: $needle ($confidence)")
+                }
+                val bounds = match.optJSONObject("bounds")
+                    ?: throw IllegalStateException("OCR word has no bounding box: $needle")
+                val metrics = resources.displayMetrics
+                val left = bounds.optInt("left", -1)
+                val top = bounds.optInt("top", -1)
+                val right = bounds.optInt("right", -1)
+                val bottom = bounds.optInt("bottom", -1)
+                if (left < 0 || top < 0 || right <= left || bottom <= top) {
+                    throw IllegalStateException("Invalid OCR word bounds: $needle")
+                }
+                val offsetX = step.optInt("offset_x_px", 0)
+                val offsetY = step.optInt("offset_y_px", 0)
+                val x = ((left + right) / 2f * metrics.widthPixels / 10000f + offsetX)
+                    .coerceIn(0f, (metrics.widthPixels - 1).toFloat())
+                val y = ((top + bottom) / 2f * metrics.heightPixels / 10000f + offsetY)
+                    .coerceIn(0f, (metrics.heightPixels - 1).toFloat())
+                val windowBounds = snapshot.optJSONObject("window_bounds")
+                    ?: throw IllegalStateException("Active game window bounds are unavailable")
+                val windowLeft = windowBounds.optInt("left", 0)
+                val windowTop = windowBounds.optInt("top", 0)
+                val windowRight = windowBounds.optInt("right", 0)
+                val windowBottom = windowBounds.optInt("bottom", 0)
+                if (x < windowLeft || x >= windowRight || y < windowTop || y >= windowBottom) {
+                    throw IllegalStateException("OCR target is outside the interactive game window: $needle")
+                }
+                if (!tapCoordinates(x, y)) throw IllegalStateException("OCR word tap failed: $needle")
+            }
             "tap_description" -> {
+                requireSelectedGameForeground()
                 val needle = step.optString("description").trim()
                 if (needle.isEmpty() || !tapMatchingNode(needle, true)) throw IllegalStateException("Не найдено описание: $needle")
             }
             "tap_coordinates" -> {
+                requireSelectedGameForeground()
                 val x = step.optInt("x", -1)
                 val y = step.optInt("y", -1)
-                if (x < 0 || y < 0 || !tapCoordinates(x.toFloat(), y.toFloat())) throw IllegalStateException("Не удалось нажать координаты")
+                val metrics = resources.displayMetrics
+                if (x !in 0 until metrics.widthPixels || y !in 0 until metrics.heightPixels) {
+                    throw IllegalArgumentException("tap_coordinates must be within the active display bounds")
+                }
+                if (!tapCoordinates(x.toFloat(), y.toFloat())) throw IllegalStateException("Не удалось нажать координаты")
             }
             "tap_relative", "tap_point" -> {
+                requireSelectedGameForeground()
                 val x = step.optInt("x", -1)
                 val y = step.optInt("y", -1)
                 if (x !in 0..10000 || y !in 0..10000) throw IllegalArgumentException("x и y должны быть долями экрана 0–10000")
@@ -190,6 +270,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (!tapCoordinates(px, py)) throw IllegalStateException("Не удалось нажать относительную точку")
             }
             "swipe" -> {
+                requireSelectedGameForeground()
                 val metrics = resources.displayMetrics
                 val sx = step.optInt("start_x", -1)
                 val sy = step.optInt("start_y", -1)
@@ -204,23 +285,38 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val gesture = GestureDescription.Builder()
                     .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
                     .build()
+                requireSelectedGameForeground()
                 if (!dispatchGestureAndWait(gesture, duration + 2_000L)) throw IllegalStateException("Не удалось выполнить swipe")
             }
             "launch_app" -> {
                 val requestedPackage = step.optString("package_name").trim()
                 if (requestedPackage.isEmpty()) throw IllegalArgumentException("package_name обязателен")
                 val prefs = getSharedPreferences("worker", MODE_PRIVATE)
-                val selectedGamePackage = prefs.getString("selected_game_package", "").orEmpty().trim()
-                // Existing server scenarios default to the original package; route those launches
-                // to the user-selected original/clone. Explicit unrelated app launches stay intact.
-                val packageName = if (
-                    selectedGamePackage.isNotEmpty() &&
-                    (requestedPackage == "com.global.ztmslg" || requestedPackage == selectedGamePackage)
-                ) selectedGamePackage else requestedPackage
+                val selectedGamePackage = prefs.getString("selected_game_package", "com.global.ztmslg")
+                    .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+                if (requestedPackage != "com.global.ztmslg" && requestedPackage != selectedGamePackage) {
+                    throw IllegalArgumentException("launch_app is restricted to the selected game package")
+                }
+                val packageName = selectedGamePackage
                 val launch = packageManager.getLaunchIntentForPackage(packageName)
                     ?: throw IllegalStateException("Приложение не найдено: $packageName")
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(launch)
+            }
+            "assert_screen" -> {
+                val expected = step.optString("category").trim().lowercase(java.util.Locale.ROOT)
+                val allowed = setOf("city", "building", "quests", "map", "heroes", "alliance", "mail", "events", "battle")
+                if (expected !in allowed) {
+                    throw IllegalArgumentException("assert_screen category must be one of: ${allowed.joinToString()}")
+                }
+                val snapshot = captureGameUiSnapshot()
+                capturedUiSnapshots.add(snapshot)
+                val classification = snapshot.optJSONObject("screen_classification")
+                val actual = classification?.optString("category", "unknown") ?: "unknown"
+                if (actual != expected) {
+                    val reason = classification?.optString("reason", "classification_missing") ?: "classification_missing"
+                    throw IllegalStateException("Screen guard failed: expected=$expected actual=$actual reason=$reason")
+                }
             }
             "capture_ui" -> {
                 capturedUiSnapshots.add(captureGameUiSnapshot())
@@ -229,53 +325,244 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun requireSelectedGameForeground() {
+        val prefs = getSharedPreferences("worker", MODE_PRIVATE)
+        val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        val root = rootInActiveWindow ?: throw IllegalStateException("Нет активного окна для игрового действия")
+        val activePackage = try {
+            root.packageName?.toString().orEmpty()
+        } finally {
+            root.recycle()
+        }
+        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) {
+            throw IllegalStateException("Игровое действие заблокировано вне выбранной игры: active=$activePackage selected=$selectedPackage")
+        }
+    }
+
     /**
      * Captures only visible, non-editable accessibility labels from the selected game window.
      * Avoids screenshots, input fields, account credentials, and unrelated apps.
      */
+    /**
+     * Captures visible game accessibility labels and performs on-device OCR on a screenshot.
+     * The bitmap is processed in memory only; no screenshot file is written to disk.
+     */
     private fun captureGameUiSnapshot(): JSONObject {
         val root = rootInActiveWindow ?: throw IllegalStateException("Нет активного окна для capture_ui")
         val activePackage = root.packageName?.toString().orEmpty()
+        val windowBounds = android.graphics.Rect()
+        root.getBoundsInScreen(windowBounds)
         val prefs = getSharedPreferences("worker", MODE_PRIVATE)
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
-        if (activePackage != selectedPackage && activePackage != "com.global.ztmslg") {
+        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) {
+            root.recycle()
             throw IllegalStateException("capture_ui заблокирован вне игры: $activePackage")
         }
 
         val labels = JSONArray()
         var visited = 0
-        fun walk(node: AccessibilityNodeInfo) {
-            if (visited >= 100 || labels.length() >= 60) return
-            visited++
-            val className = node.className?.toString().orEmpty()
-            val isEditable = node.isEditable || className.contains("EditText", ignoreCase = true)
-            if (!isEditable) {
-                val text = node.text?.toString()?.trim().orEmpty().take(120)
-                val description = node.contentDescription?.toString()?.trim().orEmpty().take(120)
-                if (text.isNotEmpty() || description.isNotEmpty()) {
-                    val item = JSONObject().put("clickable", node.isClickable)
-                    if (text.isNotEmpty()) item.put("text", text)
-                    if (description.isNotEmpty()) item.put("description", description)
-                    labels.put(item)
+        try {
+            fun walk(node: AccessibilityNodeInfo) {
+                if (visited >= 100 || labels.length() >= 60) return
+                visited++
+                val className = node.className?.toString().orEmpty()
+                val isEditable = node.isEditable || className.contains("EditText", ignoreCase = true)
+                if (!isEditable) {
+                    val text = node.text?.toString()?.trim().orEmpty().take(120)
+                    val description = node.contentDescription?.toString()?.trim().orEmpty().take(120)
+                    if (text.isNotEmpty() || description.isNotEmpty()) {
+                        val item = JSONObject().put("clickable", node.isClickable)
+                        if (text.isNotEmpty()) item.put("text", text)
+                        if (description.isNotEmpty()) item.put("description", description)
+                        labels.put(item)
+                    }
+                }
+                for (i in 0 until node.childCount) {
+                    if (visited >= 100 || labels.length() >= 60) break
+                    val child = node.getChild(i) ?: continue
+                    walk(child)
                 }
             }
-            for (i in 0 until node.childCount) {
-                if (visited >= 100 || labels.length() >= 60) break
-                val child = node.getChild(i) ?: continue
-                walk(child)
+            walk(root)
+        } finally {
+            root.recycle()
+        }
+
+        val ocr = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            JSONObject()
+                .put("status", "unsupported")
+                .put("reason", "screen_capture_requires_android_11_api_30")
+        } else {
+            runCatching {
+                requireSelectedGameForeground()
+                val bitmap = captureGameScreenshot()
+                try {
+                    requireSelectedGameForeground()
+                    recognizeScreenshot(bitmap)
+                } finally {
+                    bitmap.recycle()
+                }
+            }.getOrElse { error ->
+                JSONObject()
+                    .put("status", "failed")
+                    .put("error", (error.message ?: "Screenshot OCR failed").take(240))
             }
         }
-        walk(root)
+
+        val screenClassification = GameScreenClassifier.classify(
+            if (ocr.optString("status") == "ok") ocr.optString("text") else ""
+        )
+
         return JSONObject()
             .put("package_name", activePackage)
+            .put("window_bounds", JSONObject()
+                .put("left", windowBounds.left)
+                .put("top", windowBounds.top)
+                .put("right", windowBounds.right)
+                .put("bottom", windowBounds.bottom))
             .put("captured_at_ms", System.currentTimeMillis())
             .put("node_count", visited)
             .put("labels", labels)
-            .put("note", if (labels.length() == 0) "No accessible labels; Unity-rendered UI may not expose text nodes." else "")
+            .put("screenshot_ocr", ocr)
+            .put("screen_classification", screenClassification)
+            .put("note", if (labels.length() == 0 && ocr.optString("status") != "ok") {
+                "No accessibility labels and screenshot OCR unavailable; Unity-rendered UI may not be readable."
+            } else "")
+    }
+
+    @android.annotation.TargetApi(30)
+    private fun captureGameScreenshot(): Bitmap {
+        val latch = CountDownLatch(1)
+        val result = AtomicReference<Bitmap?>(null)
+        val failure = AtomicReference<String?>(null)
+
+        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                try {
+                    val hardwareBuffer = screenshot.hardwareBuffer
+                    try {
+                        val hardwareBitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, screenshot.colorSpace)
+                        if (hardwareBitmap == null) {
+                            failure.set("Не удалось преобразовать screenshot HardwareBuffer в Bitmap")
+                        } else {
+                            result.set(hardwareBitmap.copy(Bitmap.Config.ARGB_8888, false))
+                            hardwareBitmap.recycle()
+                        }
+                    } finally {
+                        hardwareBuffer.close()
+                    }
+                } catch (error: Throwable) {
+                    failure.set(error.message ?: "Screenshot conversion failed")
+                } finally {
+                    latch.countDown()
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                failure.set("takeScreenshot error=$errorCode")
+                latch.countDown()
+            }
+        })
+
+        if (!latch.await(12, TimeUnit.SECONDS)) {
+            throw IllegalStateException("Тайм-аут получения снимка экрана")
+        }
+        return result.get() ?: throw IllegalStateException(failure.get() ?: "Screenshot bitmap is empty")
+    }
+
+    private fun recognizeScreenshot(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
+        val api = getOrCreateTesseract()
+        api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+        api.setImage(bitmap)
+        try {
+            val text = api.getUTF8Text().orEmpty().take(12000)
+            val width = bitmap.width.coerceAtLeast(1)
+            val height = bitmap.height.coerceAtLeast(1)
+            val lines = extractOcrItems(api, TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE, width, height, 250)
+            val words = extractOcrItems(api, TessBaseAPI.PageIteratorLevel.RIL_WORD, width, height, 500)
+
+            JSONObject()
+                .put("status", "ok")
+                .put("engine", "tesseract4android_5.5.1")
+                .put("language", "rus")
+                .put("page_segmentation", "single_block")
+                .put("processed_on_device", true)
+                .put("image_width", width)
+                .put("image_height", height)
+                .put("text", text)
+                .put("lines", lines)
+                .put("words", words)
+        } finally {
+            api.clear()
+        }
+    }
+
+    private fun extractOcrItems(
+        api: TessBaseAPI,
+        level: Int,
+        width: Int,
+        height: Int,
+        limit: Int
+    ): JSONArray {
+        val items = JSONArray()
+        val iterator = api.getResultIterator() ?: return items
+        try {
+            iterator.begin()
+            do {
+                val itemText = iterator.getUTF8Text(level)?.trim().orEmpty().take(160)
+                if (itemText.isNotEmpty()) {
+                    val bounds = iterator.getBoundingRect(level)
+                    val item = JSONObject()
+                        .put("text", itemText)
+                        .put("bounds", JSONObject()
+                            .put("left", (bounds.left * 10000 / width).coerceIn(0, 10000))
+                            .put("top", (bounds.top * 10000 / height).coerceIn(0, 10000))
+                            .put("right", (bounds.right * 10000 / width).coerceIn(0, 10000))
+                            .put("bottom", (bounds.bottom * 10000 / height).coerceIn(0, 10000)))
+                    val confidence = iterator.confidence(level)
+                    if (confidence >= 0f) item.put("confidence", confidence.toDouble())
+                    items.put(item)
+                }
+            } while (items.length() < limit && iterator.next(level))
+        } finally {
+            iterator.delete()
+        }
+        return items
+    }
+
+    private fun getOrCreateTesseract(): TessBaseAPI {
+        tesseractApi?.let { return it }
+
+        val dataDirectory = File(filesDir, "tesseract")
+        val tessdataDirectory = File(dataDirectory, "tessdata")
+        if (!tessdataDirectory.exists() && !tessdataDirectory.mkdirs()) {
+            throw IllegalStateException("Cannot create private Tesseract data directory")
+        }
+
+        val russianModel = File(tessdataDirectory, "rus.traineddata")
+        assets.open("tessdata/rus.traineddata").use { input ->
+            FileOutputStream(russianModel, false).use { output -> input.copyTo(output) }
+        }
+        if (russianModel.length() < 1_000_000L) {
+            throw IllegalStateException("Russian Tesseract model is missing or incomplete")
+        }
+
+        val api = TessBaseAPI()
+        val initialized = runCatching {
+            api.init(dataDirectory.absolutePath, "rus", TessBaseAPI.OEM_LSTM_ONLY)
+        }.getOrDefault(false)
+        if (!initialized) {
+            api.recycle()
+            throw IllegalStateException("Tesseract initialization failed for rus.traineddata")
+        }
+        tesseractApi = api
+        return api
     }
 
     private fun tapMatchingNode(needle: String, description: Boolean): Boolean {
+        requireSelectedGameForeground()
         val root = rootInActiveWindow ?: return false
         val target = findNode(root, needle, description) ?: return false
         var node: AccessibilityNodeInfo? = target
@@ -298,6 +585,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     }
 
     private fun tapCoordinates(x: Float, y: Float): Boolean {
+        requireSelectedGameForeground()
         if (android.os.Build.VERSION.SDK_INT < 24) return false
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
