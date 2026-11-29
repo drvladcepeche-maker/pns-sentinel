@@ -145,8 +145,14 @@ class WorkerAccessibilityService : AccessibilityService() {
             capturedUiSnapshots.clear()
             val payload = job.optJSONObject("payload") ?: JSONObject()
             val steps = payload.optJSONArray("steps") ?: JSONArray()
-            if (steps.length() == 0) throw IllegalArgumentException("Задание не содержит steps; шаблон действий не настроен")
+            val scenarioName = payload.optString("scenario", "custom").ifBlank { "custom" }
+            val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+                .getString("selected_game_package", "com.global.ztmslg")
+                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage)
+            if (safetyError != null) throw IllegalArgumentException(safetyError)
             val result = JSONObject().put("executed_steps", steps.length()).put("task_type", job.optString("task_type"))
+                .put("scenario", scenarioName)
             for (i in 0 until steps.length()) {
                 val step = steps.optJSONObject(i) ?: throw IllegalArgumentException("Некорректный шаг #$i")
                 executeStep(step)
@@ -247,7 +253,11 @@ class WorkerAccessibilityService : AccessibilityService() {
                 requireSelectedGameForeground()
                 val x = step.optInt("x", -1)
                 val y = step.optInt("y", -1)
-                if (x < 0 || y < 0 || !tapCoordinates(x.toFloat(), y.toFloat())) throw IllegalStateException("Не удалось нажать координаты")
+                val metrics = resources.displayMetrics
+                if (x !in 0 until metrics.widthPixels || y !in 0 until metrics.heightPixels) {
+                    throw IllegalArgumentException("tap_coordinates must be within the active display bounds")
+                }
+                if (!tapCoordinates(x.toFloat(), y.toFloat())) throw IllegalStateException("Не удалось нажать координаты")
             }
             "tap_relative", "tap_point" -> {
                 requireSelectedGameForeground()
