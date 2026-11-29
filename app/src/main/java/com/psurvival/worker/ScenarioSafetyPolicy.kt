@@ -92,6 +92,9 @@ internal object ScenarioSafetyPolicy {
                 if (step.optString("text") != expected) {
                     return "Built-in scenario OCR target mismatch at index $index"
                 }
+                if (step.optInt("offset_x_px", 0) != 0 || step.optInt("offset_y_px", 0) != 0) {
+                    return "Built-in scenario OCR tap offsets must remain zero at index $index"
+                }
             }
         }
         return null
