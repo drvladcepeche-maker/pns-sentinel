@@ -43,5 +43,5 @@ export function isCommandAllowedInChat(
 }
 
 export function isCommandAddressedToBot(addressedTo: string | null, botUsername = "PnsSurvival_bot"): boolean {
-  return addressedTo === null || addressedTo.toLowerCase() === botUsername.replace(/^@/, "").toLowerCase();
+  return addressedTo === null || addressedTo.replace(/^@/, "").toLowerCase() === botUsername.replace(/^@/, "").toLowerCase();
 }
