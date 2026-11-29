@@ -1,0 +1,40 @@
+# Puzzles & Survival Telegram bot — scenarios
+
+The existing bot is **@PnsSurvival_bot**. This change adds a small preset catalog to its existing webhook; it does not create a second Telegram identity and does not deploy anything.
+
+## Commands
+
+- `/start` — open the bot and show the entry point.
+- `/help` — list supported commands.
+- `/status` — inspect Telegram webhook registration.
+- `/scenarios` — list built-in presets, step counts, and safety scope.
+- `/scenario city_check` — launch the selected game, assert the city screen, capture UI.
+- `/scenario screen_snapshot` — launch the selected game and capture UI without gestures.
+- `/scenario shooter_camp_roundtrip` — run the physically verified 16-step read-only route through Shooter Camp details and back to the city.
+- `/daily` — enqueue the owner's saved `daily_steps` routine.
+- `/tasks` — show recent jobs and their results.
+- `/settings` — show configured game package and saved routine metadata.
+
+## Built-in scenarios
+
+| Name | Steps | Behaviour |
+|---|---:|---|
+| `city_check` | 4 | Launch, wait, assert city, capture |
+| `screen_snapshot` | 3 | Launch, wait, capture |
+| `shooter_camp_roundtrip` | 16 | Verified city → building details → city navigation cycle |
+
+All built-in presets are read-only navigation/inspection. They do not upgrade buildings, train troops, spend resources or premium currency, purchase items, start battles, or move units. The Android worker's selected-game foreground guard remains the final enforcement boundary.
+
+## Safety and execution
+
+- The bot only enqueues a job; the Android Worker executes it when healthy and authorized.
+- Every preset launches only the configured selected game package.
+- The worker checks the selected game package at interaction and screenshot boundaries.
+- `assert_screen` stops a routine when the expected screen is not recognized.
+- Unknown scenario names are rejected and do not enqueue jobs.
+- A Telegram success reply means the job was queued, not that it completed. Use `/tasks` to inspect execution.
+- No webhook change, Supabase deployment, PR merge, APK update, or production rollout is part of this source change.
+
+## Verified baseline
+
+The 16-step Shooter Camp route is copied from the recorded successful device job `52d6af5c-5ccd-4d36-bcfc-19b1d72a5cbd` (16/16 steps, succeeded). Its coordinates and screen assertions are kept unchanged. The two shorter presets are new, conservative read-only variants and require CI validation plus a live Telegram roundtrip before being treated as device-verified.
