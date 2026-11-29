@@ -1,5 +1,5 @@
 export const SCREEN_CATEGORIES = new Set(["city","building","quests","map","heroes","alliance","mail","events","battle"]);
-const PACKAGE_ID = /^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$/;
+const PACKAGE_ID = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/;
 
 export function validateDailySteps(value: unknown, selectedGamePackage = "com.global.ztmslg"): string | null {
   if (!Array.isArray(value) || value.length < 1 || value.length > 30) return "daily_steps должен быть JSON-массивом из 1–30 шагов."; 
@@ -17,7 +17,7 @@ export function validateDailySteps(value: unknown, selectedGamePackage = "com.gl
         if (typeof item.text !== "string" || !item.text.trim() || item.text.length > 120) return "Шаг " + (index + 1) + ": нужен text длиной до 120 символов."; 
         break;
       case "tap_ocr_word":
-        if (typeof item.text !== "string" || !item.text.trim() || item.text.trim().length > 120 || /\\s/.test(item.text.trim())) return "Шаг " + (index + 1) + ": tap_ocr_word требует одно слово длиной до 120 символов."; 
+        if (typeof item.text !== "string" || !item.text.trim() || item.text.trim().length > 120 || /\s/.test(item.text.trim())) return "Шаг " + (index + 1) + ": tap_ocr_word требует одно слово длиной до 120 символов."; 
         break;
       case "assert_screen":
         if (typeof item.category !== "string" || !SCREEN_CATEGORIES.has(item.category.trim().toLowerCase())) return "Шаг " + (index + 1) + ": assert_screen требует допустимую категорию экрана."; 
