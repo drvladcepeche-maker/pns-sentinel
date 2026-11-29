@@ -25,9 +25,20 @@ This is a prepared checklist, not permission to deploy or execute. Do not run th
 - Confirm `/tasks` reports `succeeded` and a UI snapshot.
 - This preset launches the selected game and captures the interface; it does not tap, swipe, or invoke Back.
 
-### Stage C — verified Shooter Camp round trip
+### Stage C — read-only section inspections
 
-Run only after explicit user approval for the device-side action, and only if the game is visibly on the city screen with no blocking modal.
+After Stage A and B succeed, run each of these separately and inspect `/tasks` after each terminal result:
+
+- `/scenario quests_overview` — quests and daily progress.
+- `/scenario events_overview` — event stages and points.
+- `/scenario heroes_overview` — hero roster.
+- `/scenario world_map_overview` — visible world map data.
+
+Each task must assert the expected screen, capture OCR, return to city, and assert city again. Stop immediately on any mismatch or ambiguous OCR match.
+
+## Stage D — verified Shooter Camp round trip
+
+Run only if the game is visibly on the city screen with no blocking modal.
 
 - Send `/scenario shooter_camp_roundtrip`.
 - Confirm `/tasks` reports `succeeded`, 16 executed steps, and the final city snapshot.
@@ -44,4 +55,4 @@ Stop if the Worker is disabled or stale, the selected game package differs, the 
 
 ## Current release boundary
 
-PR #28 remains Draft. No merge, Supabase deployment, Telegram webhook update, APK installation, or device-side execution is authorized by this document.
+This checklist does not authorize actions by itself. Deployment and device execution require explicit user authorization in the conversation.
