@@ -27,3 +27,8 @@ A safe migration requires a private, device-local transfer from the legacy app's
 Both packages use the same backend worker identity. Never enable both Accessibility services simultaneously: they could compete for the same queue. Install and configure the new package first, validate it while its Accessibility service remains disabled, then perform a controlled cutover: disable the old service, enable the new service, verify a single active worker and successful heartbeat, and retain the old app/data until the new installation has passed acceptance checks.
 
 No service cutover or legacy uninstall is authorized by this preparation branch.
+
+
+## Current Redmi 10C inventory — 2026-11-29
+
+A read-only package inventory on the connected Redmi 10C found `com.psurvival.worker.migrated` (`1.0.1-migration`, versionCode 2) and the game package. The previously documented legacy package `com.psurvival.worker.debug` was not present in the package list at that check. The migrated package's Accessibility service was enabled and bound. The installed APK was pulled read-only and its SHA-256 matched the signed release artifact. Therefore, do not assume the legacy package is currently available as a rollback path; identify the actual legacy package/build before any future cutover or uninstall operation. No settings, app data, or queue records were changed during this inspection.
