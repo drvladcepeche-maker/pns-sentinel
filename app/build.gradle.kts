@@ -24,8 +24,8 @@ android {
         applicationId = "com.psurvival.worker.migrated"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3-migration-ocr"
+        versionCode = 5
+        versionName = "1.0.4-migration-guard"
     }
 
     buildTypes {
