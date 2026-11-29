@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
-import { validateDailySteps } from "./daily_steps.ts";
+import { resolveDailyRoutine, validateDailySteps } from "./daily_steps.ts";
 import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
 import { isCommandAddressedToBot, isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
 import { formatWorkerStatus, type WorkerDeviceStatus } from "./worker_status.ts";
@@ -634,23 +634,14 @@ Deno.serve(async (req: Request) => {
       }
       try {
         const settings = await readProfileSettings(telegramUserId);
-        const configuredSteps = Array.isArray(settings.daily_steps) ? settings.daily_steps : [];
-        const selectedGamePackage = typeof settings.game_package === "string" && settings.game_package.trim()
-          ? settings.game_package.trim()
-          : "com.global.ztmslg";
-        const launchOnly = configuredSteps.length === 0 && typeof settings.game_package === "string" && settings.game_package.trim().length > 0;
-        const steps = configuredSteps.length
-          ? configuredSteps
-          : launchOnly ? [{ type: "launch_app", package_name: selectedGamePackage }] : [];
-        if (steps.length === 0) {
-          reply = "Сценарий не настроен: задание не создано. Сначала задай /set game_package или /set daily_steps.";
+        const routine = resolveDailyRoutine(settings);
+        if (routine.error) {
+          reply = routine.steps.length === 0
+            ? routine.error + " Сначала задай /set game_package или /set daily_steps."
+            : "Сохранённый сценарий не прошёл проверку безопасности: " + routine.error + " Задание не создано. Исправь его через /set daily_steps.";
           break;
         }
-        const validation = validateDailySteps(steps, selectedGamePackage);
-        if (validation) {
-          reply = "Сохранённый сценарий не прошёл проверку безопасности: " + validation + " Задание не создано. Исправь его через /set daily_steps.";
-          break;
-        }
+        const steps = routine.steps;
         const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps);
         reply = configuredSteps.length
           ? `Задание daily_routine сохранено в Supabase. ID: ${job.id}. Статус: ${job.status}. Шагов сценария: ${steps.length}.`
