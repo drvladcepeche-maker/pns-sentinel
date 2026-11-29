@@ -48,7 +48,7 @@ This matrix distinguishes service health from a real end-to-end success. A physi
 - `tap_coordinates` values are interpreted as screen pixels by the Android client. Calibrate per display resolution/orientation.
 - The Android client now includes its configured Worker ID in API requests, and the server rejects a non-empty ID that does not match the authenticated token. Older clients that omit the field remain temporarily compatible; test INT-09a after deploying both updated components.
 - The Android service's current failure path can lose a failure-reporting error if the API is unavailable; inspect queue lease/retry state before assuming a job was handled.
-- Interactive steps (`back`, `tap_text`, `tap_description`, coordinate taps and swipe) do not yet enforce that the selected game package is the foreground window. Until a foreground-package guard is implemented and tested, use only short, manually supervised routines that begin by launching the selected game; do not run unattended routines that could interact with another foreground app.
+- Interactive steps (`back`, `tap_text`, `tap_description`, `tap_ocr_word`, coordinate taps, relative taps and swipe) now require an exact foreground-package match with `selected_game_package`; `launch_app` is restricted to that selected game package. Unit tests cover exact-match, foreign-app rejection, clone mismatch and missing package identity. Physical tests for app switching, screen lock and process restart remain outstanding.
 - Device screen lock, process death, accessibility-service restarts, and intermittent network require physical-device tests.
 
 ## Release gate
