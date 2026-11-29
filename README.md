@@ -1,6 +1,6 @@
 # Puzzles & Survival Telegram Bot — cloud prototype
 
-A Telegram bot backend with persistent Supabase profiles and task queue, a device-authenticated worker API, and an Android AccessibilityService worker prototype. The Android client can execute explicit UI steps supplied in a queued job; a ready-made game routine and physical-device test are not yet complete.
+A Telegram bot backend with persistent Supabase profiles and task queue, a device-authenticated worker API, and an Android AccessibilityService worker. The Android client executes explicitly queued UI steps; real Telegram delivery and end-to-end game-task acceptance remain separate gates.
 
 ## Architecture
 
@@ -70,9 +70,8 @@ GitHub Actions type-checks both Edge Functions, runs unit tests for webhook-secr
 - A GET request to the function endpoint returns a basic health/configuration response.
 - The health endpoint does not prove that a real Telegram chat received a reply; that requires a live message roundtrip.
 - The parallel Android AccessibilityService client is installed on the Redmi 10C as `com.psurvival.worker.migrated` (`1.0.1-migration`, versionCode 2). The signed APK was verified in CI and its SHA-256 matches the APK pulled read-only from the installed package. The service is enabled and bound. The latest CI debug APK is for build validation only and must not be installed as a release.
-- The current `daily_routine` task is only a queue record; it does not yet launch the game or perform in-game actions.
 - The Android client requires installation, private worker configuration, and enabling its Accessibility service in Android Settings. On the Redmi 10C, the installed package/version and active Accessibility binding were verified. A live Telegram owner-message roundtrip remains unverified; behavior under screen locks, app restarts, and network loss still requires dedicated acceptance tests.
-- Configure a routine in a private Telegram chat with `/set daily_steps [{"type":"launch_app","package_name":"com.global.ztmslg"},{"type":"wait","duration_ms":3000}]`. Supported step types are `launch_app`, `wait`, `back`, `tap_text`, `tap_description`, and `tap_coordinates`. Screen-specific actions must be tuned to the actual game UI.
+- Configure a routine in a private Telegram chat with `/set daily_steps [{"type":"launch_app","package_name":"com.global.ztmslg"},{"type":"wait","duration_ms":3000}]`. Supported step types also include normalized `tap_relative`/`tap_point`, `swipe`, and bounded `capture_ui` snapshots. Coordinate and screen selectors must be calibrated and verified on the target device. Screen-specific actions must be tuned to the actual game UI.
 - Supabase Edge Functions are short-lived request handlers, not a persistent Android emulator or 24/7 gameplay host.
 
 
@@ -113,7 +112,7 @@ Keep secrets out of source control. Do not use this prototype to bypass game pro
 - [Gameplay scenario catalogue](docs/gameplay-scenarios.md) — source-backed player workflows and conservative UI templates; exact labels must be checked on the current game build.
 - [Integration test matrix](docs/integration-test-matrix.md) — end-to-end checks for Telegram, Supabase queue, Android worker and game launch.
 
-These documents do not claim that a physical-device test has already passed. The current worker executes UI steps but cannot semantically verify game state or reliably infer screens from visual content.
+A physical Redmi 10C installation and Accessibility binding have been verified. The worker can execute explicit UI steps and collect bounded accessibility-label snapshots, but it does not semantically verify that a game action achieved its intended outcome.
 
 Each worker invocation drains the current queue before exiting; Telegram webhook requests only enqueue jobs and never wait for a Sherlock scan.
 
