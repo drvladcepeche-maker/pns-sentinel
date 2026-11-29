@@ -60,6 +60,12 @@ jobs:
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
 
+      - name: Verify packaged Russian OCR model
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -p "$APK" assets/tessdata/rus.traineddata > "$RUNNER_TEMP/rus.traineddata"
+          echo "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225  $RUNNER_TEMP/rus.traineddata" | sha256sum --check -
+
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
