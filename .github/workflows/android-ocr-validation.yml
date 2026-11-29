@@ -5,10 +5,12 @@ on:
     branches:
       - integration/migrated-worker-ocr-parity
       - feature/android-direct-boot-recovery
+      - feature/android-escrow-boot-unlock
   pull_request:
     branches:
       - integration/migrated-worker-ocr-parity
       - migration/parallel-signed-worker
+      - feature/android-escrow-boot-unlock
 
 permissions:
   contents: read
@@ -35,7 +37,7 @@ jobs:
         run: bash scripts/download-russian-ocr-model.sh
 
       - name: Run classifier tests and assemble debug APK
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :dpc:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
