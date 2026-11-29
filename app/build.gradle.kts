@@ -20,7 +20,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // Keep the legacy installation untouched; this package can coexist beside it.
+        // Preserve the parallel installation and require an in-place upgrade of this package only.
         applicationId = "com.psurvival.worker.migrated"
         minSdk = 26
         targetSdk = 35
@@ -35,7 +35,7 @@ android {
         }
     }
 
-    buildTypes {\n        getByName("release") {\n            signingConfig = signingConfigs.getByName("migrationRelease")\n            isMinifyEnabled = false\n        }\n    }\n\n    compileOptions {
+    compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -43,4 +43,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
