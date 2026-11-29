@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/migrated-worker-ocr-parity
+      - feature/android-direct-boot-recovery
   pull_request:
     branches:
       - migration/parallel-signed-worker
