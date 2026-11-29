@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - integration/migrated-worker-ocr-parity
+      - release/psurvival-worker-1.0.5
     tags:
       - "android-v*"
 
