@@ -109,9 +109,12 @@ fi
 # Record the service state before installation. An updater must not enable a service
 # that the owner had intentionally disabled.
 ACCESSIBILITY_BEFORE="$(adb_cmd shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r' || true)"
+GLOBAL_ACCESSIBILITY_BEFORE="$(adb_cmd shell settings get secure accessibility_enabled 2>/dev/null | tr -d '\r' || true)"
 SERVICE_WAS_ENABLED=0
 case ":$ACCESSIBILITY_BEFORE:" in
-  *":$SERVICE:"*) SERVICE_WAS_ENABLED=1 ;;
+  *":$SERVICE:"*)
+    [[ "$GLOBAL_ACCESSIBILITY_BEFORE" == "1" ]] && SERVICE_WAS_ENABLED=1
+    ;;
 esac
 
 info "Updating existing package $PACKAGE..."
