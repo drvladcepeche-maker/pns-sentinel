@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { isPrivateTelegramChat, parseTelegramCommand, requiresPrivateChat } from "../telegram_command.ts";
+import { isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand, requiresPrivateChat } from "../telegram_command.ts";
 
 Deno.test("parses a command without arguments", () => {
   assertEquals(parseTelegramCommand("/status"), {
@@ -55,4 +55,17 @@ Deno.test("public informational commands remain available outside private chats"
     assertEquals(requiresPrivateChat(command), false, command);
   }
   assertEquals(requiresPrivateChat("SETTINGS"), true);
+});
+
+Deno.test("chat authorization denies personal commands in groups and permits them in private chats", () => {
+  assertEquals(isCommandAllowedInChat("settings", 12345, -10012345), false);
+  assertEquals(isCommandAllowedInChat("daily", 12345, -10012345), false);
+  assertEquals(isCommandAllowedInChat("settings", 12345, 12345), true);
+  assertEquals(isCommandAllowedInChat("daily", 12345, 12345), true);
+  assertEquals(isCommandAllowedInChat("settings", undefined, 12345), false);
+});
+
+Deno.test("chat authorization keeps informational commands available in groups", () => {
+  assertEquals(isCommandAllowedInChat("help", 12345, -10012345), true);
+  assertEquals(isCommandAllowedInChat("scenarios", 12345, -10012345), true);
 });
