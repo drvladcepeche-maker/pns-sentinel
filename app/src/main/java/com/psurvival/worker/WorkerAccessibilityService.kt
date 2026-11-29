@@ -275,6 +275,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val gesture = GestureDescription.Builder()
                     .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
                     .build()
+                requireSelectedGameForeground()
                 if (!dispatchGestureAndWait(gesture, duration + 2_000L)) throw IllegalStateException("Не удалось выполнить swipe")
             }
             "launch_app" -> {
@@ -385,8 +386,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("reason", "screen_capture_requires_android_11_api_30")
         } else {
             runCatching {
+                requireSelectedGameForeground()
                 val bitmap = captureGameScreenshot()
                 try {
+                    requireSelectedGameForeground()
                     recognizeScreenshot(bitmap)
                 } finally {
                     bitmap.recycle()
@@ -549,6 +552,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     }
 
     private fun tapMatchingNode(needle: String, description: Boolean): Boolean {
+        requireSelectedGameForeground()
         val root = rootInActiveWindow ?: return false
         val target = findNode(root, needle, description) ?: return false
         var node: AccessibilityNodeInfo? = target
@@ -571,6 +575,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     }
 
     private fun tapCoordinates(x: Float, y: Float): Boolean {
+        requireSelectedGameForeground()
         if (android.os.Build.VERSION.SDK_INT < 24) return false
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
