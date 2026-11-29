@@ -4,6 +4,7 @@ import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
 import { validateDailySteps } from "./daily_steps.ts";
 import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
 import { isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
+import { formatWorkerStatus, type WorkerDeviceStatus } from "./worker_status.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
 
@@ -482,7 +483,7 @@ Deno.serve(async (req: Request) => {
       reply = "Бот подключён. Это облачный прототип для Puzzles & Survival. Используй /help для списка команд.";
       break;
     case "help":
-      reply = "Команды бота:\n/start — проверить подключение\n/help — список команд\n/status — проверить облачный вебхук\n/settings — показать сохранённые настройки\n/set — изменить настройку\n/tasks — последние задания\n/daily — поставить сохранённый сценарий в очередь\n/scenarios — список готовых сценариев\n/scenario <имя> — запустить готовый сценарий\n/point <имя> <x> <y> — откалибровать точку\n/register_worker — зарегистрировать Android-исполнитель\n/rotate_worker — перевыпустить токен исполнителя\n/about — возможности прототипа\n/telegram_match — проверить номера контактов через серверную MTProto-сессию (только владелец)\n/telegram_status — состояние проверки контактов\n/sherlock <username> — поиск публичных профилей по username\n/sherlock_status — последние поисковые задания Sherlock\n/sherlock_history — история поисков Sherlock";
+      reply = "Команды бота:\n/start — проверить подключение\n/help — список команд\n/status — проверить облачный вебхук\n/settings — показать сохранённые настройки\n/set — изменить настройку\n/tasks — последние задания\n/daily — поставить сохранённый сценарий в очередь\n/scenarios — список готовых сценариев\n/scenario <имя> — запустить готовый сценарий\n/worker_status — состояние Android Worker\n/point <имя> <x> <y> — откалибровать точку\n/register_worker — зарегистрировать Android-исполнитель\n/rotate_worker — перевыпустить токен исполнителя\n/about — возможности прототипа\n/telegram_match — проверить номера контактов через серверную MTProto-сессию (только владелец)\n/telegram_status — состояние проверки контактов\n/sherlock <username> — поиск публичных профилей по username\n/sherlock_status — последние поисковые задания Sherlock\n/sherlock_history — история поисков Sherlock";
       break;
     case "settings": {
       if (telegramUserId === undefined || !serviceKey()) {
@@ -577,6 +578,31 @@ Deno.serve(async (req: Request) => {
         reply = `Сценарий «${scenario.title}» поставлен в очередь. ID: ${job.id}; статус: ${job.status}; шагов: ${steps.length}.\nРежим: только навигация и чтение. Результат выполнения смотри в /tasks.`;
       } catch {
         reply = "Не удалось создать сценарий. Проверь Supabase и повтори попытку.";
+      }
+      break;
+    }
+    case "worker_status": {
+      if (!isPrivateTelegramChat(telegramUserId, chatId)) {
+        reply = "Команда доступна только в личном чате.";
+        break;
+      }
+      if (!serviceKey()) {
+        reply = "Хранилище Worker недоступно: отсутствует серверный ключ Supabase.";
+        break;
+      }
+      try {
+        const query = new URLSearchParams({
+          select: "worker_id,label,enabled,last_seen_at,capabilities",
+          owner_telegram_user_id: `eq.${telegramUserId}`,
+          order: "updated_at.desc",
+          limit: "1",
+        });
+        const devices = await databaseRequest<WorkerDeviceStatus[]>(
+          `psurvival_bot_devices?${query.toString()}`,
+        );
+        reply = formatWorkerStatus(devices[0] ?? null);
+      } catch {
+        reply = "Не удалось прочитать состояние Android Worker из Supabase.";
       }
       break;
     }
