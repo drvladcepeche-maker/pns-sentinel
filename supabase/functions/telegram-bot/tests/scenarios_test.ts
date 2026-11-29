@@ -3,12 +3,15 @@ import { buildScenario, listScenarioNames, SCENARIOS } from "../scenarios.ts";
 import { validateDailySteps } from "../daily_steps.ts";
 
 Deno.test("scenario catalog exposes only named read-only presets", () => {
-  assertEquals(listScenarioNames(), ["city_check", "screen_snapshot", "shooter_camp_roundtrip"]);
+  assertEquals(listScenarioNames(), [
+    "city_check", "screen_snapshot", "quests_overview", "events_overview",
+    "heroes_overview", "world_map_overview", "shooter_camp_roundtrip",
+  ]);
   for (const scenario of Object.values(SCENARIOS)) assertEquals(scenario.safety, "read_only");
 });
 
 Deno.test("every preset contains only explicitly approved navigation and observation steps", () => {
-  const allowedTypes = new Set(["launch_app", "wait", "assert_screen", "capture_ui", "tap_coordinates", "back"]);
+  const allowedTypes = new Set(["launch_app", "wait", "assert_screen", "capture_ui", "tap_coordinates", "tap_ocr_word", "back"]);
   for (const name of listScenarioNames()) {
     const steps = buildScenario(name, "com.global.ztmslg");
     assertExists(steps);
@@ -59,5 +62,24 @@ Deno.test("all presets use the selected game package", () => {
     assertExists(steps);
     assertEquals(steps[0], { type: "launch_app", package_name: "com.example.selectedgame" });
     assertEquals(validateDailySteps(steps, "com.example.selectedgame"), null);
+  }
+});
+
+Deno.test("section inspection presets use one exact OCR menu word and assert the target screen", () => {
+  const cases = [
+    ["quests_overview", "Задания", "quests"],
+    ["events_overview", "События", "events"],
+    ["heroes_overview", "Герои", "heroes"],
+    ["world_map_overview", "Карта", "map"],
+  ] as const;
+  for (const [name, word, category] of cases) {
+    const steps = buildScenario(name, "com.global.ztmslg");
+    assertExists(steps);
+    assertEquals(steps.length, 11);
+    assertEquals(steps[3], { type: "tap_ocr_word", text: word });
+    assertEquals(steps[5], { type: "assert_screen", category });
+    assertEquals(steps[7], { type: "back" });
+    assertEquals(steps[9], { type: "assert_screen", category: "city" });
+    assertEquals(validateDailySteps(steps), null);
   }
 });
