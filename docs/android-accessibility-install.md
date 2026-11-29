@@ -11,7 +11,7 @@ bash scripts/android-worker-install-update.sh /path/to/psurvival-worker-migrated
 
 The updater requires an existing installation and an already-authorized ADB target. It requires `apkanalyzer` or Android `aapt` to verify the APK application ID and versionCode before installation. It records SHA-256 when `sha256sum` is available, checks version downgrade and available `/data` space, and runs only `adb install -r`. Before replacement it pulls the currently installed APK into `$HOME/psurvival-worker-backups` (override with `BACKUP_DIR`). It aborts if the installed package is split into multiple APKs or if the backup cannot be verified as a non-empty file.
 
-After installation it verifies the installed versionCode, checks that the expected service is declared, preserves the full existing accessibility-service list, restores only this project's previously authorized component if absent, and confirms the service is active through `dumpsys accessibility`.
+Before installation it records whether this project's Accessibility service was enabled. After installation it verifies the installed versionCode and service declaration. If the service was enabled before the update but disappeared from Android's setting, the updater restores only that component while preserving every other entry, then verifies it is active. If the service was disabled before the update, it leaves it disabled and does not change the global Accessibility setting.
 
 ## Error matrix and recovery
 
