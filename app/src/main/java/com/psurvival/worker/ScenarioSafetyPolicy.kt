@@ -11,8 +11,19 @@ internal object ScenarioSafetyPolicy {
     private data class Preset(
         val stepTypes: List<String>,
         val tapCoordinates: Map<Int, Pair<Int, Int>> = emptyMap(),
+        val ocrTaps: Map<Int, String> = emptyMap(),
         val screenAssertions: Map<Int, String> = emptyMap(),
         val waits: Map<Int, Long> = emptyMap(),
+    )
+
+    private fun inspectPreset(word: String, category: String) = Preset(
+        stepTypes = listOf(
+            "launch_app", "wait", "assert_screen", "tap_ocr_word", "wait",
+            "assert_screen", "capture_ui", "back", "wait", "assert_screen", "capture_ui",
+        ),
+        ocrTaps = mapOf(3 to word),
+        screenAssertions = mapOf(2 to "city", 5 to category, 9 to "city"),
+        waits = mapOf(1 to 8_000L, 4 to 1_200L, 8 to 500L),
     )
 
     private val presets = mapOf(
@@ -25,6 +36,10 @@ internal object ScenarioSafetyPolicy {
             stepTypes = listOf("launch_app", "wait", "capture_ui"),
             waits = mapOf(1 to 8_000L),
         ),
+        "quests_overview" to inspectPreset("Задания", "quests"),
+        "events_overview" to inspectPreset("События", "events"),
+        "heroes_overview" to inspectPreset("Герои", "heroes"),
+        "world_map_overview" to inspectPreset("Карта", "map"),
         "shooter_camp_roundtrip" to Preset(
             stepTypes = listOf(
                 "launch_app", "wait", "assert_screen", "tap_coordinates",
@@ -72,6 +87,11 @@ internal object ScenarioSafetyPolicy {
                 if (step.optInt("x", Int.MIN_VALUE) != expected.first ||
                     step.optInt("y", Int.MIN_VALUE) != expected.second
                 ) return "Built-in scenario tap target mismatch at index $index"
+            }
+            preset.ocrTaps[index]?.let { expected ->
+                if (step.optString("text") != expected) {
+                    return "Built-in scenario OCR target mismatch at index $index"
+                }
             }
         }
         return null
