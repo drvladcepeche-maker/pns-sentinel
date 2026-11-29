@@ -157,7 +157,7 @@ async function setProfileSetting(telegramUserId: number, key: string, rawValue: 
   const settings = await readProfileSettings(telegramUserId);
   let value: unknown;
   if (key === "game_package") {
-    if (!/^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$/.test(rawValue)) return "game_package должен быть идентификатором Android-пакета."; 
+    if (!/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(rawValue)) return "game_package должен быть идентификатором Android-пакета."; 
     value = rawValue;
   } else {
     try { value = JSON.parse(rawValue); } catch { return "daily_steps должен содержать корректный JSON-массив."; }
