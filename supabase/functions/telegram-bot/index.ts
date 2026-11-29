@@ -3,6 +3,7 @@ import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
 import { validateDailySteps } from "./daily_steps.ts";
 import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
+import { isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
 
@@ -467,8 +468,9 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const commandMatch = text.match(/^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i);
-  const command = commandMatch?.[1]?.toLowerCase() ?? "";
+  const parsedCommand = parseTelegramCommand(text);
+  const command = parsedCommand?.name ?? "";
+  const commandArgs = parsedCommand?.args ?? "";
   let reply: string;
   switch (command) {
     case "myid":
@@ -546,11 +548,11 @@ Deno.serve(async (req: Request) => {
       break;
     }
     case "scenario": {
-      if (telegramUserId === undefined || chatId !== telegramUserId || !serviceKey()) {
+      if (!isPrivateTelegramChat(telegramUserId, chatId) || !serviceKey()) {
         reply = "Запуск сценариев доступен только в личном чате при подключённом хранилище.";
         break;
       }
-      const name = text.replace(/^\/scenario(?:@[a-z0-9_]+)?\s*/i, "").trim().toLowerCase();
+      const name = commandArgs.toLowerCase();
       const scenario = SCENARIOS[name];
       if (!scenario) {
         reply = "Неизвестный сценарий. Используй /scenarios; задание не создано.";
