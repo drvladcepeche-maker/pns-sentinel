@@ -7,6 +7,15 @@ Deno.test("scenario catalog exposes only named read-only presets", () => {
   for (const scenario of Object.values(SCENARIOS)) assertEquals(scenario.safety, "read_only");
 });
 
+Deno.test("every preset contains only explicitly approved navigation and observation steps", () => {
+  const allowedTypes = new Set(["launch_app", "wait", "assert_screen", "capture_ui", "tap_coordinates", "back"]);
+  for (const name of listScenarioNames()) {
+    const steps = buildScenario(name, "com.global.ztmslg");
+    assertExists(steps);
+    for (const step of steps) assertEquals(allowedTypes.has(String(step.type)), true, `${name} contains disallowed step ${String(step.type)}`);
+  }
+});
+
 Deno.test("city check launches, asserts city, and captures without gestures", () => {
   const steps = buildScenario("city_check", "com.global.ztmslg");
   assertExists(steps);
