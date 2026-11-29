@@ -3,7 +3,7 @@ import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
 import { validateDailySteps } from "./daily_steps.ts";
 import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
-import { isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
+import { isPrivateTelegramChat, parseTelegramCommand, requiresPrivateChat } from "./telegram_command.ts";
 import { formatWorkerStatus, type WorkerDeviceStatus } from "./worker_status.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
@@ -465,13 +465,6 @@ Deno.serve(async (req: Request) => {
   const command = parsedCommand?.name ?? "";
   const commandArgs = parsedCommand?.args ?? "";
 
-  // Personal profile state and job controls must never be exposed or mutated from group chats.
-  const privateOnlyCommands = new Set([
-    "myid", "settings", "set", "point", "scenario", "worker_status", "tasks", "daily",
-    "register_worker", "rotate_worker", "telegram_match", "telegram_status",
-    "sherlock", "sherlock_status", "sherlock_history",
-  ]);
-
   if (isPrivateTelegramChat(telegramUserId, chatId)) {
     try {
       await saveProfile(telegramUserId, chatId);
@@ -481,7 +474,7 @@ Deno.serve(async (req: Request) => {
   }
 
   let reply: string;
-  if (privateOnlyCommands.has(command) && !isPrivateTelegramChat(telegramUserId, chatId)) {
+  if (requiresPrivateChat(command) && !isPrivateTelegramChat(telegramUserId, chatId)) {
     reply = "Команда доступна только в личном чате.";
   } else switch (command) {
     case "myid":
