@@ -461,7 +461,18 @@ Deno.serve(async (req: Request) => {
   const text = typeof message?.text === "string" ? message.text.trim() : "";
   if (chatId === undefined || !text) return json({ ok: true, ignored: true });
 
-  if (telegramUserId !== undefined && Number.isSafeInteger(telegramUserId)) {
+  const parsedCommand = parseTelegramCommand(text);
+  const command = parsedCommand?.name ?? "";
+  const commandArgs = parsedCommand?.args ?? "";
+
+  // Personal profile state and job controls must never be exposed or mutated from group chats.
+  const privateOnlyCommands = new Set([
+    "myid", "settings", "set", "point", "scenario", "worker_status", "tasks", "daily",
+    "register_worker", "rotate_worker", "telegram_match", "telegram_status",
+    "sherlock", "sherlock_status", "sherlock_history",
+  ]);
+
+  if (isPrivateTelegramChat(telegramUserId, chatId)) {
     try {
       await saveProfile(telegramUserId, chatId);
     } catch (error) {
@@ -469,11 +480,10 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const parsedCommand = parseTelegramCommand(text);
-  const command = parsedCommand?.name ?? "";
-  const commandArgs = parsedCommand?.args ?? "";
   let reply: string;
-  switch (command) {
+  if (privateOnlyCommands.has(command) && !isPrivateTelegramChat(telegramUserId, chatId)) {
+    reply = "Команда доступна только в личном чате.";
+  } else switch (command) {
     case "myid":
       reply = telegramUserId !== undefined && chatId === telegramUserId
         ? `Ваш Telegram ID: ${telegramUserId}. Передавать его следует только для настройки TELEGRAM_OWNER_USER_ID.`
