@@ -69,9 +69,9 @@ GitHub Actions type-checks both Edge Functions, runs unit tests for webhook-secr
 - Telegram send failures are checked against both HTTP status and the Bot API JSON `ok` field; failures return HTTP 502 so Telegram can retry delivery.
 - A GET request to the function endpoint returns a basic health/configuration response.
 - The health endpoint does not prove that a real Telegram chat received a reply; that requires a live message roundtrip.
-- An Android AccessibilityService client is now in the repository. It polls the queue, sends heartbeats, executes explicit steps, and reports completion or failure. APK generation is being validated in GitHub Actions; no physical-device run has been confirmed.
+- The parallel Android AccessibilityService client is installed on the Redmi 10C as `com.psurvival.worker.migrated` (`1.0.1-migration`, versionCode 2). The signed APK was verified in CI and its SHA-256 matches the APK pulled read-only from the installed package. The service is enabled and bound. The latest CI debug APK is for build validation only and must not be installed as a release.
 - The current `daily_routine` task is only a queue record; it does not yet launch the game or perform in-game actions.
-- The Android client requires manual installation, token entry, and enabling the Accessibility service in Android Settings. It has not been tested on the user's physical device, and behavior under screen locks, app restarts, and network loss remains unverified.
+- The Android client requires installation, private worker configuration, and enabling its Accessibility service in Android Settings. On the Redmi 10C, the installed package/version and active Accessibility binding were verified. A live Telegram owner-message roundtrip remains unverified; behavior under screen locks, app restarts, and network loss still requires dedicated acceptance tests.
 - Configure a routine in a private Telegram chat with `/set daily_steps [{"type":"launch_app","package_name":"com.global.ztmslg"},{"type":"wait","duration_ms":3000}]`. Supported step types are `launch_app`, `wait`, `back`, `tap_text`, `tap_description`, and `tap_coordinates`. Screen-specific actions must be tuned to the actual game UI.
 - Supabase Edge Functions are short-lived request handlers, not a persistent Android emulator or 24/7 gameplay host.
 
