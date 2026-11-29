@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand, requiresPrivateChat } from "../telegram_command.ts";
+import { isCommandAddressedToBot, isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand, requiresPrivateChat } from "../telegram_command.ts";
 
 Deno.test("parses a command without arguments", () => {
   assertEquals(parseTelegramCommand("/status"), {
@@ -68,4 +68,13 @@ Deno.test("chat authorization denies personal commands in groups and permits the
 Deno.test("chat authorization keeps informational commands available in groups", () => {
   assertEquals(isCommandAllowedInChat("help", 12345, -10012345), true);
   assertEquals(isCommandAllowedInChat("scenarios", 12345, -10012345), true);
+});
+
+Deno.test("accepts unaddressed and correctly addressed bot commands only", () => {
+  assertEquals(isCommandAddressedToBot(null), true);
+  assertEquals(isCommandAddressedToBot("pnssurvival_bot"), true);
+  assertEquals(isCommandAddressedToBot("PnsSurvival_bot"), true);
+  assertEquals(isCommandAddressedToBot("@PnsSurvival_bot", "@PnsSurvival_bot"), true);
+  assertEquals(isCommandAddressedToBot("another_bot"), false);
+  assertEquals(isCommandAddressedToBot("another_bot", "PnsSurvival_bot"), false);
 });
