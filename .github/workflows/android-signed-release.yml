@@ -3,6 +3,8 @@ name: Signed Android worker APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - integration/migrated-worker-ocr-parity
     tags:
       - "android-v*"
 
