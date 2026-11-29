@@ -1,0 +1,40 @@
+import { assertEquals } from "jsr:@std/assert";
+import { isPrivateTelegramChat, parseTelegramCommand } from "../telegram_command.ts";
+
+Deno.test("parses a command without arguments", () => {
+  assertEquals(parseTelegramCommand("/status"), {
+    name: "status",
+    addressedTo: null,
+    args: "",
+  });
+});
+
+Deno.test("parses bot-addressed commands and preserves the full argument string", () => {
+  assertEquals(parseTelegramCommand("/scenario@PnsSurvival_bot Shooter_Camp_Roundtrip"), {
+    name: "scenario",
+    addressedTo: "pns_survival_bot",
+    args: "Shooter_Camp_Roundtrip",
+  });
+});
+
+Deno.test("normalizes command names and trims argument whitespace", () => {
+  assertEquals(parseTelegramCommand("  /SCENARIO   city_check  "), {
+    name: "scenario",
+    addressedTo: null,
+    args: "city_check",
+  });
+});
+
+Deno.test("rejects plain text and malformed commands", () => {
+  assertEquals(parseTelegramCommand("scenario city_check"), null);
+  assertEquals(parseTelegramCommand("//scenario city_check"), null);
+  assertEquals(parseTelegramCommand("/scenario-name city_check"), null);
+});
+
+Deno.test("private chat requires the sender ID to equal the chat ID", () => {
+  assertEquals(isPrivateTelegramChat(12345, 12345), true);
+  assertEquals(isPrivateTelegramChat(12345, -12345), false);
+  assertEquals(isPrivateTelegramChat(undefined, 12345), false);
+  assertEquals(isPrivateTelegramChat(12345, undefined), false);
+  assertEquals(isPrivateTelegramChat(1.5, 1.5), false);
+});
