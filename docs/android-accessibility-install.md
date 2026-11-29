@@ -1,12 +1,12 @@
 # Android worker installation, update recovery, and error handling
 
-Target package: `com.psurvival.worker.debug`  
-Accessibility component: `com.psurvival.worker.debug/com.psurvival.worker.WorkerAccessibilityService`
+Target package: `com.psurvival.worker.migrated`  
+Accessibility component: `com.psurvival.worker.migrated/com.psurvival.worker.WorkerAccessibilityService`
 
 ## Safe update command
 
 ```bash
-bash scripts/android-worker-install-update.sh /path/to/psurvival-worker-debug.apk
+bash scripts/android-worker-install-update.sh /path/to/psurvival-worker-migrated.apk
 ```
 
 The updater requires an existing installation and an already-authorized ADB target. It requires `apkanalyzer` or Android `aapt` to verify the APK application ID and versionCode before installation. It records SHA-256 when `sha256sum` is available, checks version downgrade and available `/data` space, and runs only `adb install -r`. Before replacement it pulls the currently installed APK into `$HOME/psurvival-worker-backups` (override with `BACKUP_DIR`). It aborts if the installed package is split into multiple APKs or if the backup cannot be verified as a non-empty file.
@@ -42,7 +42,7 @@ Android platform-tools documents `install-multiple` for a complete set of APK sp
 - Model: `220333QNY`
 - Android API: 33
 - ADB target: `127.0.0.1:5555`
-- Debug package installed: `com.psurvival.worker.debug`
+- Migrated package installed: `com.psurvival.worker.migrated`
 - Accessibility component currently enabled and active
 - ADB shell UID: `2000(shell)`
 - Shizuku from Termux timed out; ADB remains the preferred transport
