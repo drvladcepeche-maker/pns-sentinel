@@ -7,12 +7,33 @@ export type ScenarioDefinition = {
   steps: (gamePackage: string) => ScenarioStep[];
 };
 
-// Presets contain navigation and observation only. They never spend resources,
-// upgrade buildings, train troops, purchase items, start battles, or move units.
+function inspectSection(
+  gamePackage: string,
+  menuWord: string,
+  category: string,
+): ScenarioStep[] {
+  return [
+    { type: "launch_app", package_name: gamePackage },
+    { type: "wait", duration_ms: 8000 },
+    { type: "assert_screen", category: "city" },
+    { type: "tap_ocr_word", text: menuWord },
+    { type: "wait", duration_ms: 1200 },
+    { type: "assert_screen", category },
+    { type: "capture_ui" },
+    { type: "back" },
+    { type: "wait", duration_ms: 500 },
+    { type: "assert_screen", category: "city" },
+    { type: "capture_ui" },
+  ];
+}
+
+// Presets contain navigation and observation only. They never claim rewards,
+// upgrade buildings, train troops, spend resources, purchase items, start battles,
+// or move units. OCR taps must be unique and confidence-qualified on the device.
 export const SCENARIOS: Record<string, ScenarioDefinition> = {
   city_check: {
-    title: "Проверка города",
-    description: "Запуск игры, проверка городского экрана и снимок интерфейса.",
+    title: "Обзор города",
+    description: "Открывает город, подтверждает экран и собирает видимые показатели интерфейса.",
     safety: "read_only",
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
@@ -23,7 +44,7 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
   },
   screen_snapshot: {
     title: "Снимок текущего экрана",
-    description: "Запуск игры и получение снимка интерфейса без нажатий.",
+    description: "Запускает выбранную игру и сохраняет видимый текст интерфейса без нажатий.",
     safety: "read_only",
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
@@ -31,9 +52,33 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
       { type: "capture_ui" },
     ],
   },
+  quests_overview: {
+    title: "Ежедневные и основные задания",
+    description: "Открывает раздел «Задания», считывает прогресс и возвращается в город. Награды не забирает.",
+    safety: "read_only",
+    steps: (gamePackage) => inspectSection(gamePackage, "Задания", "quests"),
+  },
+  events_overview: {
+    title: "События",
+    description: "Открывает раздел событий, считывает этапы и очки, затем возвращается в город.",
+    safety: "read_only",
+    steps: (gamePackage) => inspectSection(gamePackage, "События", "events"),
+  },
+  heroes_overview: {
+    title: "Герои",
+    description: "Открывает список героев и считывает доступные сведения. Не меняет состав и навыки.",
+    safety: "read_only",
+    steps: (gamePackage) => inspectSection(gamePackage, "Герои", "heroes"),
+  },
+  world_map_overview: {
+    title: "Карта мира",
+    description: "Открывает карту и считывает видимую информацию. Не выбирает цель и не отправляет марш.",
+    safety: "read_only",
+    steps: (gamePackage) => inspectSection(gamePackage, "Карта", "map"),
+  },
   shooter_camp_roundtrip: {
-    title: "Лагерь стрелков — полный цикл",
-    description: "Проверенный маршрут: город → карточка здания → возврат в город; два снимка интерфейса.",
+    title: "Лагерь стрелков — маршрут",
+    description: "Проверенный маршрут: город → карточка здания → возврат в город; без улучшения и траты ресурсов.",
     safety: "read_only",
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
