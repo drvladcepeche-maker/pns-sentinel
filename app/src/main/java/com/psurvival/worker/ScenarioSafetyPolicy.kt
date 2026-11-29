@@ -36,7 +36,7 @@ internal object ScenarioSafetyPolicy {
             stepTypes = listOf("launch_app", "wait", "capture_ui"),
             waits = mapOf(1 to 8_000L),
         ),
-        "quests_overview" to inspectPreset("Задания", "quests"),
+        "quests_overview" to inspectPreset("Квесты", "quests"),
         "events_overview" to inspectPreset("События", "events"),
         "heroes_overview" to inspectPreset("Герои", "heroes"),
         "world_map_overview" to inspectPreset("Карта", "map"),
