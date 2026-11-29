@@ -41,3 +41,7 @@ export function isCommandAllowedInChat(
 ): boolean {
   return !requiresPrivateChat(command) || isPrivateTelegramChat(telegramUserId, chatId);
 }
+
+export function isCommandAddressedToBot(addressedTo: string | null, botUsername = "PnsSurvival_bot"): boolean {
+  return addressedTo === null || addressedTo.toLowerCase() === botUsername.replace(/^@/, "").toLowerCase();
+}
