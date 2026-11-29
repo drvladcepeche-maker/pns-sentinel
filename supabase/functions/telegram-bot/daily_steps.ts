@@ -47,3 +47,28 @@ export function validateDailySteps(value: unknown, selectedGamePackage = "com.gl
   }
   return null;
 }
+
+
+export type ResolvedDailyRoutine = {
+  selectedGamePackage: string;
+  steps: unknown[];
+  error: string | null;
+};
+
+export function resolveDailyRoutine(settings: Record<string, unknown>): ResolvedDailyRoutine {
+  const selectedGamePackage = typeof settings.game_package === "string" && settings.game_package.trim()
+    ? settings.game_package.trim()
+    : "com.global.ztmslg";
+  const configuredSteps = Array.isArray(settings.daily_steps) ? settings.daily_steps : [];
+  const launchOnly = configuredSteps.length === 0 &&
+    typeof settings.game_package === "string" &&
+    settings.game_package.trim().length > 0;
+  const steps = configuredSteps.length
+    ? configuredSteps
+    : launchOnly ? [{ type: "launch_app", package_name: selectedGamePackage }] : [];
+  if (steps.length === 0) {
+    return { selectedGamePackage, steps, error: "Сценарий не настроен: задание не создано." };
+  }
+  const error = validateDailySteps(steps, selectedGamePackage);
+  return { selectedGamePackage, steps, error };
+}
