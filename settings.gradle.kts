@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "PSurvivalWorker"
-include(":app")
+include(":app", ":dpc")
