@@ -13,6 +13,7 @@ The existing bot is **@PnsSurvival_bot**. This change adds a small preset catalo
 - `/scenario shooter_camp_roundtrip` — run the physically verified 16-step read-only route through Shooter Camp details and back to the city.
 - `/daily` — enqueue the owner's saved `daily_steps` routine.
 - `/tasks` — show recent jobs and their results.
+- `/worker_status` — privately inspect Worker registration, enabled state, last contact, and client version.
 - `/settings` — show configured game package and saved routine metadata.
 
 ## Built-in scenarios
@@ -24,6 +25,10 @@ The existing bot is **@PnsSurvival_bot**. This change adds a small preset catalo
 | `shooter_camp_roundtrip` | 16 | Verified city → building details → city navigation cycle |
 
 All built-in presets are read-only navigation/inspection. They do not upgrade buildings, train troops, spend resources or premium currency, purchase items, start battles, or move units. The Android worker's selected-game foreground guard remains the final enforcement boundary. Before executing a named preset, the worker independently pins its exact step-type sequence, wait durations, screen assertions, selected package, and reviewed Shooter Camp tap coordinates; unknown or modified built-in payloads are rejected before the first step. Pixel-coordinate taps are also checked against the active display bounds.
+
+## Worker status
+
+`/worker_status` is private-chat only. It reads only the caller's own registered device row and never selects or returns the worker token hash. A contact within 60 seconds is reported as active; 61 seconds to 5 minutes is delayed; older than 5 minutes is stale. This is a connection-age indicator, not proof that the game is foregrounded or that a scenario completed. Use `/tasks` for job results.
 
 ## Safety and execution
 
