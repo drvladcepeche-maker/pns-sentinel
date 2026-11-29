@@ -16,6 +16,8 @@ The existing bot is **@PnsSurvival_bot**. This change adds a small preset catalo
 - `/worker_status` — privately inspect Worker registration, enabled state, last contact, and client version.
 - `/settings` — show configured game package and saved routine metadata.
 
+Personal profile, queue, Worker, contact-resolution, and Sherlock commands are private-chat only. Commands addressed with `@username` are processed only when the username is `@PnsSurvival_bot`; commands addressed to another bot are ignored. `/daily` revalidates the stored routine before enqueueing and refuses empty or invalid routines.
+
 ## Built-in scenarios
 
 | Name | Steps | Behaviour |
