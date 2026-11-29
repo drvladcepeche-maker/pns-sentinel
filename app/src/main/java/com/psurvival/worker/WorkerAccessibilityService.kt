@@ -44,7 +44,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
         val activePackage = event.packageName?.toString().orEmpty()
-        if (activePackage != selectedPackage && activePackage != "com.global.ztmslg") return
+        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
 
         // Record only explicit accessibility click events. No screenshots, text fields,
         // passwords, chat contents, or events from other apps are captured.
@@ -178,13 +178,16 @@ class WorkerAccessibilityService : AccessibilityService() {
                 Thread.sleep(millis)
             }
             "back" -> {
+                requireSelectedGameForeground()
                 if (!performGlobalAction(GLOBAL_ACTION_BACK)) throw IllegalStateException("Не удалось выполнить Back")
             }
             "tap_text" -> {
+                requireSelectedGameForeground()
                 val needle = step.optString("text").trim()
                 if (needle.isEmpty() || !tapMatchingNode(needle, false)) throw IllegalStateException("Не найден кликабельный текст: $needle")
             }
             "tap_ocr_word" -> {
+                requireSelectedGameForeground()
                 val needle = step.optString("text").trim()
                 val normalizedNeedle = needle.lowercase(java.util.Locale.ROOT).filter { it.isLetterOrDigit() }
                 if (normalizedNeedle.isEmpty() || needle.any { it.isWhitespace() }) {
@@ -236,15 +239,18 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (!tapCoordinates(x, y)) throw IllegalStateException("OCR word tap failed: $needle")
             }
             "tap_description" -> {
+                requireSelectedGameForeground()
                 val needle = step.optString("description").trim()
                 if (needle.isEmpty() || !tapMatchingNode(needle, true)) throw IllegalStateException("Не найдено описание: $needle")
             }
             "tap_coordinates" -> {
+                requireSelectedGameForeground()
                 val x = step.optInt("x", -1)
                 val y = step.optInt("y", -1)
                 if (x < 0 || y < 0 || !tapCoordinates(x.toFloat(), y.toFloat())) throw IllegalStateException("Не удалось нажать координаты")
             }
             "tap_relative", "tap_point" -> {
+                requireSelectedGameForeground()
                 val x = step.optInt("x", -1)
                 val y = step.optInt("y", -1)
                 if (x !in 0..10000 || y !in 0..10000) throw IllegalArgumentException("x и y должны быть долями экрана 0–10000")
@@ -254,6 +260,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (!tapCoordinates(px, py)) throw IllegalStateException("Не удалось нажать относительную точку")
             }
             "swipe" -> {
+                requireSelectedGameForeground()
                 val metrics = resources.displayMetrics
                 val sx = step.optInt("start_x", -1)
                 val sy = step.optInt("start_y", -1)
@@ -274,13 +281,12 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val requestedPackage = step.optString("package_name").trim()
                 if (requestedPackage.isEmpty()) throw IllegalArgumentException("package_name обязателен")
                 val prefs = getSharedPreferences("worker", MODE_PRIVATE)
-                val selectedGamePackage = prefs.getString("selected_game_package", "").orEmpty().trim()
-                // Existing server scenarios default to the original package; route those launches
-                // to the user-selected original/clone. Explicit unrelated app launches stay intact.
-                val packageName = if (
-                    selectedGamePackage.isNotEmpty() &&
-                    (requestedPackage == "com.global.ztmslg" || requestedPackage == selectedGamePackage)
-                ) selectedGamePackage else requestedPackage
+                val selectedGamePackage = prefs.getString("selected_game_package", "com.global.ztmslg")
+                    .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+                if (requestedPackage != "com.global.ztmslg" && requestedPackage != selectedGamePackage) {
+                    throw IllegalArgumentException("launch_app is restricted to the selected game package")
+                }
+                val packageName = selectedGamePackage
                 val launch = packageManager.getLaunchIntentForPackage(packageName)
                     ?: throw IllegalStateException("Приложение не найдено: $packageName")
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -308,6 +314,21 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun requireSelectedGameForeground() {
+        val prefs = getSharedPreferences("worker", MODE_PRIVATE)
+        val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        val root = rootInActiveWindow ?: throw IllegalStateException("Нет активного окна для игрового действия")
+        val activePackage = try {
+            root.packageName?.toString().orEmpty()
+        } finally {
+            root.recycle()
+        }
+        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) {
+            throw IllegalStateException("Игровое действие заблокировано вне выбранной игры: active=$activePackage selected=$selectedPackage")
+        }
+    }
+
     /**
      * Captures only visible, non-editable accessibility labels from the selected game window.
      * Avoids screenshots, input fields, account credentials, and unrelated apps.
@@ -324,7 +345,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences("worker", MODE_PRIVATE)
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
-        if (activePackage != selectedPackage && activePackage != "com.global.ztmslg") {
+        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) {
             root.recycle()
             throw IllegalStateException("capture_ui заблокирован вне игры: $activePackage")
         }
