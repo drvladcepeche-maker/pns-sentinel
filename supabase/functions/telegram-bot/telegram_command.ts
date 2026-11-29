@@ -33,3 +33,11 @@ const PRIVATE_ONLY_COMMANDS = new Set([
 export function requiresPrivateChat(command: string): boolean {
   return PRIVATE_ONLY_COMMANDS.has(command.toLowerCase());
 }
+
+export function isCommandAllowedInChat(
+  command: string,
+  telegramUserId: number | undefined,
+  chatId: number | undefined,
+): boolean {
+  return !requiresPrivateChat(command) || isPrivateTelegramChat(telegramUserId, chatId);
+}
