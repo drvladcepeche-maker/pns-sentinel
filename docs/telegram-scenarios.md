@@ -23,7 +23,7 @@ The existing bot is **@PnsSurvival_bot**. This change adds a small preset catalo
 | `screen_snapshot` | 3 | Launch, wait, capture |
 | `shooter_camp_roundtrip` | 16 | Verified city → building details → city navigation cycle |
 
-All built-in presets are read-only navigation/inspection. They do not upgrade buildings, train troops, spend resources or premium currency, purchase items, start battles, or move units. The Android worker's selected-game foreground guard remains the final enforcement boundary.
+All built-in presets are read-only navigation/inspection. They do not upgrade buildings, train troops, spend resources or premium currency, purchase items, start battles, or move units. The Android worker's selected-game foreground guard remains the final enforcement boundary. Before executing a named preset, the worker independently pins its exact step-type sequence, wait durations, screen assertions, selected package, and reviewed Shooter Camp tap coordinates; unknown or modified built-in payloads are rejected before the first step. Pixel-coordinate taps are also checked against the active display bounds.
 
 ## Safety and execution
 
