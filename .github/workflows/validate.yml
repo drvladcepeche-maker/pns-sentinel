@@ -2,9 +2,9 @@ name: Validate Telegram bot
 
 on:
   push:
-    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration]
+    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity]
   pull_request:
-    branches: [main]
+    branches: [main, migration/parallel-signed-worker]
   workflow_dispatch:
 
 permissions:
