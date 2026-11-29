@@ -69,6 +69,22 @@ Deno.serve(async (req: Request) => {
     }
     const workerId = device.worker_id;
     const action = body.action;
+    // Persist the client identity on every authenticated request. This lets migration
+    // acceptance distinguish legacy and parallel-package workers sharing one worker_id.
+    const clientPackage = typeof body.client_package === "string" ? body.client_package.slice(0, 200) : "";
+    const clientVersion = typeof body.client_version === "string" ? body.client_version.slice(0, 80) : "";
+    const clientVersionCode = Number.isInteger(body.client_version_code) ? Number(body.client_version_code) : null;
+    if (clientPackage && clientVersion && clientVersionCode !== null) {
+      await db(`psurvival_bot_devices?worker_id=eq.${encodeURIComponent(workerId)}`, "PATCH", {
+        capabilities: {
+          client_package: clientPackage,
+          client_version: clientVersion,
+          client_version_code: clientVersionCode,
+          client_reported_at: new Date().toISOString(),
+        },
+        last_seen_at: new Date().toISOString(),
+      });
+    }
 
     if (action === "claim") {
       const jobs = await db<Job[]>("rpc/psurvival_bot_claim_next_job", "POST", {
