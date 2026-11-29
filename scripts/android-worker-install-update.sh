@@ -106,6 +106,14 @@ else
   warn "Could not parse /data free space; PackageManager will make the final decision."
 fi
 
+# Record the service state before installation. An updater must not enable a service
+# that the owner had intentionally disabled.
+ACCESSIBILITY_BEFORE="$(adb_cmd shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r' || true)"
+SERVICE_WAS_ENABLED=0
+case ":$ACCESSIBILITY_BEFORE:" in
+  *":$SERVICE:"*) SERVICE_WAS_ENABLED=1 ;;
+esac
+
 info "Updating existing package $PACKAGE..."
 INSTALL_OUTPUT=""
 if INSTALL_OUTPUT="$(adb_cmd install -r "$APK" 2>&1)"; then
@@ -131,22 +139,24 @@ printf '%s\n' "$AFTER_DUMP" | grep -Fq "$SERVICE" || fail "Updated APK does not 
 
 CURRENT="$(adb_cmd shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r' || true)"
 [[ "$CURRENT" == "null" ]] && CURRENT=""
-case ":$CURRENT:" in
-  *":$SERVICE:"*) info "Accessibility setting already contains the project service; preserving all other entries." ;;
-  *)
-    UPDATED="$CURRENT"
-    [[ -z "$UPDATED" ]] && UPDATED="$SERVICE" || UPDATED="$UPDATED:$SERVICE"
-    info "Restoring only the previously authorized project AccessibilityService..."
-    adb_cmd shell settings put secure enabled_accessibility_services "$UPDATED" >/dev/null || fail "Android refused the Accessibility settings write; on-device confirmation may be required."
-    adb_cmd shell settings put secure accessibility_enabled 1 >/dev/null || fail "Android refused the global accessibility setting write."
-    ;;
-esac
-
-AFTER_SETTING="$(adb_cmd shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r' || true)"
-case ":$AFTER_SETTING:" in *":$SERVICE:"*) ;; *) fail "Android did not retain the service setting; do not retry installation blindly." ;; esac
-
-sleep 3
-ACCESSIBILITY="$(adb_cmd shell dumpsys accessibility 2>/dev/null | tr -d '\r' || true)"
-printf '%s\n' "$ACCESSIBILITY" | grep -Fq "$SERVICE" || fail "Setting is present but Android has not confirmed the service active. Inspect Accessibility Settings and service crash logs."
-info "SUCCESS: package $PACKAGE versionCode=$APK_VERSION installed; expected AccessibilityService is active."
+if [[ "$SERVICE_WAS_ENABLED" == "1" ]]; then
+  case ":$CURRENT:" in
+    *":$SERVICE:"*) info "Previously enabled Accessibility service remains in the setting; preserving all other entries." ;;
+    *)
+      UPDATED="$CURRENT"
+      [[ -z "$UPDATED" ]] && UPDATED="$SERVICE" || UPDATED="$UPDATED:$SERVICE"
+      info "Restoring only the project AccessibilityService that was enabled before the update..."
+      adb_cmd shell settings put secure enabled_accessibility_services "$UPDATED" >/dev/null || fail "Android refused to restore the previously enabled service setting."
+      ;;
+  esac
+  AFTER_SETTING="$(adb_cmd shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r' || true)"
+  case ":$AFTER_SETTING:" in *":$SERVICE:"*) ;; *) fail "Android did not retain the previously enabled service setting; do not retry blindly." ;; esac
+  sleep 3
+  ACCESSIBILITY="$(adb_cmd shell dumpsys accessibility 2>/dev/null | tr -d '\r' || true)"
+  printf '%s\n' "$ACCESSIBILITY" | grep -Fq "$SERVICE" || fail "Previously enabled service is not active after update. Inspect Accessibility Settings and service crash logs."
+  info "SUCCESS: package $PACKAGE versionCode=$APK_VERSION installed; previously enabled AccessibilityService is active."
+else
+  info "Accessibility service was disabled before the update; leaving it disabled."
+  info "SUCCESS: package $PACKAGE versionCode=$APK_VERSION installed; no Accessibility setting was enabled or changed."
+fi
 
