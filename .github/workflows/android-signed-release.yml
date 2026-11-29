@@ -27,6 +27,9 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Download and verify pinned Russian OCR model
+        run: bash scripts/download-russian-ocr-model.sh
+
       - name: Validate signing secrets
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
