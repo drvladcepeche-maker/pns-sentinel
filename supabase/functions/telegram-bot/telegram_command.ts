@@ -17,7 +17,7 @@ export function parseTelegramCommand(text: string): ParsedTelegramCommand | null
 export function isPrivateTelegramChat(
   telegramUserId: number | undefined,
   chatId: number | undefined,
-): boolean {
+): telegramUserId is number {
   return typeof telegramUserId === "number" &&
     Number.isSafeInteger(telegramUserId) &&
     chatId === telegramUserId;
