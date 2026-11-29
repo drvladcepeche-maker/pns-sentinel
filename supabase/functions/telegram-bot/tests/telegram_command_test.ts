@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { isPrivateTelegramChat, parseTelegramCommand } from "../telegram_command.ts";
+import { isPrivateTelegramChat, parseTelegramCommand, requiresPrivateChat } from "../telegram_command.ts";
 
 Deno.test("parses a command without arguments", () => {
   assertEquals(parseTelegramCommand("/status"), {
@@ -37,4 +37,22 @@ Deno.test("private chat requires the sender ID to equal the chat ID", () => {
   assertEquals(isPrivateTelegramChat(undefined, 12345), false);
   assertEquals(isPrivateTelegramChat(12345, undefined), false);
   assertEquals(isPrivateTelegramChat(1.5, 1.5), false);
+});
+
+
+Deno.test("personal profile and job commands require a private chat", () => {
+  for (const command of [
+    "myid", "settings", "set", "point", "scenario", "worker_status", "tasks", "daily",
+    "register_worker", "rotate_worker", "telegram_match", "telegram_status",
+    "sherlock", "sherlock_status", "sherlock_history",
+  ]) {
+    assertEquals(requiresPrivateChat(command), true, command);
+  }
+});
+
+Deno.test("public informational commands remain available outside private chats", () => {
+  for (const command of ["start", "help", "about", "status", "scenarios", "unknown"]) {
+    assertEquals(requiresPrivateChat(command), false, command);
+  }
+  assertEquals(requiresPrivateChat("SETTINGS"), true);
 });
