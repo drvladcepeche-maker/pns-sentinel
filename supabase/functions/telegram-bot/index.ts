@@ -550,7 +550,7 @@ Deno.serve(async (req: Request) => {
         reply = "Запуск сценариев доступен только в личном чате при подключённом хранилище.";
         break;
       }
-      const name = text.replace(/^\/scenario(?:@[a-z0-9_]+)?\\s*/i, "").trim().toLowerCase();
+      const name = text.replace(/^\/scenario(?:@[a-z0-9_]+)?\s*/i, "").trim().toLowerCase();
       const scenario = SCENARIOS[name];
       if (!scenario) {
         reply = "Неизвестный сценарий. Используй /scenarios; задание не создано.";
