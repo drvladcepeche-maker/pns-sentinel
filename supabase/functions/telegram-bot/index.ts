@@ -3,7 +3,7 @@ import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
 import { validateDailySteps } from "./daily_steps.ts";
 import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
-import { isPrivateTelegramChat, parseTelegramCommand, requiresPrivateChat } from "./telegram_command.ts";
+import { isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
 import { formatWorkerStatus, type WorkerDeviceStatus } from "./worker_status.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
@@ -474,7 +474,7 @@ Deno.serve(async (req: Request) => {
   }
 
   let reply: string;
-  if (requiresPrivateChat(command) && !isPrivateTelegramChat(telegramUserId, chatId)) {
+  if (!isCommandAllowedInChat(command, telegramUserId, chatId)) {
     reply = "Команда доступна только в личном чате.";
   } else switch (command) {
     case "myid":
