@@ -10,6 +10,7 @@ import android.os.Build
 import com.googlecode.tesseract.android.TessBaseAPI
 import android.os.Handler
 import android.os.Looper
+import android.os.UserManager
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,7 +39,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
-        if (event == null) return
+        if (event == null || !isCredentialStorageUnlocked()) return
         val prefs = getSharedPreferences("worker", MODE_PRIVATE)
         if (!prefs.getBoolean("record_game_actions", false)) return
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
@@ -109,7 +110,11 @@ class WorkerAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
+    private fun isCredentialStorageUnlocked(): Boolean =
+        getSystemService(UserManager::class.java)?.isUserUnlocked == true
+
     private fun settings(): Pair<String, String>? {
+        if (!isCredentialStorageUnlocked()) return null
         val prefs = getSharedPreferences("worker", MODE_PRIVATE)
         val id = prefs.getString("worker_id", "").orEmpty().trim()
         val token = prefs.getString("token", "").orEmpty().trim()
