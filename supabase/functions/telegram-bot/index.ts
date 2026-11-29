@@ -643,11 +643,7 @@ Deno.serve(async (req: Request) => {
         }
         const steps = routine.steps;
         const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps);
-        reply = configuredSteps.length
-          ? `Задание daily_routine сохранено в Supabase. ID: ${job.id}. Статус: ${job.status}. Шагов сценария: ${steps.length}.`
-          : launchOnly
-          ? `Задание сохранено (ID: ${job.id}): исполнитель только запустит игру ${String(settings.game_package)}. Для последовательности игровых действий задай /set daily_steps.`
-          : `Задание сохранено в очереди (ID: ${job.id}), но сценарий не настроен. Задай /set game_package com.example.game или /set daily_steps с JSON-массивом шагов.`;
+        reply = `Задание daily_routine сохранено в Supabase. ID: ${job.id}. Статус: ${job.status}. Шагов сценария: ${steps.length}.`;
       } catch (error) {
         console.error("job enqueue failed", error instanceof Error ? error.message : "unknown");
         reply = "Не удалось сохранить задание. Проверь состояние базы и повтори попытку.";
