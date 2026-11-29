@@ -19,9 +19,12 @@ The current worker accepts:
 - `tap_text`: exact/partial visible accessibility text, e.g. `{"type":"tap_text","text":"Daily"}`
 - `tap_description`: content description, e.g. `{"type":"tap_description","description":"Close"}`
 - `tap_coordinates`: physical screen coordinates in pixels, e.g. `{"type":"tap_coordinates","x":540,"y":1800}` (must be calibrated for the device; do not copy coordinates between resolutions)
+- `tap_relative` / `tap_point`: normalized screen coordinates from 0 to 10000, e.g. `{"type":"tap_relative","x":5000,"y":8500}`
+- `swipe`: normalized start/end coordinates from 0 to 10000 and bounded duration, e.g. `{"type":"swipe","start_x":5000,"start_y":8000,"end_x":5000,"end_y":2500,"duration_ms":500}`
+- `capture_ui`: bounded accessibility snapshot of visible non-editable labels from the selected game window; no screenshot is captured
 - `back`: Android Back action.
 
-Each scenario must stop on an unexpected screen rather than blindly continue. The present executor cannot yet detect a specific screen or verify that a game action succeeded; use short scenarios and confirm outcomes manually.
+Each scenario must stop on an unexpected screen rather than blindly continue. The executor can capture bounded accessibility-label snapshots, but does not semantically verify that a game action achieved its intended outcome. Use short scenarios, inspect snapshots, and confirm outcomes manually.
 
 ## Scenario 0 — connectivity smoke test
 
