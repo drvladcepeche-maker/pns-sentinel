@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Safely update the already-installed Puzzles & Survival debug worker on Android.
+# Safely update the already-installed parallel Puzzles & Survival worker on Android.
 # Never uninstall, downgrade, bypass verification, or grant unrelated permissions.
 set -Eeuo pipefail
 
-PACKAGE="com.psurvival.worker.debug"
-SERVICE="com.psurvival.worker.debug/com.psurvival.worker.WorkerAccessibilityService"
+PACKAGE="com.psurvival.worker.migrated"
+SERVICE="com.psurvival.worker.migrated/com.psurvival.worker.WorkerAccessibilityService"
 ADB_BIN="${ADB:-adb}"
 SERIAL="${ANDROID_SERIAL:-127.0.0.1:5555}"
 APK="${1:-}"
@@ -15,7 +15,7 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 info() { printf '%s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 
-[[ -n "$APK" ]] || fail "Usage: $0 /path/to/psurvival-worker-debug.apk"
+[[ -n "$APK" ]] || fail "Usage: $0 /path/to/psurvival-worker-migrated.apk"
 [[ -f "$APK" && -r "$APK" ]] || fail "APK file is missing or unreadable: $APK"
 command -v "$ADB_BIN" >/dev/null 2>&1 || fail "adb is not installed or not on PATH"
 [[ "$MIN_FREE_KB" =~ ^[0-9]+$ ]] || fail "MIN_FREE_KB must be an integer"
