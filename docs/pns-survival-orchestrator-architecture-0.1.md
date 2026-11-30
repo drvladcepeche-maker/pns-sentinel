@@ -160,7 +160,7 @@ Rollback pauses new PnS task creation and returns to the preserved legacy path. 
 - Safety policy: app/src/main/java/com/psurvival/worker/ScenarioSafetyPolicy.kt
 - Scenario catalog: supabase/functions/telegram-bot/scenarios.ts
 - Queue migrations: 20261025010000_psurvival_bot_persistent_queue.sql, 20261025013000_psurvival_bot_device_ownership.sql, 20261025020000_psurvival_bot_expired_lease_recovery.sql
-- OCR selector correction: Draft PR #29, branch fix/quests-overview-ocr-selector; not merged/deployed.
+- PR #29 aligns repository source/tests with the actual menu word «Квесты». Independent read-back of deployed telegram-bot v54 confirms the live scenarios.ts already uses «Квесты»; PR #29 itself remains Open/Draft/unmerged.
 
 ## Status
 
