@@ -83,3 +83,14 @@ No production DDL, Supabase function deployment, secret/credential issuance, Wor
 
 ## Quest selector deployment clarification
 Read-back of deployed Supabase telegram-bot version 54 confirms its bundled scenarios.ts already uses the actual in-game selector «Квесты». PR #29 is still Open/Draft/unmerged and aligns repository source/tests with that already-live selector; it is not the deployment that introduced the live behavior.
+
+## Migration provenance follow-up — reconciled
+
+The filename/version mismatch is now explained by Git history and source read-back:
+- Live version 20261024231520 maps to source commit e0a01c419f5037e6640672180ab168d62fbb998b (2026-10-24 23:15:23 UTC); historical and current source blob SHA both 685b3739e67453c00c8334997e0574b4e974331f.
+- Live version 20261024231628 maps to source commit f02f931709e28c1028ba5aef38b1240c93ff4932 (2026-10-24 23:16:30 UTC); historical and current source blob SHA both 7f481769dac46a9aef87e8d4b312bc7447fda3f2.
+- Live version 20261024232203 maps to source commit 985c2cdf8c852c8c8b7e898a0e0c0e97d628018f (2026-10-24 23:22:05 UTC); historical and current source blob SHA both 8a5eb35b06047ed80279ff51876d95ace1efb8e5.
+
+The 2–3 second offset between each migration version and its source commit timestamp is consistent across all three migrations. The exact SQL files at those historical commits are byte-identical (same Git blob SHA) to the current release-branch files. Read-only pg_get_functiondef confirms the live claim function includes the owner-scoped lease recovery implementation from the third migration; live constraints match the source table definitions.
+
+Conclusion: migration provenance is reconciled to high confidence; the filename/version mismatch is not evidence of divergent SQL. No migration was applied. Continue to perform schema/function preflight before any new DDL; do not replay these existing migrations.
