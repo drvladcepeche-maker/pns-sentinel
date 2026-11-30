@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - integration/migrated-worker-ocr-parity
+      - release/worker-1.0.6-quests
     tags:
       - "android-v*"
 
