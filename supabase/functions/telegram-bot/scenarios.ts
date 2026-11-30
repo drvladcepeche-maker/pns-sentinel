@@ -54,9 +54,9 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
   },
   quests_overview: {
     title: "Ежедневные и основные задания",
-    description: "Открывает раздел «Задания», считывает прогресс и возвращается в город. Награды не забирает.",
+    description: "Открывает раздел «Квесты», считывает прогресс и возвращается в город. Награды не забирает.",
     safety: "read_only",
-    steps: (gamePackage) => inspectSection(gamePackage, "Задания", "quests"),
+    steps: (gamePackage) => inspectSection(gamePackage, "Квесты", "quests"),
   },
   events_overview: {
     title: "События",

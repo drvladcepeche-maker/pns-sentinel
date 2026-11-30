@@ -67,7 +67,7 @@ Deno.test("all presets use the selected game package", () => {
 
 Deno.test("section inspection presets use one exact OCR menu word and assert the target screen", () => {
   const cases = [
-    ["quests_overview", "Задания", "quests"],
+    ["quests_overview", "Квесты", "quests"],
     ["events_overview", "События", "events"],
     ["heroes_overview", "Герои", "heroes"],
     ["world_map_overview", "Карта", "map"],
