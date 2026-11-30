@@ -96,6 +96,8 @@ export function renderOperatorHtml(publishableKey: string, nonce: string): strin
       $("operator-panel").classList.add("hidden");
       setStatus("login-status", message);
       session = null;
+      $("pairing-code").textContent = "";
+      $("pairing-result").classList.add("hidden");
     }
     function showOperator(email) {
       $("login-panel").classList.add("hidden");
@@ -307,6 +309,9 @@ export function renderOperatorHtml(publishableKey: string, nonce: string): strin
     });
 
     window.addEventListener("pagehide", () => { session = null; });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) showLogin("Сессия сброшена после возврата на страницу. Войдите снова.");
+    });
     if (cooldownUntil <= Date.now()) saveCooldown(0);
     else updateCooldown();
   </script>
