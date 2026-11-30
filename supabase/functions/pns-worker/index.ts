@@ -28,7 +28,16 @@ async function db<T>(path: string, method = "GET", body?: unknown): Promise<T> {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const raw = await response.text();
-  if (!response.ok) throw new Error(`database_http_${response.status}`);
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const parsed = JSON.parse(raw) as { message?: unknown };
+      if (typeof parsed.message === "string") detail = parsed.message;
+    } catch {
+      // Keep the database error opaque when the response is not JSON.
+    }
+    throw new Error(`database_http_${response.status}:${detail}`);
+  }
   return (raw ? JSON.parse(raw) : null) as T;
 }
 async function digest(value: string): Promise<string> {
@@ -260,9 +269,10 @@ Deno.serve(async (req: Request) => {
     if (message.includes("Worker is not enabled")) {
       return fail("worker_disabled", 403);
     }
+    const databaseCode = message.match(/^database_http_\d+/)?.[0];
     console.error(
       "pns-worker request failed",
-      message.startsWith("database_http_") ? message : "internal_error",
+      databaseCode ?? "internal_error",
     );
     return fail("internal_error", 500);
   }
