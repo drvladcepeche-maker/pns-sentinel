@@ -169,11 +169,11 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     assertEquals(reportClaim.rows.length, 1);
     assertEquals(reportClaim.rows[0].id, reportTaskId);
 
-    const heartbeat = await db.query<{ lease_expires_at: string }>(
-      "select public.pns_heartbeat_task($1,$2,$3) as lease_expires_at",
+    const heartbeat = await db.query<{ renewed: boolean }>(
+      "select public.pns_heartbeat_task($1,$2,$3) is not null as renewed",
       ["worker-b", reportTaskId, 120],
     );
-    assert(heartbeat.rows[0].lease_expires_at.length > 0);
+    assertEquals(heartbeat.rows[0].renewed, true);
 
     const evidence = [{
       evidence_type: "ui_snapshot",
