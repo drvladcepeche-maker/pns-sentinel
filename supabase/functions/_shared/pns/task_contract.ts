@@ -46,7 +46,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function hasExactKeys(value: Record<string, unknown>, expected: string[]): boolean {
+function hasExactKeys(
+  value: Record<string, unknown>,
+  expected: string[],
+): boolean {
   const actual = Object.keys(value).sort();
   return actual.length === expected.length &&
     actual.every((key, index) => key === [...expected].sort()[index]);
@@ -55,13 +58,19 @@ function hasExactKeys(value: Record<string, unknown>, expected: string[]): boole
 function jsonEqual(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    if (
+      !Array.isArray(left) || !Array.isArray(right) ||
+      left.length !== right.length
+    ) return false;
     return left.every((item, index) => jsonEqual(item, right[index]));
   }
   if (!isRecord(left) || !isRecord(right)) return false;
   const leftKeys = Object.keys(left).sort();
   const rightKeys = Object.keys(right).sort();
-  if (leftKeys.length !== rightKeys.length || leftKeys.some((key, index) => key !== rightKeys[index])) {
+  if (
+    leftKeys.length !== rightKeys.length ||
+    leftKeys.some((key, index) => key !== rightKeys[index])
+  ) {
     return false;
   }
   return leftKeys.every((key) => jsonEqual(left[key], right[key]));
@@ -77,25 +86,54 @@ function byteLength(value: unknown): number {
  */
 export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   const errors: PnsValidationError[] = [];
-  const fail = (code: string, message: string) => errors.push({ code, message });
+  const fail = (code: string, message: string) =>
+    errors.push({ code, message });
 
   if (!isRecord(input)) {
-    return { ok: false, errors: [{ code: "invalid_request", message: "Request must be a JSON object." }] };
+    return {
+      ok: false,
+      errors: [{
+        code: "invalid_request",
+        message: "Request must be a JSON object.",
+      }],
+    };
   }
   if (byteLength(input) > PNS_TASK_PAYLOAD_MAX_BYTES) {
     fail("payload_too_large", "Task request exceeds the 32 KiB limit.");
   }
-  if (!hasExactKeys(input, ["schema_version", "task_type", "idempotency_key", "payload"])) {
-    fail("invalid_request_fields", "Request contains missing or unknown fields.");
+  if (
+    !hasExactKeys(input, [
+      "schema_version",
+      "task_type",
+      "idempotency_key",
+      "payload",
+    ])
+  ) {
+    fail(
+      "invalid_request_fields",
+      "Request contains missing or unknown fields.",
+    );
   }
   if (input.schema_version !== PNS_TASK_SCHEMA_VERSION) {
-    fail("unsupported_schema_version", "Unsupported task request schema version.");
+    fail(
+      "unsupported_schema_version",
+      "Unsupported task request schema version.",
+    );
   }
-  if (typeof input.idempotency_key !== "string" || !IDEMPOTENCY_PATTERN.test(input.idempotency_key)) {
-    fail("invalid_idempotency_key", "Idempotency key must be 8–128 safe ASCII characters.");
+  if (
+    typeof input.idempotency_key !== "string" ||
+    !IDEMPOTENCY_PATTERN.test(input.idempotency_key)
+  ) {
+    fail(
+      "invalid_idempotency_key",
+      "Idempotency key must be 8–128 safe ASCII characters.",
+    );
   }
   if (typeof input.task_type !== "string" || !TASK_TYPES.has(input.task_type)) {
-    fail("unsupported_task_type", "Task type is not enabled in PnS Orchestrator v1.");
+    fail(
+      "unsupported_task_type",
+      "Task type is not enabled in PnS Orchestrator v1.",
+    );
   }
 
   const payload = input.payload;
@@ -103,31 +141,70 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
     fail("invalid_payload", "Task payload must be a JSON object.");
     return { ok: false, errors };
   }
-  if (!hasExactKeys(payload, ["schema_version", "game_package", "scenario_name", "safety_class", "steps"])) {
-    fail("invalid_payload_fields", "Task payload contains missing or unknown fields.");
+  if (
+    !hasExactKeys(payload, [
+      "schema_version",
+      "game_package",
+      "scenario_name",
+      "safety_class",
+      "steps",
+    ])
+  ) {
+    fail(
+      "invalid_payload_fields",
+      "Task payload contains missing or unknown fields.",
+    );
   }
   if (payload.schema_version !== PNS_TASK_SCHEMA_VERSION) {
-    fail("unsupported_payload_schema", "Unsupported task payload schema version.");
+    fail(
+      "unsupported_payload_schema",
+      "Unsupported task payload schema version.",
+    );
   }
-  if (typeof payload.game_package !== "string" || !PACKAGE_PATTERN.test(payload.game_package)) {
-    fail("invalid_game_package", "game_package must be a valid Android package name.");
+  if (
+    typeof payload.game_package !== "string" ||
+    !PACKAGE_PATTERN.test(payload.game_package)
+  ) {
+    fail(
+      "invalid_game_package",
+      "game_package must be a valid Android package name.",
+    );
   }
   if (payload.safety_class !== "read_only") {
-    fail("safety_class_not_allowed", "PnS Orchestrator v1 accepts read-only tasks only.");
+    fail(
+      "safety_class_not_allowed",
+      "PnS Orchestrator v1 accepts read-only tasks only.",
+    );
   }
 
   const scenarioName = payload.scenario_name;
   if (typeof scenarioName !== "string" || !(scenarioName in SCENARIOS)) {
-    fail("unknown_scenario", "Scenario is not present in the reviewed PnS catalog.");
+    fail(
+      "unknown_scenario",
+      "Scenario is not present in the reviewed PnS catalog.",
+    );
   } else {
-    const expectedTaskType = PNS_TASK_TYPE_BY_SCENARIO[scenarioName as PnsScenarioName];
+    const expectedTaskType =
+      PNS_TASK_TYPE_BY_SCENARIO[scenarioName as PnsScenarioName];
     if (input.task_type !== expectedTaskType) {
-      fail("task_scenario_mismatch", "Task type does not match the selected scenario.");
+      fail(
+        "task_scenario_mismatch",
+        "Task type does not match the selected scenario.",
+      );
     }
-    if (typeof payload.game_package === "string" && PACKAGE_PATTERN.test(payload.game_package)) {
+    if (
+      typeof payload.game_package === "string" &&
+      PACKAGE_PATTERN.test(payload.game_package)
+    ) {
       const expectedSteps = buildScenario(scenarioName, payload.game_package);
-      if (!expectedSteps || !Array.isArray(payload.steps) || !jsonEqual(payload.steps, expectedSteps)) {
-        fail("scenario_steps_mismatch", "Steps must exactly match the reviewed PnS scenario preset.");
+      if (
+        !expectedSteps || !Array.isArray(payload.steps) ||
+        !jsonEqual(payload.steps, expectedSteps)
+      ) {
+        fail(
+          "scenario_steps_mismatch",
+          "Steps must exactly match the reviewed PnS scenario preset.",
+        );
       }
     }
   }
