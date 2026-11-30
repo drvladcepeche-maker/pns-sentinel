@@ -7,11 +7,17 @@ function publishableKey(): string | null {
   try {
     const keys = JSON.parse(raw) as Record<string, unknown>;
     const value = keys.default;
-    return typeof value === "string" && value.length >= 20 && !/\s/.test(value)
+    const candidate = typeof value === "string"
       ? value
+      : Deno.env.get("SUPABASE_ANON_KEY");
+    return typeof candidate === "string" && candidate.length >= 20 && !/\s/.test(candidate)
+      ? candidate
       : null;
   } catch {
-    return null;
+    const legacy = Deno.env.get("SUPABASE_ANON_KEY");
+    return typeof legacy === "string" && legacy.length >= 20 && !/\s/.test(legacy)
+      ? legacy
+      : null;
   }
 }
 
