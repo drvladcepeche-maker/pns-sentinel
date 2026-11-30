@@ -79,3 +79,7 @@ No production DDL, Supabase function deployment, secret/credential issuance, Wor
 4. Build schema/API in an isolated no-cost test environment, preserving all legacy records and paths.
 5. Prove auth isolation, owner/device scoping, idempotency, concurrency, lease recovery, evidence preservation on failures and postcondition verification.
 6. Only then plan Worker update and canary.
+
+
+## Quest selector deployment clarification
+Read-back of deployed Supabase telegram-bot version 54 confirms its bundled scenarios.ts already uses the actual in-game selector «Квесты». PR #29 is still Open/Draft/unmerged and aligns repository source/tests with that already-live selector; it is not the deployment that introduced the live behavior.
