@@ -3,6 +3,7 @@ import { PGlite } from "npm:@electric-sql/pglite@0.6.1";
 
 const first = new URL("../../../../migrations/20261201000000_pns_survival_orchestrator.sql", import.meta.url);
 const second = new URL("../../../../migrations/20261201010000_pns_orchestrator_api_hardening.sql", import.meta.url);
+const third = new URL("../../../../migrations/20261201020000_pns_orchestrator_lease_audit.sql", import.meta.url);
 
 Deno.test("PnS API hardening keeps progress atomic and revocation owner-scoped", async () => {
   const db = new PGlite();
@@ -16,6 +17,7 @@ Deno.test("PnS API hardening keeps progress atomic and revocation owner-scoped",
     `);
     await db.exec(await Deno.readTextFile(first));
     await db.exec(await Deno.readTextFile(second));
+    await db.exec(await Deno.readTextFile(third));
 
     const owner = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -50,6 +52,16 @@ Deno.test("PnS API hardening keeps progress atomic and revocation owner-scoped",
       await db.query("select public.pns_append_task_progress('worker-a',$1,'{}'::jsonb)", [taskId]);
     } catch { expiredRejected = true; }
     assert(expiredRejected, "expired lease must reject progress");
+    const reclaimed = await db.query<{ id: string; attempts: number }>(
+      "select * from public.pns_claim_next_task('worker-a',90)",
+    );
+    assertEquals(reclaimed.rows.length, 1);
+    assertEquals(reclaimed.rows[0].id, taskId);
+    const leaseEvent = await db.query<{ worker_id: string | null }>(
+      "select worker_id from public.pns_task_events where task_id=$1 and event_type='lease_expired'",
+      [taskId],
+    );
+    assertEquals(leaseEvent.rows[0].worker_id, "worker-a");
 
     const crossOwner = await db.query<{ result: boolean }>(
       "select public.pns_revoke_worker($1,'worker-a') as result", [other],
