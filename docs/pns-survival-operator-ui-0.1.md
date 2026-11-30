@@ -8,15 +8,17 @@ scope: Puzzles & Survival only
 
 ## Purpose
 
-A minimal same-origin browser interface for the PnS owner to authenticate with Supabase Auth and issue a single-use Worker pairing code. It does not provide registration, task execution, scheduling, Worker revocation, or any Osiris integration.
+A minimal browser interface for the PnS owner to authenticate with Supabase Auth and issue a single-use Worker pairing code. The static UI is hosted on GitHub Pages; its API access is restricted to the exact Pages origin. It does not provide registration, task execution, scheduling, Worker revocation, or any Osiris integration.
 
 ## Endpoint
 
-After deployment of the pns-operator-ui Edge Function:
+Static operator page:
 
-https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/pns-operator-ui
+https://drvladcepeche-maker.github.io/psurvival-bot/operator/
 
-The page is intentionally unauthenticated at the HTTP gateway so that the login form can load. It serves static HTML only. The page obtains the Supabase publishable key from the platform-provided SUPABASE_PUBLISHABLE_KEYS Edge Function environment variable. If that is absent, it falls back to the legacy SUPABASE_ANON_KEY, which is also a public client key. No secret/service-role key is exposed.
+The pns-operator-ui Edge Function redirects to this page. The page calls the existing PnS project at https://xevqbgjtxuveeqaiacvm.supabase.co.
+
+The static app embeds only the Supabase publishable client key. This key is intended for browser use and is not a secret. No secret/service-role key is exposed.
 
 ## Authentication and authorization
 
@@ -38,18 +40,20 @@ The page is intentionally unauthenticated at the HTTP gateway so that the login 
 - On timeout or ambiguous response, the page fails closed and blocks another issue request for five minutes because the original database insert may have succeeded.
 - The page does not enroll a Worker or change any device configuration.
 
-## Security headers
+## Browser security and CORS
 
-The function serves same-origin HTML with per-response script nonce, restrictive Content Security Policy, no-store caching, no framing, no referrer, no external runtime assets, and no camera/microphone/geolocation permissions.
+The static page uses a restrictive Content Security Policy, a same-origin app.js asset, no third-party runtime assets, and a no-referrer policy. The PnS Orchestrator permits CORS only from https://drvladcepeche-maker.github.io. Supabase Auth's existing CORS policy is used for sign-in.
 
 ## Deployment and acceptance
 
-This source branch is not deployed. Production acceptance requires:
-1. Deploy pns-operator-ui with gateway JWT verification disabled for the static login page only.
-2. Verify GET returns HTML and no secret key material.
-3. Verify invalid login is rejected and an authenticated non-owner cannot use the operator API.
-4. Verify the selected active owner can load the page and call read-only list_tasks.
-5. Issue one pairing code only after the user explicitly clicks the button; verify the returned code is single-use and expires in five minutes.
-6. Confirm no Worker row/token or device state is changed before the Worker performs its own enrollment exchange.
+The source is prepared in PR #34. Production acceptance requires:
+1. Publish the docs folder from branch feat/pns-operator-ui-0.1 using GitHub Pages.
+2. Deploy pns-operator-ui with gateway JWT verification disabled; it only redirects to the static page.
+3. Deploy the PnS Orchestrator CORS change, restricted to the exact GitHub Pages origin.
+4. Verify the Pages URL returns HTML and no secret key material.
+5. Verify invalid login is rejected and an authenticated non-owner cannot use the operator API.
+6. Verify the selected active owner can load the page and call read-only list_tasks.
+7. Issue one pairing code only after the user explicitly clicks the button; verify the returned code is single-use and expires in five minutes.
+8. Confirm no Worker row/token or device state is changed before the Worker performs its own enrollment exchange.
 
 The UI does not bypass pns-orchestrator, directly access psurvival, or alter legacy Telegram state.

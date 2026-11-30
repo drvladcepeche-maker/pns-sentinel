@@ -36,9 +36,11 @@ jobs:
       - name: Run PnS Orchestrator contract and migration tests
         run: deno test --allow-read=supabase/migrations supabase/functions/_shared/pns/tests/
       - name: Check PnS operator UI formatting
-        run: deno fmt --check supabase/functions/pns-operator-ui/
+        run: deno fmt --check supabase/functions/pns-operator-ui/ supabase/functions/pns-orchestrator/ docs/operator/
       - name: Run PnS operator UI tests
-        run: deno test supabase/functions/pns-operator-ui/
+        run: deno test --allow-read=docs/operator supabase/functions/pns-operator-ui/ supabase/functions/pns-orchestrator/cors_test.ts
+      - name: Check browser operator JavaScript syntax
+        run: node --check docs/operator/app.js
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
       - name: Syntax-check vendored Termux bridge
