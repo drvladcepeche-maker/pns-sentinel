@@ -107,6 +107,135 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       true,
     );
 
+
+    const createdResult = await db.query<{
+      result: { created: boolean; task: { id: string } };
+    }>(
+      "select public.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2) as result",
+      [ownerA, JSON.stringify(payload)],
+    );
+    assertEquals(createdResult.rows[0].result.created, true);
+    const createdTaskId = createdResult.rows[0].result.task.id;
+
+    const duplicateResult = await db.query<{
+      result: { created: boolean; task: { id: string } };
+    }>(
+      "select public.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2) as result",
+      [ownerA, JSON.stringify(payload)],
+    );
+    assertEquals(duplicateResult.rows[0].result.created, false);
+    assertEquals(duplicateResult.rows[0].result.task.id, createdTaskId);
+
+    await expectRejected(
+      db.query(
+        "select public.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2)",
+        [ownerA, JSON.stringify({ ...payload, scenario_name: "events_overview" })],
+      ),
+      "An idempotency key cannot be reused with a different payload.",
+    );
+
+    const pairingHash = "c".repeat(64);
+    const workerTokenHash = "d".repeat(64);
+    await db.query(
+      "select public.pns_create_pairing_code($1,$2,$3,$4)",
+      [ownerA, pairingHash, "Test Worker", 300],
+    );
+    const enrollment = await db.query<{
+      result: { owner_id: string; worker_id: string };
+    }>(
+      "select public.pns_enroll_worker($1,$2,$3,$4::jsonb) as result",
+      [pairingHash, "worker-c", workerTokenHash, JSON.stringify({ api_version: 1 })],
+    );
+    assertEquals(enrollment.rows[0].result.owner_id, ownerA);
+    assertEquals(enrollment.rows[0].result.worker_id, "worker-c");
+
+    await expectRejected(
+      db.query(
+        "select public.pns_enroll_worker($1,$2,$3,$4::jsonb)",
+        [pairingHash, "worker-c-replay", "e".repeat(64), "{}"],
+      ),
+      "A pairing code must be single-use.",
+    );
+
+    const taskForReport = await db.query<{ id: string }>(
+      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-report-0001') returning id",
+      [ownerA, JSON.stringify(payload)],
+    );
+    const reportTaskId = taskForReport.rows[0].id;
+    const reportClaim = await db.query(
+      "select * from public.pns_claim_next_task($1,$2)",
+      ["worker-c", 90],
+    );
+    assertEquals(reportClaim.rows.length, 1);
+    assertEquals(reportClaim.rows[0].id, reportTaskId);
+
+    const heartbeat = await db.query<{ lease_expires_at: string }>(
+      "select public.pns_heartbeat_task($1,$2,$3) as lease_expires_at",
+      ["worker-c", reportTaskId, 120],
+    );
+    assert(heartbeat.rows[0].lease_expires_at.length > 0);
+
+    const evidence = [{
+      evidence_type: "ui_snapshot",
+      payload: { package_name: "com.global.ztmslg", captured_at_ms: 1 },
+      sha256: "f".repeat(64),
+    }];
+    const successReport = await db.query<{
+      result: { status: string; objective_verification: string };
+    }>(
+      "select public.pns_report_task($1,$2,'succeeded',$3::jsonb,null,null,false,$4::jsonb) as result",
+      [
+        "worker-c",
+        reportTaskId,
+        JSON.stringify({ executed_steps: 4 }),
+        JSON.stringify(evidence),
+      ],
+    );
+    assertEquals(successReport.rows[0].result.status, "succeeded");
+    assertEquals(successReport.rows[0].result.objective_verification, "pending");
+
+    const evidenceCount = await db.query<{ count: number }>(
+      "select count(*)::int as count from public.pns_task_evidence where task_id=$1",
+      [reportTaskId],
+    );
+    assertEquals(evidenceCount.rows[0].count, 1);
+
+    const taskForRetry = await db.query<{ id: string }>(
+      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key,max_attempts) values ($1,'inspect_quests',$2::jsonb,'pns-retry-0001',2) returning id",
+      [ownerA, JSON.stringify(payload)],
+    );
+    const retryTaskId = taskForRetry.rows[0].id;
+    const retryClaim1 = await db.query(
+      "select * from public.pns_claim_next_task($1,$2)",
+      ["worker-c", 90],
+    );
+    assertEquals(retryClaim1.rows[0].id, retryTaskId);
+
+    const retryReport1 = await db.query<{ result: { status: string } }>(
+      "select public.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Expected quests screen, actual city',true,'[]'::jsonb) as result",
+      ["worker-c", retryTaskId],
+    );
+    assertEquals(retryReport1.rows[0].result.status, "queued");
+
+    const retryClaim2 = await db.query(
+      "select * from public.pns_claim_next_task($1,$2)",
+      ["worker-c", 90],
+    );
+    assertEquals(retryClaim2.rows[0].id, retryTaskId);
+
+    const retryReport2 = await db.query<{ result: { status: string } }>(
+      "select public.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Second guarded attempt failed',true,'[]'::jsonb) as result",
+      ["worker-c", retryTaskId],
+    );
+    assertEquals(retryReport2.rows[0].result.status, "failed");
+
+    const retryEvents = await db.query<{ event_type: string }>(
+      "select event_type from public.pns_task_events where task_id=$1 order by created_at",
+      [retryTaskId],
+    );
+    assertEquals(retryEvents.rows.some((row) => row.event_type === "retry_scheduled"), true);
+    assertEquals(retryEvents.rows.filter((row) => row.event_type === "failed").length, 1);
+
     const rls = await db.query<{ relname: string; relrowsecurity: boolean }>(
       "select relname, relrowsecurity from pg_class where relname in ('pns_owners','pns_workers','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by relname",
     );
