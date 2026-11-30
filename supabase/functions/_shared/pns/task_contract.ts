@@ -178,7 +178,9 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   }
 
   const scenarioName = payload.scenario_name;
-  if (typeof scenarioName !== "string" || !Object.hasOwn(SCENARIOS, scenarioName)) {
+  if (
+    typeof scenarioName !== "string" || !Object.hasOwn(SCENARIOS, scenarioName)
+  ) {
     fail(
       "unknown_scenario",
       "Scenario is not present in the reviewed PnS catalog.",
