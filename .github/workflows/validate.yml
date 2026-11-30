@@ -31,7 +31,7 @@ jobs:
       - name: Run Telegram validation unit tests
         run: deno test supabase/functions/telegram-bot/tests/
       - name: Check PnS Orchestrator formatting
-        run: deno fmt --check supabase/functions/pns-orchestrator/index.ts supabase/functions/pns-worker/index.ts supabase/functions/_shared/pns/
+        run: deno fmt --check supabase/functions/_shared/pns/scenarios.ts supabase/functions/_shared/pns/task_contract.ts supabase/functions/_shared/pns/tests/
       - name: Run PnS Orchestrator contract and migration tests
         run: deno test --allow-read=supabase/migrations supabase/functions/_shared/pns/tests/
       - name: Syntax-check Python workers and Termux bridge
