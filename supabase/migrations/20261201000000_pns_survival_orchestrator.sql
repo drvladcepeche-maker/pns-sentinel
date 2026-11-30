@@ -660,3 +660,49 @@ grant execute on function public.pns_enroll_worker(text, text, text, jsonb) to s
 grant execute on function public.pns_heartbeat_worker(text) to service_role;
 grant execute on function public.pns_heartbeat_task(text, uuid, integer) to service_role;
 grant execute on function public.pns_report_task(text, uuid, text, jsonb, text, text, boolean, jsonb) to service_role;
+
+
+create or replace function public.pns_cancel_task(
+  p_owner_id uuid,
+  p_task_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_task public.pns_tasks%rowtype;
+begin
+  select t.* into v_task
+  from public.pns_tasks t
+  where t.id = p_task_id and t.owner_id = p_owner_id
+  for update;
+
+  if not found then
+    raise exception 'task not found' using errcode = 'P0002';
+  end if;
+  if v_task.status <> 'queued' then
+    raise exception 'only queued tasks can be cancelled'
+      using errcode = '40001';
+  end if;
+
+  update public.pns_tasks
+  set status = 'cancelled',
+      finished_at = now(),
+      updated_at = now()
+  where id = p_task_id
+  returning * into v_task;
+
+  insert into public.pns_task_events(task_id, owner_id, event_type, details)
+  values (
+    p_task_id, p_owner_id, 'cancelled',
+    jsonb_build_object('cancelled_before_claim', true)
+  );
+
+  return jsonb_build_object('task_id', p_task_id, 'status', v_task.status);
+end;
+$$;
+
+revoke all on function public.pns_cancel_task(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.pns_cancel_task(uuid, uuid) to service_role;
