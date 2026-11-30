@@ -159,19 +159,19 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     const taskForReport = await db.query<{ id: string }>(
       "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-report-0001') returning id",
-      [ownerA, JSON.stringify(payload)],
+      [ownerB, JSON.stringify(payload)],
     );
     const reportTaskId = taskForReport.rows[0].id;
     const reportClaim = await db.query<{ id: string }>(
       "select * from public.pns_claim_next_task($1,$2)",
-      ["worker-c", 90],
+      ["worker-b", 90],
     );
     assertEquals(reportClaim.rows.length, 1);
     assertEquals(reportClaim.rows[0].id, reportTaskId);
 
     const heartbeat = await db.query<{ lease_expires_at: string }>(
       "select public.pns_heartbeat_task($1,$2,$3) as lease_expires_at",
-      ["worker-c", reportTaskId, 120],
+      ["worker-b", reportTaskId, 120],
     );
     assert(heartbeat.rows[0].lease_expires_at.length > 0);
 
@@ -185,7 +185,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     }>(
       "select public.pns_report_task($1,$2,'succeeded',$3::jsonb,null,null,false,$4::jsonb) as result",
       [
-        "worker-c",
+        "worker-b",
         reportTaskId,
         JSON.stringify({ executed_steps: 4 }),
         JSON.stringify(evidence),
@@ -202,24 +202,24 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     const taskForRetry = await db.query<{ id: string }>(
       "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key,max_attempts) values ($1,'inspect_quests',$2::jsonb,'pns-retry-0001',2) returning id",
-      [ownerA, JSON.stringify(payload)],
+      [ownerB, JSON.stringify(payload)],
     );
     const retryTaskId = taskForRetry.rows[0].id;
     const retryClaim1 = await db.query<{ id: string }>(
       "select * from public.pns_claim_next_task($1,$2)",
-      ["worker-c", 90],
+      ["worker-b", 90],
     );
     assertEquals(retryClaim1.rows[0].id, retryTaskId);
 
     const retryReport1 = await db.query<{ result: { status: string } }>(
       "select public.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Expected quests screen, actual city',true,'[]'::jsonb) as result",
-      ["worker-c", retryTaskId],
+      ["worker-b", retryTaskId],
     );
     assertEquals(retryReport1.rows[0].result.status, "queued");
 
     const retryClaim2 = await db.query<{ id: string }>(
       "select * from public.pns_claim_next_task($1,$2)",
-      ["worker-c", 90],
+      ["worker-b", 90],
     );
     assertEquals(retryClaim2.rows[0].id, retryTaskId);
 
