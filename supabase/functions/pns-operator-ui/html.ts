@@ -1,11 +1,15 @@
 export function renderOperatorHtml(publishableKey: string, nonce: string): string {
-  const config = JSON.stringify({ publishableKey }).replace(/[<>&\u2028\u2029]/g, (char) => ({
+  const scriptEscapes: Record<string, string> = {
     "<": "\\u003c",
     ">": "\\u003e",
     "&": "\\u0026",
     "\u2028": "\\u2028",
     "\u2029": "\\u2029",
-  })[char] ?? char);
+  };
+  const config = JSON.stringify({ publishableKey }).replace(
+    /[<>&\u2028\u2029]/g,
+    (char) => scriptEscapes[char] ?? char,
+  );
 
   return `<!doctype html>
 <html lang="ru">
