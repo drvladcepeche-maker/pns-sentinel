@@ -8,3 +8,6 @@ verify_jwt = true
 
 [functions.pns-worker]
 verify_jwt = false
+
+[functions.pns-operator-ui]
+verify_jwt = false
