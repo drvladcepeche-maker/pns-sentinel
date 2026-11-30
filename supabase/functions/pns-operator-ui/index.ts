@@ -1,24 +1,24 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { renderOperatorHtml } from "./html.ts";
 
+function validPublicKey(value: unknown): string | null {
+  return typeof value === "string" && value.length >= 20 && !/\\s/.test(value)
+    ? value
+    : null;
+}
+
 function publishableKey(): string | null {
   const raw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
-  if (!raw) return null;
-  try {
-    const keys = JSON.parse(raw) as Record<string, unknown>;
-    const value = keys.default;
-    const candidate = typeof value === "string"
-      ? value
-      : Deno.env.get("SUPABASE_ANON_KEY");
-    return typeof candidate === "string" && candidate.length >= 20 && !/\s/.test(candidate)
-      ? candidate
-      : null;
-  } catch {
-    const legacy = Deno.env.get("SUPABASE_ANON_KEY");
-    return typeof legacy === "string" && legacy.length >= 20 && !/\s/.test(legacy)
-      ? legacy
-      : null;
+  if (raw) {
+    try {
+      const keys = JSON.parse(raw) as Record<string, unknown>;
+      const key = validPublicKey(keys.default);
+      if (key) return key;
+    } catch {
+      // Fall through to the legacy public anon key when the new key map is absent or invalid.
+    }
   }
+  return validPublicKey(Deno.env.get("SUPABASE_ANON_KEY"));
 }
 
 function nonce(): string {
