@@ -278,3 +278,385 @@ $$;
 
 revoke all on function public.pns_claim_next_task(text, integer) from public, anon, authenticated;
 grant execute on function public.pns_claim_next_task(text, integer) to service_role;
+
+
+-- Operator task creation is owner-scoped and idempotent. The Edge Function
+-- derives p_owner_id from a verified Supabase Auth JWT; clients never choose it.
+create or replace function public.pns_create_task(
+  p_owner_id uuid,
+  p_task_type text,
+  p_payload jsonb,
+  p_idempotency_key text,
+  p_priority integer default 0,
+  p_scheduled_at timestamptz default now(),
+  p_max_attempts integer default 3
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_task public.pns_tasks%rowtype;
+begin
+  if not exists (
+    select 1 from public.pns_owners o
+    where o.owner_id = p_owner_id and o.status = 'active'
+  ) then
+    raise exception 'PnS owner is not active' using errcode = '42501';
+  end if;
+
+  insert into public.pns_tasks(
+    owner_id, task_type, payload, idempotency_key, priority, scheduled_at, max_attempts
+  )
+  values (
+    p_owner_id, p_task_type, p_payload, p_idempotency_key,
+    p_priority, coalesce(p_scheduled_at, now()), p_max_attempts
+  )
+  on conflict (owner_id, idempotency_key) do nothing
+  returning * into v_task;
+
+  if not found then
+    select t.* into v_task
+    from public.pns_tasks t
+    where t.owner_id = p_owner_id and t.idempotency_key = p_idempotency_key;
+
+    if v_task.task_type <> p_task_type or v_task.payload <> p_payload then
+      raise exception 'idempotency key already used with a different task payload'
+        using errcode = '23505';
+    end if;
+
+    return jsonb_build_object('task', to_jsonb(v_task), 'created', false);
+  end if;
+
+  insert into public.pns_task_events(task_id, owner_id, event_type, details)
+  values (
+    v_task.id, p_owner_id, 'queued',
+    jsonb_build_object('task_type', p_task_type, 'idempotency_key', p_idempotency_key)
+  );
+
+  return jsonb_build_object('task', to_jsonb(v_task), 'created', true);
+end;
+$$;
+
+create or replace function public.pns_create_pairing_code(
+  p_owner_id uuid,
+  p_code_hash text,
+  p_label text default 'PnS Android Worker',
+  p_ttl_seconds integer default 300
+)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_expires_at timestamptz;
+begin
+  if p_ttl_seconds is null or p_ttl_seconds < 60 or p_ttl_seconds > 900 then
+    raise exception 'pairing TTL must be between 60 and 900 seconds' using errcode = '22023';
+  end if;
+  if p_code_hash is null or p_code_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'invalid pairing code hash' using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from public.pns_owners o
+    where o.owner_id = p_owner_id and o.status = 'active'
+  ) then
+    raise exception 'PnS owner is not active' using errcode = '42501';
+  end if;
+
+  v_expires_at := now() + make_interval(secs => p_ttl_seconds);
+  insert into public.pns_pairing_codes(code_hash, owner_id, label, expires_at)
+  values (p_code_hash, p_owner_id, coalesce(nullif(trim(p_label), ''), 'PnS Android Worker'), v_expires_at);
+  return v_expires_at;
+end;
+$$;
+
+create or replace function public.pns_enroll_worker(
+  p_code_hash text,
+  p_worker_id text,
+  p_token_hash text,
+  p_capabilities jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_owner_id uuid;
+  v_label text;
+begin
+  select c.owner_id, c.label into v_owner_id, v_label
+  from public.pns_pairing_codes c
+  join public.pns_owners o on o.owner_id = c.owner_id
+  where c.code_hash = p_code_hash
+    and c.consumed_at is null
+    and c.expires_at > now()
+    and o.status = 'active'
+  for update of c;
+
+  if v_owner_id is null then
+    raise exception 'pairing code is invalid, expired or already used' using errcode = '42501';
+  end if;
+  if p_worker_id is null or length(p_worker_id) < 1 or length(p_worker_id) > 128 then
+    raise exception 'invalid worker id' using errcode = '22023';
+  end if;
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'invalid worker token hash' using errcode = '22023';
+  end if;
+  if p_capabilities is null or jsonb_typeof(p_capabilities) <> 'object'
+    or octet_length(p_capabilities::text) > 4096 then
+    raise exception 'invalid Worker capabilities' using errcode = '22023';
+  end if;
+
+  update public.pns_pairing_codes
+  set consumed_at = now()
+  where code_hash = p_code_hash and consumed_at is null;
+
+  insert into public.pns_workers(worker_id, owner_id, token_hash, label, capabilities)
+  values (p_worker_id, v_owner_id, p_token_hash, v_label, p_capabilities);
+
+  return jsonb_build_object('owner_id', v_owner_id, 'worker_id', p_worker_id);
+end;
+$$;
+
+create or replace function public.pns_heartbeat_worker(p_worker_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+begin
+  update public.pns_workers w
+  set last_seen_at = now(), updated_at = now()
+  from public.pns_owners o
+  where w.worker_id = p_worker_id
+    and w.owner_id = o.owner_id
+    and w.enabled = true
+    and w.revoked_at is null
+    and o.status = 'active';
+  return found;
+end;
+$$;
+
+create or replace function public.pns_heartbeat_task(
+  p_worker_id text,
+  p_task_id uuid,
+  p_lease_seconds integer default 90
+)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_owner_id uuid;
+  v_lease_expires_at timestamptz;
+begin
+  if p_lease_seconds is null or p_lease_seconds < 15 or p_lease_seconds > 600 then
+    raise exception 'lease must be between 15 and 600 seconds' using errcode = '22023';
+  end if;
+
+  select w.owner_id into v_owner_id
+  from public.pns_workers w
+  join public.pns_owners o on o.owner_id = w.owner_id
+  where w.worker_id = p_worker_id
+    and w.enabled = true and w.revoked_at is null and o.status = 'active';
+
+  if v_owner_id is null then
+    raise exception 'Worker is not enabled or owner is inactive' using errcode = '42501';
+  end if;
+
+  update public.pns_tasks t
+  set lease_expires_at = now() + make_interval(secs => p_lease_seconds),
+      updated_at = now()
+  where t.id = p_task_id
+    and t.owner_id = v_owner_id
+    and t.assigned_worker_id = p_worker_id
+    and t.status = 'running'
+    and t.lease_expires_at > now()
+  returning t.lease_expires_at into v_lease_expires_at;
+
+  if v_lease_expires_at is null then
+    raise exception 'task is not leased to this Worker or lease has expired'
+      using errcode = '40001';
+  end if;
+
+  insert into public.pns_task_events(task_id, owner_id, worker_id, event_type, details)
+  values (p_task_id, v_owner_id, p_worker_id, 'heartbeat',
+    jsonb_build_object('lease_expires_at', v_lease_expires_at));
+
+  update public.pns_workers
+  set last_seen_at = now(), updated_at = now()
+  where worker_id = p_worker_id;
+
+  return v_lease_expires_at;
+end;
+$$;
+
+create or replace function public.pns_report_task(
+  p_worker_id text,
+  p_task_id uuid,
+  p_report_status text,
+  p_result jsonb default null,
+  p_error_code text default null,
+  p_error text default null,
+  p_retryable boolean default false,
+  p_evidence jsonb default '[]'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_owner_id uuid;
+  v_task public.pns_tasks%rowtype;
+  v_item jsonb;
+  v_evidence_type text;
+  v_payload jsonb;
+  v_sha256 text;
+  v_final_status text;
+  v_event_type text;
+begin
+  if p_report_status not in ('succeeded', 'failed') then
+    raise exception 'report status must be succeeded or failed' using errcode = '22023';
+  end if;
+  if p_report_status = 'succeeded' and
+    (p_result is null or jsonb_typeof(p_result) <> 'object') then
+    raise exception 'successful report requires an object result' using errcode = '22023';
+  end if;
+  if p_report_status = 'failed' and
+    (p_error is null or length(p_error) < 1 or length(p_error) > 500) then
+    raise exception 'failed report requires an error of at most 500 characters' using errcode = '22023';
+  end if;
+  if p_evidence is null or jsonb_typeof(p_evidence) <> 'array'
+    or jsonb_array_length(p_evidence) > 5
+    or octet_length(p_evidence::text) > 131072 then
+    raise exception 'evidence must be an array of at most five items and 128 KiB total'
+      using errcode = '22023';
+  end if;
+
+  select w.owner_id into v_owner_id
+  from public.pns_workers w
+  join public.pns_owners o on o.owner_id = w.owner_id
+  where w.worker_id = p_worker_id
+    and w.enabled = true and w.revoked_at is null and o.status = 'active';
+
+  if v_owner_id is null then
+    raise exception 'Worker is not enabled or owner is inactive' using errcode = '42501';
+  end if;
+
+  select t.* into v_task
+  from public.pns_tasks t
+  where t.id = p_task_id
+    and t.owner_id = v_owner_id
+    and t.assigned_worker_id = p_worker_id
+    and t.status = 'running'
+    and t.lease_expires_at > now()
+  for update;
+
+  if not found then
+    raise exception 'task is not leased to this Worker or lease has expired'
+      using errcode = '40001';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_evidence)
+  loop
+    v_evidence_type := v_item ->> 'evidence_type';
+    v_payload := v_item -> 'payload';
+    v_sha256 := v_item ->> 'sha256';
+
+    if v_evidence_type not in ('ui_snapshot', 'ocr', 'screen_classification', 'worker_diagnostic')
+      or v_payload is null or jsonb_typeof(v_payload) <> 'object'
+      or octet_length(v_payload::text) < 1 or octet_length(v_payload::text) > 131072
+      or v_sha256 is null or v_sha256 !~ '^[0-9a-f]{64}$' then
+      raise exception 'invalid evidence item' using errcode = '22023';
+    end if;
+
+    insert into public.pns_task_evidence(
+      task_id, owner_id, worker_id, attempt, evidence_type, payload, payload_bytes, sha256
+    )
+    values (
+      p_task_id, v_owner_id, p_worker_id, v_task.attempts,
+      v_evidence_type, v_payload, octet_length(v_payload::text), v_sha256
+    );
+  end loop;
+
+  if p_report_status = 'succeeded' then
+    v_final_status := 'succeeded';
+    v_event_type := 'succeeded';
+    update public.pns_tasks
+    set status = 'succeeded',
+        assigned_worker_id = null,
+        lease_expires_at = null,
+        finished_at = now(),
+        result = p_result,
+        last_error = null,
+        updated_at = now()
+    where id = p_task_id;
+  elsif p_retryable and v_task.attempts < v_task.max_attempts then
+    v_final_status := 'queued';
+    v_event_type := 'retry_scheduled';
+    update public.pns_tasks
+    set status = 'queued',
+        assigned_worker_id = null,
+        lease_expires_at = null,
+        finished_at = null,
+        result = null,
+        last_error = p_error,
+        updated_at = now()
+    where id = p_task_id;
+  else
+    v_final_status := 'failed';
+    v_event_type := 'failed';
+    update public.pns_tasks
+    set status = 'failed',
+        assigned_worker_id = null,
+        lease_expires_at = null,
+        finished_at = now(),
+        result = null,
+        last_error = p_error,
+        updated_at = now()
+    where id = p_task_id;
+  end if;
+
+  insert into public.pns_task_events(task_id, owner_id, worker_id, event_type, details)
+  values (
+    p_task_id, v_owner_id, p_worker_id, v_event_type,
+    jsonb_build_object(
+      'attempt', v_task.attempts,
+      'error_code', p_error_code,
+      'error', p_error,
+      'retryable', p_retryable
+    )
+  );
+
+  update public.pns_workers
+  set last_seen_at = now(), updated_at = now()
+  where worker_id = p_worker_id;
+
+  return jsonb_build_object(
+    'task_id', p_task_id,
+    'status', v_final_status,
+    'attempt', v_task.attempts,
+    'objective_verification', 'pending'
+  );
+end;
+$$;
+
+revoke all on function public.pns_create_task(uuid, text, jsonb, text, integer, timestamptz, integer) from public, anon, authenticated;
+revoke all on function public.pns_create_pairing_code(uuid, text, text, integer) from public, anon, authenticated;
+revoke all on function public.pns_enroll_worker(text, text, text, jsonb) from public, anon, authenticated;
+revoke all on function public.pns_heartbeat_worker(text) from public, anon, authenticated;
+revoke all on function public.pns_heartbeat_task(text, uuid, integer) from public, anon, authenticated;
+revoke all on function public.pns_report_task(text, uuid, text, jsonb, text, text, boolean, jsonb) from public, anon, authenticated;
+
+grant execute on function public.pns_create_task(uuid, text, jsonb, text, integer, timestamptz, integer) to service_role;
+grant execute on function public.pns_create_pairing_code(uuid, text, text, integer) to service_role;
+grant execute on function public.pns_enroll_worker(text, text, text, jsonb) to service_role;
+grant execute on function public.pns_heartbeat_worker(text) to service_role;
+grant execute on function public.pns_heartbeat_task(text, uuid, integer) to service_role;
+grant execute on function public.pns_report_task(text, uuid, text, jsonb, text, text, boolean, jsonb) to service_role;
