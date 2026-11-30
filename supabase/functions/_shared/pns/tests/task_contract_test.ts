@@ -132,7 +132,6 @@ Deno.test("invalid idempotency keys are rejected", () => {
   }
 });
 
-
 Deno.test("inherited object property names are not accepted as scenarios", () => {
   for (const scenarioName of ["__proto__", "constructor", "toString"]) {
     const request = requestFor("city_check");
@@ -140,7 +139,10 @@ Deno.test("inherited object property names are not accepted as scenarios", () =>
     const result = validatePnsTaskCreate(request);
     assertEquals(result.ok, false, scenarioName);
     if (!result.ok) {
-      assertEquals(result.errors.some((e) => e.code === "unknown_scenario"), true);
+      assertEquals(
+        result.errors.some((e) => e.code === "unknown_scenario"),
+        true,
+      );
     }
   }
 });
