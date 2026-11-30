@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { renderOperatorHtml } from "./html.ts";
 
 function validPublicKey(value: unknown): string | null {
-  return typeof value === "string" && value.length >= 20 && !/\\s/.test(value)
+  return typeof value === "string" && value.length >= 20 && !/\s/.test(value)
     ? value
     : null;
 }
