@@ -7,7 +7,11 @@ export type ScenarioDefinition = {
   steps: (gamePackage: string) => ScenarioStep[];
 };
 
-function inspectSection(gamePackage: string, menuWord: string, category: string): ScenarioStep[] {
+function inspectSection(
+  gamePackage: string,
+  menuWord: string,
+  category: string,
+): ScenarioStep[] {
   return [
     { type: "launch_app", package_name: gamePackage },
     { type: "wait", duration_ms: 8000 },
@@ -28,7 +32,8 @@ function inspectSection(gamePackage: string, menuWord: string, category: string)
 export const SCENARIOS: Record<string, ScenarioDefinition> = {
   city_check: {
     title: "Обзор города",
-    description: "Открывает город, подтверждает экран и собирает видимые показатели интерфейса.",
+    description:
+      "Открывает город, подтверждает экран и собирает видимые показатели интерфейса.",
     safety: "read_only",
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
@@ -39,7 +44,8 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
   },
   screen_snapshot: {
     title: "Снимок текущего экрана",
-    description: "Запускает выбранную игру и сохраняет видимый текст интерфейса без нажатий.",
+    description:
+      "Запускает выбранную игру и сохраняет видимый текст интерфейса без нажатий.",
     safety: "read_only",
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
@@ -49,31 +55,36 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
   },
   quests_overview: {
     title: "Ежедневные и основные задания",
-    description: "Открывает раздел «Квесты», считывает прогресс и возвращается в город. Награды не забирает.",
+    description:
+      "Открывает раздел «Квесты», считывает прогресс и возвращается в город. Награды не забирает.",
     safety: "read_only",
     steps: (gamePackage) => inspectSection(gamePackage, "Квесты", "quests"),
   },
   events_overview: {
     title: "События",
-    description: "Открывает раздел событий, считывает этапы и очки, затем возвращается в город.",
+    description:
+      "Открывает раздел событий, считывает этапы и очки, затем возвращается в город.",
     safety: "read_only",
     steps: (gamePackage) => inspectSection(gamePackage, "События", "events"),
   },
   heroes_overview: {
     title: "Герои",
-    description: "Открывает список героев и считывает доступные сведения. Не меняет состав и навыки.",
+    description:
+      "Открывает список героев и считывает доступные сведения. Не меняет состав и навыки.",
     safety: "read_only",
     steps: (gamePackage) => inspectSection(gamePackage, "Герои", "heroes"),
   },
   world_map_overview: {
     title: "Карта мира",
-    description: "Открывает карту и считывает видимую информацию. Не выбирает цель и не отправляет марш.",
+    description:
+      "Открывает карту и считывает видимую информацию. Не выбирает цель и не отправляет марш.",
     safety: "read_only",
     steps: (gamePackage) => inspectSection(gamePackage, "Карта", "map"),
   },
   shooter_camp_roundtrip: {
     title: "Лагерь стрелков — маршрут",
-    description: "Проверенный маршрут: город → карточка здания → возврат в город; без улучшения и траты ресурсов.",
+    description:
+      "Проверенный маршрут: город → карточка здания → возврат в город; без улучшения и траты ресурсов.",
     safety: "read_only",
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
@@ -100,7 +111,10 @@ export function listScenarioNames(): string[] {
   return Object.keys(SCENARIOS);
 }
 
-export function buildScenario(name: string, gamePackage: string): ScenarioStep[] | null {
+export function buildScenario(
+  name: string,
+  gamePackage: string,
+): ScenarioStep[] | null {
   const scenario = SCENARIOS[name];
   if (!scenario) return null;
   return scenario.steps(gamePackage).map((step) => ({ ...step }));
