@@ -164,7 +164,17 @@ alter table psurvival.pns_task_events enable row level security;
 alter table psurvival.pns_task_evidence enable row level security;
 alter table psurvival.pns_schedules enable row level security;
 
+revoke all on schema psurvival from public, anon, authenticated;
 grant usage on schema psurvival to service_role;
+
+alter default privileges for role postgres in schema psurvival
+  revoke execute on functions from public;
+alter default privileges for role postgres in schema psurvival
+  grant select, insert, update, delete on tables to service_role;
+alter default privileges for role postgres in schema psurvival
+  grant execute on functions to service_role;
+alter default privileges for role postgres in schema psurvival
+  grant usage, select on sequences to service_role;
 
 revoke all on table
   psurvival.pns_owners,
