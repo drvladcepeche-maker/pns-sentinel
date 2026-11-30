@@ -12,6 +12,7 @@ Deno.test("PnS API hardening keeps progress atomic and revocation owner-scoped",
       create role anon;
       create role authenticated;
       create role service_role bypassrls;
+      create role authenticator;
       create schema auth;
       create table auth.users (id uuid primary key);
     `);
@@ -22,68 +23,68 @@ Deno.test("PnS API hardening keeps progress atomic and revocation owner-scoped",
     const owner = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     await db.query("insert into auth.users(id) values ($1),($2)", [owner, other]);
-    await db.query("insert into public.pns_owners(owner_id) values ($1),($2)", [owner, other]);
+    await db.query("insert into psurvival.pns_owners(owner_id) values ($1),($2)", [owner, other]);
     await db.query(
-      "insert into public.pns_workers(worker_id,owner_id,token_hash) values ('worker-a',$1,$2),('worker-b',$3,$4)",
+      "insert into psurvival.pns_workers(worker_id,owner_id,token_hash) values ('worker-a',$1,$2),('worker-b',$3,$4)",
       [owner, "a".repeat(64), other, "b".repeat(64)],
     );
     const created = await db.query<{ id: string }>(
-      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests','{}'::jsonb,'pns-progress-01') returning id",
+      "insert into psurvival.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests','{}'::jsonb,'pns-progress-01') returning id",
       [owner],
     );
     const taskId = created.rows[0].id;
-    await db.query("select * from public.pns_claim_next_task('worker-a',90)");
+    await db.query("select * from psurvival.pns_claim_next_task('worker-a',90)");
     const progress = await db.query<{ result: boolean }>(
-      "select public.pns_append_task_progress('worker-a',$1,'{\"step\":2}'::jsonb) as result",
+      "select psurvival.pns_append_task_progress('worker-a',$1,'{\"step\":2}'::jsonb) as result",
       [taskId],
     );
     assertEquals(progress.rows[0].result, true);
 
     const event = await db.query<{ event_type: string; worker_id: string }>(
-      "select event_type,worker_id from public.pns_task_events where task_id=$1 and event_type='progress'",
+      "select event_type,worker_id from psurvival.pns_task_events where task_id=$1 and event_type='progress'",
       [taskId],
     );
     assertEquals(event.rows.length, 1);
     assertEquals(event.rows[0].worker_id, "worker-a");
 
-    await db.query("update public.pns_tasks set lease_expires_at=now()-interval '1 second' where id=$1", [taskId]);
+    await db.query("update psurvival.pns_tasks set lease_expires_at=now()-interval '1 second' where id=$1", [taskId]);
     let expiredRejected = false;
     try {
-      await db.query("select public.pns_append_task_progress('worker-a',$1,'{}'::jsonb)", [taskId]);
+      await db.query("select psurvival.pns_append_task_progress('worker-a',$1,'{}'::jsonb)", [taskId]);
     } catch { expiredRejected = true; }
     assert(expiredRejected, "expired lease must reject progress");
     const reclaimed = await db.query<{ id: string; attempts: number }>(
-      "select * from public.pns_claim_next_task('worker-a',90)",
+      "select * from psurvival.pns_claim_next_task('worker-a',90)",
     );
     assertEquals(reclaimed.rows.length, 1);
     assertEquals(reclaimed.rows[0].id, taskId);
     const leaseEvent = await db.query<{ worker_id: string | null }>(
-      "select worker_id from public.pns_task_events where task_id=$1 and event_type='lease_expired'",
+      "select worker_id from psurvival.pns_task_events where task_id=$1 and event_type='lease_expired'",
       [taskId],
     );
     assertEquals(leaseEvent.rows[0].worker_id, "worker-a");
 
     const crossOwner = await db.query<{ result: boolean }>(
-      "select public.pns_revoke_worker($1,'worker-a') as result", [other],
+      "select psurvival.pns_revoke_worker($1,'worker-a') as result", [other],
     );
     assertEquals(crossOwner.rows[0].result, false);
     const own = await db.query<{ result: boolean }>(
-      "select public.pns_revoke_worker($1,'worker-a') as result", [owner],
+      "select psurvival.pns_revoke_worker($1,'worker-a') as result", [owner],
     );
     assertEquals(own.rows[0].result, true);
     const revoked = await db.query<{ enabled: boolean; revoked_at: string | null }>(
-      "select enabled,revoked_at from public.pns_workers where worker_id='worker-a'",
+      "select enabled,revoked_at from psurvival.pns_workers where worker_id='worker-a'",
     );
     assertEquals(revoked.rows[0].enabled, false);
     assert(revoked.rows[0].revoked_at !== null);
 
     let claimRejected = false;
-    try { await db.query("select * from public.pns_claim_next_task('worker-a',90)"); }
+    try { await db.query("select * from psurvival.pns_claim_next_task('worker-a',90)"); }
     catch { claimRejected = true; }
     assert(claimRejected, "revoked Worker must not claim tasks");
 
     const grants = await db.query<{ grantee: string }>(
-      "select grantee from information_schema.role_routine_grants where routine_schema='public' and routine_name in ('pns_append_task_progress','pns_revoke_worker') and grantee in ('anon','authenticated')",
+      "select grantee from information_schema.role_routine_grants where routine_schema='psurvival' and routine_name in ('pns_append_task_progress','pns_revoke_worker') and grantee in ('anon','authenticated')",
     );
     assertEquals(grants.rows.length, 0);
   } finally {
