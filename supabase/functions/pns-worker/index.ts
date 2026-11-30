@@ -125,14 +125,9 @@ Deno.serve(async (req: Request) => {
       if (typeof body.task_id !== "string" || typeof body.progress !== "object" || !body.progress || Array.isArray(body.progress)) return fail("invalid_progress", 400);
       const detail = JSON.stringify(body.progress);
       if (new TextEncoder().encode(detail).byteLength > 8192) return fail("progress_too_large", 413);
-      const tasks = await db<Array<{ id: string }>>(
-        `pns_tasks?select=id&owner_id=eq.${encodeURIComponent(worker.owner_id)}&id=eq.${encodeURIComponent(body.task_id)}&assigned_worker_id=eq.${encodeURIComponent(worker.worker_id)}&status=eq.running&lease_expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`,
-      );
-      if (!tasks.length) return fail("task_not_leased", 409);
-      await db("pns_task_events", "POST", [{
-        task_id: body.task_id, owner_id: worker.owner_id, worker_id: worker.worker_id,
-        event_type: "progress", details: body.progress,
-      }]);
+      await db<boolean>("rpc/pns_append_task_progress", "POST", {
+        p_worker_id: worker.worker_id, p_task_id: body.task_id, p_details: body.progress,
+      });
       return json({ ok: true, progress_recorded: true });
     }
     return fail("unsupported_action", 400);
