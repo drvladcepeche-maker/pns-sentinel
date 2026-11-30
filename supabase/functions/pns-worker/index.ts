@@ -8,8 +8,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const fail = (code: string, status: number) => json({ ok: false, error: code }, status);
 async function db<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   if (!SUPABASE_URL || !SERVICE_KEY) throw new Error("server_not_configured");
+  const headers: Record<string, string> = {
+    apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}`,
+    "content-type": "application/json", prefer: "return=representation",
+  };
+  if (method === "GET") headers["accept-profile"] = "psurvival";
+  else headers["content-profile"] = "psurvival";
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-    method, headers: { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}`, "content-type": "application/json", prefer: "return=representation" },
+    method, headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const raw = await response.text();
