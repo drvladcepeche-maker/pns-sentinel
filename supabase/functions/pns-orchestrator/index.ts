@@ -111,13 +111,10 @@ Deno.serve(async (req: Request) => {
     }
     if (action === "revoke_worker") {
       if (typeof body.worker_id !== "string" || body.worker_id.length > 128) return fail("invalid_worker_id", 400);
-      const rows = await db<Array<{ worker_id: string }>>(
-        `pns_workers?worker_id=eq.${encodeURIComponent(body.worker_id)}&owner_id=eq.${encodeURIComponent(ownerId)}&select=worker_id`,
-      );
-      if (!rows.length) return fail("worker_not_found", 404);
-      await db(`pns_workers?worker_id=eq.${encodeURIComponent(body.worker_id)}&owner_id=eq.${encodeURIComponent(ownerId)}`, "PATCH", {
-        enabled: false, revoked_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      const revoked = await db<boolean>("rpc/pns_revoke_worker", "POST", {
+        p_owner_id: ownerId, p_worker_id: body.worker_id,
       });
+      if (!revoked) return fail("worker_not_found", 404);
       return json({ ok: true, worker_id: body.worker_id, revoked: true });
     }
     return fail("unsupported_action", 400);
