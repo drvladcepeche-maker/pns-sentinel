@@ -169,25 +169,20 @@ Return 400 for malformed/invalid requests, 401 for missing/invalid credentials, 
 
 ## 8. Current implementation status
 
-Implemented in the core feature branch:
-- PnS-owned shared scenario catalog.
-- Telegram legacy scenarios path is now a compatibility re-export.
-- strict task-create contract validator accepts only canonical read-only presets.
-- Deno regression tests cover all seven scenarios and fail-closed cases.
-
-Drafted and tested in the core feature branch (not deployed):
-- PnS-prefixed owner, Worker, pairing, task, event, evidence and schedule tables;
-- RLS enabled with no anon/authenticated table grants;
-- owner-scoped Worker/task foreign keys and idempotency uniqueness;
-- SQL RPCs for task creation, pairing-code creation, one-time Worker enrollment, task claim/lease recovery, Worker heartbeat, task heartbeat and structured completion/failure reporting;
-- PGlite in-memory PostgreSQL migration/lifecycle test.
+Implemented in the PnS API feature branch (not deployed):
+- PnS-owned shared scenario catalog and strict task-create validator; only the seven reviewed read-only presets are accepted.
+- Authenticated operator Edge Function for task create/read/list/cancel, Worker pairing-code issue and owner-scoped Worker revocation.
+- Separate device-token Worker Edge Function for one-time enrollment, heartbeat, claim, lease heartbeat, progress, completion and failure reports.
+- Separate auth modes in `supabase/config.toml`: operator API JWT required; Worker API uses PnS device bearer tokens; Telegram configuration is unchanged.
+- Additive PnS SQL migrations for owner/Worker/pairing/task/event/evidence/schedule storage, RLS and grants, transactional lifecycle RPCs, atomic progress, owner-scoped revocation and lease-expiry audit attribution.
+- Deno contract tests and PGlite migration/lifecycle tests, including progress lease checks, owner-scoped revocation and lease recovery event attribution.
 
 Still not implemented:
-- operator/Worker HTTP Edge Function endpoints;
-- first-owner bootstrap and authenticated operator enrollment;
-- Edge Function token hashing/rotation and rate-limited pairing workflow;
-- objective verifier and evidence-retention policy;
-- Android Worker endpoint/token update and failure-evidence reporting;
-- PnS-native scheduler and Telegram command cutover.
+- first-owner bootstrap: a verified Supabase Auth user must be provisioned as the initial active `pns_owners` row through a separately reviewed setup procedure; anonymous bootstrap is forbidden;
+- production migration/deployment and secret/runtime configuration;
+- Android Worker endpoint/token migration and persistence of failure evidence;
+- independent game-objective verifier and explicit VERIFIED/inconclusive state persistence;
+- bounded retry backoff, evidence retention/cleanup policy and PnS-native scheduler;
+- operator UI and staged Telegram task-ingress retirement.
 
-No production DDL, deployment, credentials or device/game actions have occurred.
+The Worker API reports transport acceptance only. A successful Worker report is not game-objective verification. No production DDL, deployment, credentials, device/game actions, cron changes or Telegram cutover have occurred.
