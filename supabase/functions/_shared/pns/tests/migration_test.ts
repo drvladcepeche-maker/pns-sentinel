@@ -1,9 +1,15 @@
 import { assert, assertEquals } from "jsr:@std/assert";
 import { PGlite } from "npm:@electric-sql/pglite@0.6.1";
 
-const migrationUrl = new URL("../../../../migrations/20261201000000_pns_survival_orchestrator.sql", import.meta.url);
+const migrationUrl = new URL(
+  "../../../../migrations/20261201000000_pns_survival_orchestrator.sql",
+  import.meta.url,
+);
 
-async function expectRejected(operation: Promise<unknown>, label: string): Promise<void> {
+async function expectRejected(
+  operation: Promise<unknown>,
+  label: string,
+): Promise<void> {
   let rejected = false;
   try {
     await operation;
@@ -28,8 +34,14 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     const ownerA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const ownerB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-    await db.query("insert into auth.users(id) values ($1),($2)", [ownerA, ownerB]);
-    await db.query("insert into public.pns_owners(owner_id) values ($1),($2)", [ownerA, ownerB]);
+    await db.query("insert into auth.users(id) values ($1),($2)", [
+      ownerA,
+      ownerB,
+    ]);
+    await db.query("insert into public.pns_owners(owner_id) values ($1),($2)", [
+      ownerA,
+      ownerB,
+    ]);
     await db.query(
       "insert into public.pns_workers(worker_id,owner_id,token_hash) values ($1,$2,$3),($4,$5,$6)",
       ["worker-a", ownerA, "a".repeat(64), "worker-b", ownerB, "b".repeat(64)],
@@ -46,7 +58,9 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     );
     const taskId = created.rows[0].id;
 
-    const claimed = await db.query<{ id: string; status: string; attempts: number }>("select * from public.pns_claim_next_task($1,$2)", ["worker-a", 90]);
+    const claimed = await db.query<
+      { id: string; status: string; attempts: number }
+    >("select * from public.pns_claim_next_task($1,$2)", ["worker-a", 90]);
     assertEquals(claimed.rows.length, 1);
     assertEquals(claimed.rows[0].id, taskId);
     assertEquals(claimed.rows[0].status, "running");
@@ -72,7 +86,10 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       "update public.pns_tasks set lease_expires_at=now()-interval '1 second' where id=$1",
       [taskId],
     );
-    const reclaimed = await db.query<{ id: string; attempts: number }>("select * from public.pns_claim_next_task($1,$2)", ["worker-a", 90]);
+    const reclaimed = await db.query<{ id: string; attempts: number }>(
+      "select * from public.pns_claim_next_task($1,$2)",
+      ["worker-a", 90],
+    );
     assertEquals(reclaimed.rows.length, 1);
     assertEquals(reclaimed.rows[0].id, taskId);
     assertEquals(reclaimed.rows[0].attempts, 2);
@@ -81,8 +98,14 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       "select event_type from public.pns_task_events where task_id=$1 order by created_at",
       [taskId],
     );
-    assertEquals(events.rows.filter((row) => row.event_type === "claimed").length, 2);
-    assertEquals(events.rows.some((row) => row.event_type === "lease_expired"), true);
+    assertEquals(
+      events.rows.filter((row) => row.event_type === "claimed").length,
+      2,
+    );
+    assertEquals(
+      events.rows.some((row) => row.event_type === "lease_expired"),
+      true,
+    );
 
     const rls = await db.query<{ relname: string; relrowsecurity: boolean }>(
       "select relname, relrowsecurity from pg_class where relname in ('pns_owners','pns_workers','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by relname",
@@ -90,7 +113,9 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     assertEquals(rls.rows.length, 6);
     assertEquals(rls.rows.every((row) => row.relrowsecurity === true), true);
 
-    const grants = await db.query<{ table_name: string; grantee: string; privilege_type: string }>(
+    const grants = await db.query<
+      { table_name: string; grantee: string; privilege_type: string }
+    >(
       "select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema='public' and table_name like 'pns_%' and grantee in ('anon','authenticated')",
     );
     assertEquals(grants.rows.length, 0);
