@@ -25,6 +25,7 @@ jobs:
           deno check supabase/functions/telegram-bot/index.ts
           deno check supabase/functions/psurvival-worker/index.ts
           deno check supabase/functions/pns-orchestrator/index.ts
+          deno check supabase/functions/pns-operator-ui/index.ts
           deno check supabase/functions/pns-worker/index.ts
           deno check supabase/functions/sherlock-worker-gateway/index.ts
           deno check supabase/functions/termux-bridge/index.ts
@@ -34,6 +35,10 @@ jobs:
         run: deno fmt --check supabase/functions/_shared/pns/scenarios.ts supabase/functions/_shared/pns/task_contract.ts supabase/functions/_shared/pns/tests/migration_test.ts supabase/functions/_shared/pns/tests/task_contract_test.ts
       - name: Run PnS Orchestrator contract and migration tests
         run: deno test --allow-read=supabase/migrations supabase/functions/_shared/pns/tests/
+      - name: Check PnS operator UI formatting
+        run: deno fmt --check supabase/functions/pns-operator-ui/
+      - name: Run PnS operator UI tests
+        run: deno test supabase/functions/pns-operator-ui/
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
       - name: Syntax-check vendored Termux bridge
