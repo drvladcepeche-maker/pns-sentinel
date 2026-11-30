@@ -69,5 +69,8 @@ Deno.serve((req: Request) => {
       "object-src 'none'",
     ].join("; "),
   });
-  return new Response(req.method === "HEAD" ? null : html, { status: 200, headers });
+  return new Response(req.method === "HEAD" ? null : html, {
+    status: 200,
+    headers,
+  });
 });

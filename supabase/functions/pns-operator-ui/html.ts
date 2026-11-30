@@ -1,4 +1,7 @@
-export function renderOperatorHtml(publishableKey: string, nonce: string): string {
+export function renderOperatorHtml(
+  publishableKey: string,
+  nonce: string,
+): string {
   const scriptEscapes: Record<string, string> = {
     "<": "\\u003c",
     ">": "\\u003e",
