@@ -225,7 +225,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     const retryReport2 = await db.query<{ result: { status: string } }>(
       "select public.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Second guarded attempt failed',true,'[]'::jsonb) as result",
-      ["worker-c", retryTaskId],
+      ["worker-b", retryTaskId],
     );
     assertEquals(retryReport2.rows[0].result.status, "failed");
 
