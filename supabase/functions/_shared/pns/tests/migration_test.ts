@@ -253,6 +253,14 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       1,
     );
 
+    const schemaAccess = await db.query<{ anon_usage: boolean; authenticated_usage: boolean; service_usage: boolean; authenticator_config: string[] }>(
+      "select has_schema_privilege('anon','psurvival','USAGE') as anon_usage, has_schema_privilege('authenticated','psurvival','USAGE') as authenticated_usage, has_schema_privilege('service_role','psurvival','USAGE') as service_usage, rolconfig as authenticator_config from pg_roles where rolname='authenticator'",
+    );
+    assertEquals(schemaAccess.rows[0].anon_usage, false);
+    assertEquals(schemaAccess.rows[0].authenticated_usage, false);
+    assertEquals(schemaAccess.rows[0].service_usage, true);
+    assert(schemaAccess.rows[0].authenticator_config.some((v) => v.includes("pgrst.db_schemas=public, psurvival")));
+
     const rls = await db.query<{ relname: string; relrowsecurity: boolean }>(
       "select relname, relrowsecurity from pg_class where relname in ('pns_owners','pns_workers','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by relname",
     );
