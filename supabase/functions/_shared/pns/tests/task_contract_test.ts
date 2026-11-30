@@ -3,8 +3,8 @@ import { buildScenario, listScenarioNames } from "../scenarios.ts";
 import {
   PNS_TASK_PAYLOAD_MAX_BYTES,
   PNS_TASK_TYPE_BY_SCENARIO,
-  validatePnsTaskCreate,
   type PnsScenarioName,
+  validatePnsTaskCreate,
 } from "../task_contract.ts";
 
 function requestFor(scenarioName: PnsScenarioName) {
@@ -34,7 +34,10 @@ Deno.test("every reviewed scenario produces a valid PnS task contract", () => {
 
 Deno.test("quests task uses the actual in-game menu selector", () => {
   const request = requestFor("quests_overview");
-  assertEquals(request.payload.steps?.[3], { type: "tap_ocr_word", text: "Квесты" });
+  assertEquals(request.payload.steps?.[3], {
+    type: "tap_ocr_word",
+    text: "Квесты",
+  });
   assertEquals(validatePnsTaskCreate(request).ok, true);
 });
 
@@ -43,7 +46,12 @@ Deno.test("unknown task types fail closed", () => {
   request.task_type = "upgrade_everything" as never;
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "unsupported_task_type"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "unsupported_task_type"),
+      true,
+    );
+  }
 });
 
 Deno.test("unknown scenarios fail closed", () => {
@@ -51,7 +59,12 @@ Deno.test("unknown scenarios fail closed", () => {
   request.payload.scenario_name = "custom" as never;
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "unknown_scenario"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "unknown_scenario"),
+      true,
+    );
+  }
 });
 
 Deno.test("state-changing tasks are rejected", () => {
@@ -59,7 +72,12 @@ Deno.test("state-changing tasks are rejected", () => {
   request.payload.safety_class = "state_changing" as never;
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "safety_class_not_allowed"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "safety_class_not_allowed"),
+      true,
+    );
+  }
 });
 
 Deno.test("altered scenario steps are rejected", () => {
@@ -67,7 +85,12 @@ Deno.test("altered scenario steps are rejected", () => {
   request.payload.steps[3] = { type: "tap_ocr_word", text: "Награда" };
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "scenario_steps_mismatch"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "scenario_steps_mismatch"),
+      true,
+    );
+  }
 });
 
 Deno.test("additional payload fields are rejected", () => {
@@ -75,7 +98,12 @@ Deno.test("additional payload fields are rejected", () => {
   (request.payload as Record<string, unknown>).debug = true;
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "invalid_payload_fields"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "invalid_payload_fields"),
+      true,
+    );
+  }
 });
 
 Deno.test("invalid Android package names are rejected", () => {
@@ -83,7 +111,12 @@ Deno.test("invalid Android package names are rejected", () => {
   request.payload.game_package = "../system";
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "invalid_game_package"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "invalid_game_package"),
+      true,
+    );
+  }
 });
 
 Deno.test("invalid idempotency keys are rejected", () => {
@@ -91,13 +124,25 @@ Deno.test("invalid idempotency keys are rejected", () => {
   request.idempotency_key = "bad key";
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "invalid_idempotency_key"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "invalid_idempotency_key"),
+      true,
+    );
+  }
 });
 
 Deno.test("oversized requests are rejected", () => {
   const request = requestFor("city_check");
-  (request.payload as Record<string, unknown>).extraText = "x".repeat(PNS_TASK_PAYLOAD_MAX_BYTES);
+  (request.payload as Record<string, unknown>).extraText = "x".repeat(
+    PNS_TASK_PAYLOAD_MAX_BYTES,
+  );
   const result = validatePnsTaskCreate(request);
   assertEquals(result.ok, false);
-  if (!result.ok) assertEquals(result.errors.some((e) => e.code === "payload_too_large"), true);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((e) => e.code === "payload_too_large"),
+      true,
+    );
+  }
 });
