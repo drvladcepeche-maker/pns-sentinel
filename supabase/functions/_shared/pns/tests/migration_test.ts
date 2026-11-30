@@ -287,6 +287,11 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       "select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema='psurvival' and table_name like 'pns_%' and grantee in ('anon','authenticated')",
     );
     assertEquals(grants.rows.length, 0);
+
+    const routineGrants = await db.query<{ grantee: string; routine_name: string }>(
+      "select grantee, routine_name from information_schema.role_routine_grants where routine_schema='psurvival' and grantee in ('PUBLIC','anon','authenticated')",
+    );
+    assertEquals(routineGrants.rows.length, 0);
   } finally {
     await db.close();
   }
