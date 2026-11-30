@@ -24,7 +24,8 @@ create table public.pns_workers (
     check (jsonb_typeof(capabilities) = 'object'),
   last_seen_at timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (owner_id, worker_id)
 );
 
 create table public.pns_pairing_codes (
@@ -42,7 +43,7 @@ create table public.pns_pairing_codes (
 create table public.pns_tasks (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
-  assigned_worker_id text references public.pns_workers(worker_id) on delete set null,
+  assigned_worker_id text,
   task_type text not null
     check (task_type ~ '^[a-z][a-z0-9_]{0,63}$'),
   payload jsonb not null
@@ -68,6 +69,9 @@ create table public.pns_tasks (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (owner_id, idempotency_key),
+  unique (id, owner_id),
+  foreign key (owner_id, assigned_worker_id)
+    references public.pns_workers(owner_id, worker_id),
   check (attempts <= max_attempts),
   check (
     (status = 'running' and assigned_worker_id is not null and lease_expires_at is not null)
@@ -78,8 +82,9 @@ create table public.pns_tasks (
 
 create table public.pns_task_events (
   id uuid primary key default gen_random_uuid(),
-  task_id uuid not null references public.pns_tasks(id) on delete cascade,
+  task_id uuid not null,
   owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
+  foreign key (task_id, owner_id) references public.pns_tasks(id, owner_id) on delete cascade,
   worker_id text,
   event_type text not null
     check (event_type in (
@@ -130,7 +135,7 @@ create table public.pns_schedules (
 );
 
 create index pns_tasks_queue_idx
-  on public.pns_tasks (owner_id, status, scheduled_at, priority desc, created_at);
+  on public.pns_tasks (owner_id, status, priority desc, scheduled_at, created_at);
 
 create index pns_tasks_worker_idx
   on public.pns_tasks (assigned_worker_id, status, lease_expires_at)
@@ -181,7 +186,7 @@ create or replace function public.pns_claim_next_task(
 returns setof public.pns_tasks
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = pg_catalog
 as $$
 declare
   v_owner_id uuid;
