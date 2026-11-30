@@ -107,7 +107,6 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       true,
     );
 
-
     const createdResult = await db.query<{
       result: { created: boolean; task: { id: string } };
     }>(
@@ -129,7 +128,10 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     await expectRejected(
       db.query(
         "select public.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2)",
-        [ownerA, JSON.stringify({ ...payload, scenario_name: "events_overview" })],
+        [
+          ownerA,
+          JSON.stringify({ ...payload, scenario_name: "events_overview" }),
+        ],
       ),
       "An idempotency key cannot be reused with a different payload.",
     );
@@ -144,7 +146,12 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       result: { owner_id: string; worker_id: string };
     }>(
       "select public.pns_enroll_worker($1,$2,$3,$4::jsonb) as result",
-      [pairingHash, "worker-c", workerTokenHash, JSON.stringify({ api_version: 1 })],
+      [
+        pairingHash,
+        "worker-c",
+        workerTokenHash,
+        JSON.stringify({ api_version: 1 }),
+      ],
     );
     assertEquals(enrollment.rows[0].result.owner_id, ownerA);
     assertEquals(enrollment.rows[0].result.worker_id, "worker-c");
@@ -192,7 +199,10 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       ],
     );
     assertEquals(successReport.rows[0].result.status, "succeeded");
-    assertEquals(successReport.rows[0].result.objective_verification, "pending");
+    assertEquals(
+      successReport.rows[0].result.objective_verification,
+      "pending",
+    );
 
     const evidenceCount = await db.query<{ count: number }>(
       "select count(*)::int as count from public.pns_task_evidence where task_id=$1",
@@ -233,8 +243,14 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       "select event_type from public.pns_task_events where task_id=$1 order by created_at",
       [retryTaskId],
     );
-    assertEquals(retryEvents.rows.some((row) => row.event_type === "retry_scheduled"), true);
-    assertEquals(retryEvents.rows.filter((row) => row.event_type === "failed").length, 1);
+    assertEquals(
+      retryEvents.rows.some((row) => row.event_type === "retry_scheduled"),
+      true,
+    );
+    assertEquals(
+      retryEvents.rows.filter((row) => row.event_type === "failed").length,
+      1,
+    );
 
     const rls = await db.query<{ relname: string; relrowsecurity: boolean }>(
       "select relname, relrowsecurity from pg_class where relname in ('pns_owners','pns_workers','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by relname",
