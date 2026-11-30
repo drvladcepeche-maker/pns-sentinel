@@ -143,7 +143,7 @@ Rollback pauses new PnS task creation and returns to the preserved legacy path. 
 
 ## 10. Open implementation gates
 
-1. Confirm live deployed migration set and Edge Function versions against repository source.
+1. Preserve the reconciled migration provenance and verify exact schema/function state before each new DDL change.
 2. Inspect RLS/grants, pg_cron jobs and PnS Worker enrollment metadata without exposing tokens or unrelated contact data.
 3. Decide PnS operator authentication and pairing flow after inspecting existing Supabase Auth.
 4. Define task/evidence JSON contracts and size limits.
