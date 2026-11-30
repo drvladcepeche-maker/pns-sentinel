@@ -132,6 +132,19 @@ Deno.test("invalid idempotency keys are rejected", () => {
   }
 });
 
+
+Deno.test("inherited object property names are not accepted as scenarios", () => {
+  for (const scenarioName of ["__proto__", "constructor", "toString"]) {
+    const request = requestFor("city_check");
+    request.payload.scenario_name = scenarioName as never;
+    const result = validatePnsTaskCreate(request);
+    assertEquals(result.ok, false, scenarioName);
+    if (!result.ok) {
+      assertEquals(result.errors.some((e) => e.code === "unknown_scenario"), true);
+    }
+  }
+});
+
 Deno.test("oversized requests are rejected", () => {
   const request = requestFor("city_check");
   (request.payload as Record<string, unknown>).extraText = "x".repeat(
