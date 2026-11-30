@@ -122,6 +122,25 @@ Telegram is not the target task ingress. It may remain temporarily as a legacy/n
 - Legacy Telegram state and cron remain intact until cutover.
 - No state-changing gameplay is performed by the initial canary.
 
+## Production checkpoint — 2026-12-01
+
+The additive schema migrations are applied in `moi-kontakty`:
+- `20261130231635` / `20261201000000_pns_survival_orchestrator`
+- `20261130231647` / `20261201010000_pns_orchestrator_api_hardening`
+- `20261130231650` / `20261201020000_pns_orchestrator_lease_audit`
+
+Read-back confirms seven `psurvival` tables, 17 indexes, RLS enabled on all seven tables, `service_role` access, and no `USAGE` for `anon` or `authenticated`. PostgREST is configured with `pgrst.db_schemas=public, psurvival`.
+
+Deployed PnS Edge Functions:
+- `pns-orchestrator` version 2, `verify_jwt=true`.
+- `pns-worker` version 2, `verify_jwt=false` with its own PnS bearer-token validation.
+
+Live smoke tests: Worker health returns 200; a syntactically valid but nonexistent pairing code returns the expected 401 `pairing_code_invalid_or_expired`; unauthenticated operator API returns 401. This confirms the Worker API reaches the new PostgREST schema and the operator JWT gate is active.
+
+Legacy baseline read-back after migration: `psurvival_bot_profiles` 3 rows, `psurvival_bot_devices` 1, `psurvival_bot_jobs` 131, `psurvival_bot_job_events` 313. Legacy cron job 3 remains active and unchanged. No old data was migrated, deleted or rewritten.
+
+The PnS owner table is empty. No operator account has been selected or bootstrapped, no pairing code or Worker token has been issued, no Android Worker has been switched, and no Telegram/legacy cutover has occurred.
+
 ## Status
 
-Architecture 0.2 reflects the user's decision to use a dedicated `psurvival` schema inside `moi-kontakty`. The branch implementation has passed local PGlite lifecycle and access-control tests plus Deno type-check and formatting checks. Production DDL, Edge Function deployment, owner bootstrap, Worker enrollment and Telegram cutover remain separate rollout steps.
+Architecture 0.2 reflects the user's decision to use a dedicated `psurvival` schema inside `moi-kontakty`. Local PGlite lifecycle/access tests passed (13/13); the legacy scenario suite passed (8/8); Deno type-check and formatting passed for the changed PnS files. Production schema and Edge Functions are deployed as described above. Owner bootstrap, valid Worker enrollment, Android Worker migration and Telegram cutover remain separate rollout steps.
