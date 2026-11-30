@@ -9,6 +9,8 @@ import {
 
 function requestFor(scenarioName: PnsScenarioName) {
   const gamePackage = "com.global.ztmslg";
+  const steps = buildScenario(scenarioName, gamePackage);
+  if (!steps) throw new Error("Expected reviewed scenario");
   return {
     schema_version: 1,
     task_type: PNS_TASK_TYPE_BY_SCENARIO[scenarioName],
@@ -18,7 +20,7 @@ function requestFor(scenarioName: PnsScenarioName) {
       game_package: gamePackage,
       scenario_name: scenarioName,
       safety_class: "read_only",
-      steps: buildScenario(scenarioName, gamePackage),
+      steps,
     },
   };
 }
