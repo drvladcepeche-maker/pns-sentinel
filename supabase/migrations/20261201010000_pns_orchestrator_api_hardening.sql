@@ -1,7 +1,7 @@
 -- PnS Orchestrator API hardening: atomic progress and owner-scoped revocation.
 -- Additive only; legacy Telegram tables and schedules are not modified.
 
-create or replace function public.pns_append_task_progress(
+create or replace function psurvival.pns_append_task_progress(
   p_worker_id text,
   p_task_id uuid,
   p_details jsonb
@@ -21,8 +21,8 @@ begin
   end if;
 
   select w.owner_id into v_owner_id
-  from public.pns_workers w
-  join public.pns_owners o on o.owner_id = w.owner_id
+  from psurvival.pns_workers w
+  join psurvival.pns_owners o on o.owner_id = w.owner_id
   where w.worker_id = p_worker_id
     and w.enabled = true
     and w.revoked_at is null
@@ -34,7 +34,7 @@ begin
   end if;
 
   perform 1
-  from public.pns_tasks t
+  from psurvival.pns_tasks t
   where t.id = p_task_id
     and t.owner_id = v_owner_id
     and t.assigned_worker_id = p_worker_id
@@ -47,10 +47,10 @@ begin
       using errcode = '40001';
   end if;
 
-  insert into public.pns_task_events(task_id, owner_id, worker_id, event_type, details)
+  insert into psurvival.pns_task_events(task_id, owner_id, worker_id, event_type, details)
   values (p_task_id, v_owner_id, p_worker_id, 'progress', p_details);
 
-  update public.pns_workers
+  update psurvival.pns_workers
   set last_seen_at = now(), updated_at = now()
   where worker_id = p_worker_id;
 
@@ -58,7 +58,7 @@ begin
 end;
 $$;
 
-create or replace function public.pns_revoke_worker(
+create or replace function psurvival.pns_revoke_worker(
   p_owner_id uuid,
   p_worker_id text
 )
@@ -68,7 +68,7 @@ security definer
 set search_path = pg_catalog
 as $$
 begin
-  update public.pns_workers
+  update psurvival.pns_workers
   set enabled = false,
       revoked_at = coalesce(revoked_at, now()),
       updated_at = now()
@@ -79,7 +79,7 @@ begin
 end;
 $$;
 
-revoke all on function public.pns_append_task_progress(text, uuid, jsonb) from public, anon, authenticated;
-revoke all on function public.pns_revoke_worker(uuid, text) from public, anon, authenticated;
-grant execute on function public.pns_append_task_progress(text, uuid, jsonb) to service_role;
-grant execute on function public.pns_revoke_worker(uuid, text) to service_role;
+revoke all on function psurvival.pns_append_task_progress(text, uuid, jsonb) from public, anon, authenticated;
+revoke all on function psurvival.pns_revoke_worker(uuid, text) from public, anon, authenticated;
+grant execute on function psurvival.pns_append_task_progress(text, uuid, jsonb) to service_role;
+grant execute on function psurvival.pns_revoke_worker(uuid, text) to service_role;
