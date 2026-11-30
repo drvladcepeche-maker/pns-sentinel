@@ -83,6 +83,13 @@ Deno.test("PnS API hardening keeps progress atomic and revocation owner-scoped",
     catch { claimRejected = true; }
     assert(claimRejected, "revoked Worker must not claim tasks");
 
+    const schemaAccess = await db.query<{ anon_usage: boolean; authenticated_usage: boolean; service_usage: boolean }>(
+      "select has_schema_privilege('anon','psurvival','USAGE') as anon_usage, has_schema_privilege('authenticated','psurvival','USAGE') as authenticated_usage, has_schema_privilege('service_role','psurvival','USAGE') as service_usage",
+    );
+    assertEquals(schemaAccess.rows[0].anon_usage, false);
+    assertEquals(schemaAccess.rows[0].authenticated_usage, false);
+    assertEquals(schemaAccess.rows[0].service_usage, true);
+
     const grants = await db.query<{ grantee: string }>(
       "select grantee from information_schema.role_routine_grants where routine_schema='psurvival' and routine_name in ('pns_append_task_progress','pns_revoke_worker') and grantee in ('anon','authenticated')",
     );
