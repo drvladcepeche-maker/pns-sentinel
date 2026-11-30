@@ -8,6 +8,8 @@ scope: Puzzles & Survival only
 
 ## 1. Boundaries
 
+All PnS-owned persistence objects and RPCs live in the dedicated PostgreSQL schema `psurvival` inside project `moi-kontakty`. The schema is exposed to PostgREST only so the Edge Functions can select it with `Accept-Profile` / `Content-Profile`; only `service_role` receives schema/table/routine privileges. `anon` and `authenticated` receive no access. Legacy Telegram tables and functions remain in `public` and are not modified.
+
 The PnS task API and PnS Worker API are project-owned endpoints. They must not call or depend on Telegram, Osiris Orchestrator, its APIs, identities, queues, credentials, databases, schedulers or runtimes.
 
 Telegram is a legacy presentation adapter only. The canonical scenario catalog now lives in supabase/functions/_shared/pns/scenarios.ts; Telegram's old scenarios.ts path is a compatibility re-export. New PnS components import the shared PnS domain module directly, never from telegram-bot.
