@@ -162,7 +162,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       [ownerA, JSON.stringify(payload)],
     );
     const reportTaskId = taskForReport.rows[0].id;
-    const reportClaim = await db.query(
+    const reportClaim = await db.query<{ id: string }>(
       "select * from public.pns_claim_next_task($1,$2)",
       ["worker-c", 90],
     );
@@ -205,7 +205,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       [ownerA, JSON.stringify(payload)],
     );
     const retryTaskId = taskForRetry.rows[0].id;
-    const retryClaim1 = await db.query(
+    const retryClaim1 = await db.query<{ id: string }>(
       "select * from public.pns_claim_next_task($1,$2)",
       ["worker-c", 90],
     );
@@ -217,7 +217,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     );
     assertEquals(retryReport1.rows[0].result.status, "queued");
 
-    const retryClaim2 = await db.query(
+    const retryClaim2 = await db.query<{ id: string }>(
       "select * from public.pns_claim_next_task($1,$2)",
       ["worker-c", 90],
     );
