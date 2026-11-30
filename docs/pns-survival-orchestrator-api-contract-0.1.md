@@ -175,13 +175,19 @@ Implemented in the core feature branch:
 - strict task-create contract validator accepts only canonical read-only presets.
 - Deno regression tests cover all seven scenarios and fail-closed cases.
 
-Not yet implemented:
-- operator/Worker HTTP endpoints;
-- owner registry and first-owner bootstrap;
-- pairing codes and device token lifecycle;
-- PnS task tables, claim/lease RPCs, RLS/grants;
-- evidence persistence and verification;
+Drafted and tested in the core feature branch (not deployed):
+- PnS-prefixed owner, Worker, pairing, task, event, evidence and schedule tables;
+- RLS enabled with no anon/authenticated table grants;
+- owner-scoped Worker/task foreign keys and idempotency uniqueness;
+- SQL RPCs for task creation, pairing-code creation, one-time Worker enrollment, task claim/lease recovery, Worker heartbeat, task heartbeat and structured completion/failure reporting;
+- PGlite in-memory PostgreSQL migration/lifecycle test.
+
+Still not implemented:
+- operator/Worker HTTP Edge Function endpoints;
+- first-owner bootstrap and authenticated operator enrollment;
+- Edge Function token hashing/rotation and rate-limited pairing workflow;
+- objective verifier and evidence-retention policy;
 - Android Worker endpoint/token update and failure-evidence reporting;
-- scheduler migration and Telegram command cutover.
+- PnS-native scheduler and Telegram command cutover.
 
 No production DDL, deployment, credentials or device/game actions have occurred.
