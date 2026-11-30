@@ -86,6 +86,7 @@ create table public.pns_task_events (
   owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
   foreign key (task_id, owner_id) references public.pns_tasks(id, owner_id) on delete cascade,
   worker_id text,
+  foreign key (owner_id, worker_id) references public.pns_workers(owner_id, worker_id),
   event_type text not null
     check (event_type in (
       'queued', 'claimed', 'heartbeat', 'progress', 'succeeded',
@@ -99,9 +100,11 @@ create table public.pns_task_events (
 
 create table public.pns_task_evidence (
   id uuid primary key default gen_random_uuid(),
-  task_id uuid not null references public.pns_tasks(id) on delete cascade,
+  task_id uuid not null,
   owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
+  foreign key (task_id, owner_id) references public.pns_tasks(id, owner_id) on delete cascade,
   worker_id text,
+  foreign key (owner_id, worker_id) references public.pns_workers(owner_id, worker_id),
   attempt integer not null check (attempt between 0 and 10),
   evidence_type text not null
     check (evidence_type in ('ui_snapshot', 'ocr', 'screen_classification', 'worker_diagnostic')),
