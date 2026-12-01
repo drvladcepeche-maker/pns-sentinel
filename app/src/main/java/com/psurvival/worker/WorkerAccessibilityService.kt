@@ -31,6 +31,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var activeJobId: String? = null
     @Volatile private var activePnsTaskId: String? = null
     @Volatile private var lastPnsHeartbeatAt = 0L
+    @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
 
@@ -155,6 +156,14 @@ class WorkerAccessibilityService : AccessibilityService() {
     }
 
     private fun pollPnsOrHeartbeat(token: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastPnsWorkerHeartbeatAt > 30_000) {
+            val heartbeat = runCatching {
+                PnsWorkerClient.request(token, JSONObject().put("action", "heartbeat"))
+            }.getOrNull() ?: return
+            if (!heartbeat.optBoolean("heartbeat")) return
+            lastPnsWorkerHeartbeatAt = now
+        }
         val current = activePnsTaskId
         if (current != null) {
             if (System.currentTimeMillis() - lastPnsHeartbeatAt > 25_000) {
