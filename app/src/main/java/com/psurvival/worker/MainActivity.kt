@@ -25,7 +25,8 @@ private data class GameTarget(val label: String, val packageName: String) {
 }
 
 class MainActivity : Activity() {
-    private lateinit var pnsPairingCode: EditText\n    private lateinit var workerId: EditText
+    private lateinit var pnsPairingCode: EditText
+    private lateinit var workerId: EditText
     private lateinit var token: EditText
     private lateinit var status: TextView
     private lateinit var gameTargetSpinner: Spinner
