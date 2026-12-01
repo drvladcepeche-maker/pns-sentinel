@@ -222,7 +222,9 @@ async function establishRecoverySession(href) {
     payload = await readJson(response);
     if (!response.ok) {
       history.replaceState(null, "", cleanUrl);
-      showLogin("Ссылка восстановления недействительна или истекла. Запросите новую.");
+      showLogin(
+        "Ссылка восстановления недействительна или истекла. Запросите новую.",
+      );
       return false;
     }
   } else {
