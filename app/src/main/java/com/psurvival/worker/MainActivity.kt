@@ -74,13 +74,11 @@ class MainActivity : Activity() {
                 if (code.isEmpty()) {
                     status.text = "Сначала вставь одноразовый код сопряжения из PnS Operator."
                 } else {
-                    isEnabled = false
                     Thread {
                         val result = runCatching {
                             PnsWorkerClient.enroll(applicationContext, code)
                         }
                         runOnUiThread {
-                            isEnabled = true
                             if (result.isSuccess) {
                                 pnsPairingCode.setText("")
                                 status.text = "Новый PnS Worker зарегистрирован: ${result.getOrThrow().workerId}. Токен сохранён в Android Keystore."
