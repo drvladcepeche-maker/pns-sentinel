@@ -557,25 +557,40 @@ $("snapshot-button").addEventListener("click", async () => {
       },
     });
     if (response.status === 401) {
-      showLogin(\n        "Сессия недействительна или права владельца отозваны. Войдите снова.",\n      );
+      showLogin(
+        "Сессия недействительна или права владельца отозваны. Войдите снова.",
+      );
       return;
     }
     if (response.status === 409) {
       snapshotSubmitted = true;
-      setStatus(\n        "snapshot-status",\n        "Задача с этим ключом уже существует. Повторно не отправляю.",\n      );
+      setStatus(
+        "snapshot-status",
+        "Задача с этим ключом уже существует. Повторно не отправляю.",
+      );
       return;
     }
     if (!response.ok || payload.ok !== true || !payload.task) {
-      setStatus(\n        "snapshot-status",\n        "Сервер не подтвердил создание задачи. Повторная отправка заблокирована в этой вкладке; проверьте список задач.",\n      );
+      setStatus(
+        "snapshot-status",
+        "Сервер не подтвердил создание задачи. Повторная отправка заблокирована в этой вкладке; проверьте список задач.",
+      );
       snapshotSubmitted = true;
       return;
     }
     snapshotSubmitted = true;
     const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
-    setStatus(\n      "snapshot-status",\n      "Read-only задача создана" + (taskId ? " (ID: " + taskId + ")" : "") +\n        ". Worker получит её через очередь.",\n    );
+    setStatus(
+      "snapshot-status",
+      "Read-only задача создана" + (taskId ? " (ID: " + taskId + ")" : "") +
+        ". Worker получит её через очередь.",
+    );
   } catch {
     snapshotSubmitted = true;
-    setStatus(\n      "snapshot-status",\n      "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.",\n    );
+    setStatus(
+      "snapshot-status",
+      "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.",
+    );
   } finally {
     snapshotBusy = false;
     $("snapshot-button").disabled = !session || snapshotSubmitted;
