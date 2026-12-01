@@ -34,7 +34,7 @@ jobs:
       - name: Check PnS Orchestrator formatting
         run: deno fmt --check supabase/functions/_shared/pns/scenarios.ts supabase/functions/_shared/pns/task_contract.ts supabase/functions/_shared/pns/tests/migration_test.ts supabase/functions/_shared/pns/tests/task_contract_test.ts
       - name: Run PnS Orchestrator contract and migration tests
-        run: deno test --allow-read=supabase/migrations supabase/functions/_shared/pns/tests/
+        run: deno test --allow-read=supabase/migrations,$HOME/.cache/deno/npm supabase/functions/_shared/pns/tests/
       - name: Check PnS operator UI formatting
         run: deno fmt --check supabase/functions/pns-operator-ui/ supabase/functions/pns-orchestrator/ docs/operator/
       - name: Run PnS operator UI tests
