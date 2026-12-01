@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             textSize = 24f
         })
         root.addView(TextView(this).apply {
-            text = "Старые Telegram Worker ID и токен используются только для совместимости. Новый PnS Worker регистрируется одноразовым кодом выше."
+            text = "Старые Telegram Worker ID и токен используются только для совместимости. Новый PnS Worker регистрируется одноразовым кодом в разделе ниже."
             textSize = 14f
         })
         root.addView(TextView(this).apply {
