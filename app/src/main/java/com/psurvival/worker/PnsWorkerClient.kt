@@ -28,6 +28,8 @@ internal object PnsWorkerClient {
     data class Enrollment(val workerId: String)
 
     fun enroll(context: Context, pairingCode: String): Enrollment {
+        // Verify Keystore availability before consuming the one-time server code.
+        getOrCreateKey()
         val code = pairingCode.trim()
         require(code.matches(Regex("^pnsp_[A-Za-z0-9_-]{40,100}$"))) {
             "Код сопряжения имеет неверный формат"
@@ -114,11 +116,12 @@ internal object PnsWorkerClient {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("pns_worker_id", workerId)
             .putString(TOKEN_CIPHER, Base64.encodeToString(encrypted, Base64.NO_WRAP))
             .putString(TOKEN_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .apply()
+            .commit()
+        check(saved) { "Не удалось сохранить зашифрованный токен PnS Worker" }
     }
 
     private fun getOrCreateKey(): SecretKey {
