@@ -1,9 +1,17 @@
 "use strict";
+import {
+  cleanRecoveryCallbackUrl,
+  createPkcePair,
+  parseRecoveryCallback,
+  readPkceVerifier,
+} from "./auth.js";
+
 const CONFIG = Object.freeze({
   supabaseUrl: "https://xevqbgjtxuveeqaiacvm.supabase.co",
   publishableKey: "sb_publishable_SJMrOazzL4h91DQ2nQaeaQ_FRyGSP7Y",
 });
 const $ = (id) => document.getElementById(id);
+const PKCE_VERIFIER_KEY = "pns_operator_recovery_code_verifier";
 let session = null;
 let cooldownUntil = Number(
   localStorage.getItem("pns_pairing_cooldown_until") || 0,
@@ -17,13 +25,22 @@ function setStatus(id, message) {
 function showLogin(message = "") {
   $("login-panel").classList.remove("hidden");
   $("operator-panel").classList.add("hidden");
+  $("recovery-panel").classList.add("hidden");
   setStatus("login-status", message);
   session = null;
   $("pairing-code").textContent = "";
   $("pairing-result").classList.add("hidden");
 }
+function showRecovery(message = "") {
+  $("login-panel").classList.add("hidden");
+  $("operator-panel").classList.add("hidden");
+  $("recovery-panel").classList.remove("hidden");
+  setStatus("recovery-status", message);
+  session = session || null;
+}
 function showOperator(email) {
   $("login-panel").classList.add("hidden");
+  $("recovery-panel").classList.add("hidden");
   $("operator-panel").classList.remove("hidden");
   $("owner-email").textContent = email || "Активный владелец PnS";
   updateCooldown();
@@ -34,15 +51,18 @@ function authMessage(payload) {
       payload?.error || "",
   );
   if (/invalid login credentials/i.test(message)) {
-    return "Неверный email или пароль.";
+    return "Неверный email или пароль. Если пароль забыт, запросите ссылку для восстановления.";
   }
   if (/email not confirmed/i.test(message)) {
     return "Email учётной записи не подтверждён.";
   }
   if (/too many requests|rate limit/i.test(message)) {
-    return "Слишком много попыток входа. Повторите позже.";
+    return "Слишком много попыток. Повторите позже.";
   }
-  return "Не удалось выполнить вход. Проверьте данные и доступность Supabase Auth.";
+  if (/redirect.*not allowed|invalid redirect/i.test(message)) {
+    return "Supabase Auth не разрешил адрес возврата. Требуется добавить адрес панели в Redirect URLs.";
+  }
+  return "Не удалось выполнить запрос Supabase Auth. Проверьте сеть и настройки Auth.";
 }
 async function readJson(response) {
   try {
@@ -136,6 +156,102 @@ async function operatorRequest(action, fields = {}) {
   );
   return { response, payload: await readJson(response) };
 }
+async function establishRecoverySession(href) {
+  const callback = parseRecoveryCallback(href);
+  const cleanUrl = cleanRecoveryCallbackUrl(href);
+  if (callback.error) {
+    localStorage.removeItem(PKCE_VERIFIER_KEY);
+    history.replaceState(null, "", cleanUrl);
+    showLogin(
+      "Ссылка восстановления недействительна или истекла. Запросите новую.",
+    );
+    return false;
+  }
+
+  let payload;
+  if (callback.code) {
+    const verifier = readPkceVerifier(
+      localStorage.getItem(PKCE_VERIFIER_KEY),
+    );
+    if (!verifier) {
+      localStorage.removeItem(PKCE_VERIFIER_KEY);
+      history.replaceState(null, "", cleanUrl);
+      showLogin(
+        "Не найдена временная сессия восстановления в этом браузере. Запросите новую ссылку и откройте её в том же браузере.",
+      );
+      return false;
+    }
+    const response = await fetch(
+      CONFIG.supabaseUrl + "/auth/v1/token?grant_type=pkce",
+      {
+        method: "POST",
+        headers: {
+          "apikey": CONFIG.publishableKey,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          auth_code: callback.code,
+          code_verifier: verifier,
+        }),
+        cache: "no-store",
+      },
+    );
+    payload = await readJson(response);
+    localStorage.removeItem(PKCE_VERIFIER_KEY);
+    if (!response.ok) {
+      history.replaceState(null, "", cleanUrl);
+      showLogin(
+        "Ссылка восстановления недействительна или истекла. Запросите новую.",
+      );
+      return false;
+    }
+  } else if (
+    callback.accessToken && callback.refreshToken && callback.isRecovery
+  ) {
+    payload = {
+      access_token: callback.accessToken,
+      refresh_token: callback.refreshToken,
+      expires_in: callback.expiresIn,
+    };
+  } else if (callback.tokenHash && callback.type === "recovery") {
+    const response = await fetch(CONFIG.supabaseUrl + "/auth/v1/verify", {
+      method: "POST",
+      headers: {
+        "apikey": CONFIG.publishableKey,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ type: "recovery", token: callback.tokenHash }),
+      cache: "no-store",
+    });
+    payload = await readJson(response);
+    if (!response.ok) {
+      history.replaceState(null, "", cleanUrl);
+      showLogin(
+        "Ссылка восстановления недействительна или истекла. Запросите новую.",
+      );
+      return false;
+    }
+  } else {
+    return false;
+  }
+
+  if (!payload?.access_token || !payload?.refresh_token) {
+    history.replaceState(null, "", cleanUrl);
+    showLogin(
+      "Supabase Auth не вернул сессию восстановления. Запросите новую ссылку.",
+    );
+    return false;
+  }
+  session = {
+    accessToken: payload.access_token,
+    refreshToken: payload.refresh_token,
+    expiresAt: Date.now() + Number(payload.expires_in || 3600) * 1000,
+    email: payload.user?.email || "",
+  };
+  history.replaceState(null, "", cleanUrl);
+  showRecovery("Введите новый пароль и подтвердите его.");
+  return true;
+}
 
 $("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -199,6 +315,115 @@ $("login-form").addEventListener("submit", async (event) => {
   } finally {
     $("login-button").disabled = false;
   }
+});
+
+$("forgot-password-button").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!email) {
+    setStatus("login-status", "Сначала укажите email учётной записи.");
+    $("email").focus();
+    return;
+  }
+  const button = $("forgot-password-button");
+  button.disabled = true;
+  setStatus("login-status", "Отправляю ссылку восстановления…");
+  try {
+    const { verifier, challenge } = await createPkcePair();
+    localStorage.setItem(
+      PKCE_VERIFIER_KEY,
+      JSON.stringify({ verifier, createdAt: Date.now() }),
+    );
+    const redirectTo = window.location.origin + window.location.pathname;
+    const response = await fetch(
+      CONFIG.supabaseUrl + "/auth/v1/recover?redirect_to=" +
+        encodeURIComponent(redirectTo),
+      {
+        method: "POST",
+        headers: {
+          "apikey": CONFIG.publishableKey,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          code_challenge: challenge,
+          code_challenge_method: "s256",
+        }),
+        cache: "no-store",
+      },
+    );
+    const payload = await readJson(response);
+    if (!response.ok) {
+      localStorage.removeItem(PKCE_VERIFIER_KEY);
+      setStatus("login-status", authMessage(payload));
+      return;
+    }
+    setStatus(
+      "login-status",
+      "Если для этого адреса есть учётная запись, Supabase отправит письмо со ссылкой восстановления. Проверьте входящие и папку «Спам».",
+    );
+  } catch {
+    setStatus(
+      "login-status",
+      "Не удалось связаться с Supabase Auth. Повторите позже.",
+    );
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("recovery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const password = $("new-password").value;
+  const confirmation = $("confirm-password").value;
+  $("new-password").value = "";
+  $("confirm-password").value = "";
+  if (password.length < 8) {
+    setStatus(
+      "recovery-status",
+      "Пароль должен содержать не менее 8 символов.",
+    );
+    return;
+  }
+  if (password !== confirmation) {
+    setStatus("recovery-status", "Пароли не совпадают.");
+    return;
+  }
+  $("save-password-button").disabled = true;
+  setStatus("recovery-status", "Обновляю пароль…");
+  try {
+    await refreshSession();
+    const response = await fetch(CONFIG.supabaseUrl + "/auth/v1/user", {
+      method: "PUT",
+      headers: {
+        "apikey": CONFIG.publishableKey,
+        "authorization": "Bearer " + session.accessToken,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ password }),
+      cache: "no-store",
+    });
+    const payload = await readJson(response);
+    if (!response.ok || !payload.id) {
+      setStatus("recovery-status", authMessage(payload));
+      return;
+    }
+    session = null;
+    showLogin("Пароль обновлён. Войдите с новым паролем.");
+  } catch {
+    setStatus(
+      "recovery-status",
+      "Сессия восстановления истекла. Запросите новую ссылку.",
+    );
+  } finally {
+    $("save-password-button").disabled = false;
+  }
+});
+
+$("cancel-recovery-button").addEventListener("click", () => {
+  session = null;
+  $("new-password").value = "";
+  $("confirm-password").value = "";
+  showLogin("Восстановление отменено.");
 });
 
 $("logout-button").addEventListener("click", async () => {
@@ -312,5 +537,11 @@ window.addEventListener("pageshow", (event) => {
     showLogin("Сессия сброшена после возврата на страницу. Войдите снова.");
   }
 });
+
 if (cooldownUntil <= Date.now()) saveCooldown(0);
 else updateCooldown();
+
+await establishRecoverySession(window.location.href).catch(() => {
+  localStorage.removeItem(PKCE_VERIFIER_KEY);
+  showLogin("Не удалось завершить восстановление. Запросите новую ссылку.");
+});

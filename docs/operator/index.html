@@ -112,13 +112,17 @@
   <body>
     <main>
       <h1>PnS Operator</h1>
-      <p
-        class="muted">Управление подключением собственного Android Worker к Puzzles &amp; Survival.</p>
+      <p class="muted">
+        Управление подключением собственного Android Worker к Puzzles &amp;
+        Survival.
+      </p>
 
       <section id="login-panel" class="panel">
         <h2>Вход владельца</h2>
-        <p
-          class="notice">Доступ только для заранее назначенного владельца PnS. Регистрация новых пользователей здесь отключена.</p>
+        <p class="notice">
+          Доступ только для заранее назначенного владельца PnS. Регистрация
+          новых пользователей здесь отключена.
+        </p>
         <form id="login-form">
           <label for="email">Email Supabase Auth</label>
           <input id="email" name="email" type="email" autocomplete="username"
@@ -126,10 +130,38 @@
           <label for="password">Пароль</label>
           <input id="password" name="password" type="password"
             autocomplete="current-password" required>
-          <div
-            class="actions"><button id="login-button" type="submit">Войти</button></div>
+          <div class="actions">
+            <button id="login-button" type="submit">Войти</button>
+            <button id="forgot-password-button" class="secondary"
+              type="button">Забыли пароль?</button>
+          </div>
         </form>
         <p id="login-status" class="status" role="status"
+          aria-live="polite"></p>
+      </section>
+
+      <section id="recovery-panel" class="panel hidden">
+        <h2>Восстановление пароля</h2>
+        <p class="notice">
+          Ссылка восстановления действует ограниченное время. Новый пароль
+          задаётся только здесь, в защищённой сессии Supabase Auth.
+        </p>
+        <form id="recovery-form">
+          <label for="new-password">Новый пароль</label>
+          <input id="new-password" type="password" autocomplete="new-password"
+            minlength="8" required>
+          <label for="confirm-password">Повторите новый пароль</label>
+          <input id="confirm-password" type="password"
+            autocomplete="new-password" minlength="8" required>
+          <div class="actions">
+            <button id="save-password-button" type="submit">
+              Сохранить новый пароль
+            </button>
+            <button id="cancel-recovery-button" class="secondary"
+              type="button">Отмена</button>
+          </div>
+        </form>
+        <p id="recovery-status" class="status" role="status"
           aria-live="polite"></p>
       </section>
 
@@ -155,17 +187,23 @@
         </div>
         <div id="pairing-result" class="hidden" aria-live="polite">
           <div class="code" id="pairing-code"></div>
-          <div
-            class="actions"><button id="copy-button" class="secondary" type="button">Копировать код</button></div>
+          <div class="actions">
+            <button id="copy-button" class="secondary" type="button">
+              Копировать код
+            </button>
+          </div>
           <p id="pairing-expiry" class="muted"></p>
         </div>
         <p id="issue-status" class="status" role="status"
           aria-live="polite"></p>
       </section>
 
-      <footer>Секретный ключ Supabase не используется в браузере. Пользовательский токен и код привязки не сохраняются в browser storage. В хранилище браузера записывается только временная блокировка повторной выдачи кода.</footer>
+      <footer>
+        Секретный ключ Supabase не используется в браузере. Пользовательский
+        токен и код привязки не сохраняются в browser storage. В хранилище
+        браузера записывается только временная блокировка повторной выдачи кода.
+      </footer>
     </main>
-
-    <script src="./app.js" defer></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>
