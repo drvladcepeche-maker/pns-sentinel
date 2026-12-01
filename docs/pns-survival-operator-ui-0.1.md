@@ -1,6 +1,6 @@
 ---
 title: PnS Survival Operator UI 0.1
-status: implementation_draft
+status: deployed_pending_owner_acceptance
 scope: Puzzles & Survival only
 ---
 
@@ -10,13 +10,15 @@ scope: Puzzles & Survival only
 
 A minimal browser interface for the PnS owner to authenticate with Supabase Auth and issue a single-use Worker pairing code. The static UI is hosted on GitHub Pages; its API access is restricted to the exact Pages origin. It does not provide registration, task execution, scheduling, Worker revocation, or any Osiris integration.
 
-## Endpoint
+## Live endpoint
 
 Static operator page:
 
 https://drvladcepeche-maker.github.io/psurvival-bot/operator/
 
 The pns-operator-ui Edge Function redirects to this page. The page calls the existing PnS project at https://xevqbgjtxuveeqaiacvm.supabase.co.
+
+GitHub Pages is enabled from branch feat/pns-operator-ui-0.1, folder /docs. HTTPS is enforced.
 
 The static app embeds only the Supabase publishable client key. This key is intended for browser use and is not a secret. No secret/service-role key is exposed.
 
@@ -28,6 +30,7 @@ The static app embeds only the Supabase publishable client key. This key is inte
 - The page checks the session using /auth/v1/user.
 - It verifies active PnS owner access with a read-only list_tasks request.
 - The actual pairing-code request is sent to pns-orchestrator, whose gateway requires JWT and whose handler independently resolves the active owner row from the verified Auth user.
+- pns-orchestrator v3 adds CORS only for https://drvladcepeche-maker.github.io; verify_jwt remains true.
 - No owner ID is accepted from the browser.
 - No anonymous account registration is available.
 
@@ -42,18 +45,14 @@ The static app embeds only the Supabase publishable client key. This key is inte
 
 ## Browser security and CORS
 
-The static page uses a restrictive Content Security Policy, a same-origin app.js asset, no third-party runtime assets, and a no-referrer policy. The PnS Orchestrator permits CORS only from https://drvladcepeche-maker.github.io. Supabase Auth's existing CORS policy is used for sign-in.
+The static page uses a restrictive Content Security Policy, a same-origin app.js asset, no third-party runtime assets, and a no-referrer policy. The PnS Orchestrator permits CORS only from the exact Pages origin. Supabase Auth's existing CORS policy is used for sign-in.
 
-## Deployment and acceptance
+## Live deployment and acceptance
 
-The source is prepared in PR #34. Production acceptance requires:
-1. Publish the docs folder from branch feat/pns-operator-ui-0.1 using GitHub Pages.
-2. Deploy pns-operator-ui with gateway JWT verification disabled; it only redirects to the static page.
-3. Deploy the PnS Orchestrator CORS change, restricted to the exact GitHub Pages origin.
-4. Verify the Pages URL returns HTML and no secret key material.
-5. Verify invalid login is rejected and an authenticated non-owner cannot use the operator API.
-6. Verify the selected active owner can load the page and call read-only list_tasks.
-7. Issue one pairing code only after the user explicitly clicks the button; verify the returned code is single-use and expires in five minutes.
-8. Confirm no Worker row/token or device state is changed before the Worker performs its own enrollment exchange.
+- GitHub Pages build succeeded; page GET returns 200 text/html and app.js returns 200 application/javascript.
+- pns-operator-ui v2 returns a 302 redirect to the static page; POST returns 405.
+- pns-orchestrator v3 remains verify_jwt=true; exact-origin OPTIONS returns 204, untrusted-origin OPTIONS returns 403, and unauthenticated API POST remains 401.
+- The selected Auth owner is active in psurvival.pns_owners.
+- Owner browser sign-in, read-only list_tasks check, explicit pairing-code issuance, and Worker enrollment remain pending.
 
 The UI does not bypass pns-orchestrator, directly access psurvival, or alter legacy Telegram state.
