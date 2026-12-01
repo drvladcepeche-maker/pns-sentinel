@@ -1,5 +1,6 @@
 import {
   cleanRecoveryCallbackUrl,
+  createPkcePair,
   parseRecoveryCallback,
 } from "../../../docs/operator/auth.js";
 
@@ -23,6 +24,20 @@ Deno.test("parses token-hash recovery callback", () => {
   );
   assert(result.isRecovery, "token-hash recovery not detected");
   assert(result.tokenHash === "one-time-hash", "token hash missing");
+});
+
+Deno.test("parses PKCE recovery callback code", () => {
+  const result = parseRecoveryCallback(
+    "https://example.test/operator/?code=one-time-code",
+  );
+  assert(result.code === "one-time-code", "PKCE auth code missing");
+});
+
+Deno.test("generates an S256 PKCE verifier and challenge", async () => {
+  const pair = await createPkcePair();
+  assert(pair.verifier.length >= 43, "verifier is too short");
+  assert(pair.challenge.length === 43, "S256 challenge has an invalid length");
+  assert(!/[+/=]/.test(pair.challenge), "challenge is not base64url encoded");
 });
 
 Deno.test("does not treat unrelated auth callbacks as password recovery", () => {
