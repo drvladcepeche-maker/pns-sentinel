@@ -18,6 +18,8 @@ let cooldownUntil = Number(
 );
 let countdownHandle = null;
 let issueBusy = false;
+let snapshotBusy = false;
+let snapshotSubmitted = false;
 
 function setStatus(id, message) {
   $(id).textContent = message;
@@ -526,6 +528,71 @@ $("copy-button").addEventListener("click", async () => {
       "issue-status",
       "Автокопирование недоступно. Выделите и скопируйте код вручную.",
     );
+  }
+});
+
+$("snapshot-button").addEventListener("click", async () => {
+  if (!session || snapshotBusy || snapshotSubmitted) return;
+  snapshotBusy = true;
+  $("snapshot-button").disabled = true;
+  setStatus("snapshot-status", "Отправляю read-only задачу на Redmi 10C…");
+  try {
+    const { response, payload } = await operatorRequest("create_task", {
+      task: {
+        schema_version: 1,
+        task_type: "observe_screen",
+        idempotency_key: "pns-screen-snapshot-redmi10c-20261201-01",
+        payload: {
+          schema_version: 1,
+          game_package: "com.global.ztmslg",
+          scenario_name: "screen_snapshot",
+          safety_class: "read_only",
+          steps: [
+            { type: "launch_app", package_name: "com.global.ztmslg" },
+            { type: "wait", duration_ms: 8000 },
+            { type: "capture_ui" },
+          ],
+        },
+      },
+    });
+    if (response.status === 401) {
+      showLogin(
+        "Сессия недействительна или права владельца отозваны. Войдите снова.",
+      );
+      return;
+    }
+    if (response.status === 409) {
+      snapshotSubmitted = true;
+      setStatus(
+        "snapshot-status",
+        "Задача с этим ключом уже существует. Повторно не отправляю.",
+      );
+      return;
+    }
+    if (!response.ok || payload.ok !== true || !payload.task) {
+      setStatus(
+        "snapshot-status",
+        "Сервер не подтвердил создание задачи. Повторная отправка заблокирована в этой вкладке; проверьте список задач.",
+      );
+      snapshotSubmitted = true;
+      return;
+    }
+    snapshotSubmitted = true;
+    const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
+    setStatus(
+      "snapshot-status",
+      "Read-only задача создана" + (taskId ? " (ID: " + taskId + ")" : "") +
+        ". Worker получит её через очередь.",
+    );
+  } catch {
+    snapshotSubmitted = true;
+    setStatus(
+      "snapshot-status",
+      "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.",
+    );
+  } finally {
+    snapshotBusy = false;
+    $("snapshot-button").disabled = !session || snapshotSubmitted;
   }
 });
 
