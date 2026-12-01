@@ -504,7 +504,8 @@ class WorkerAccessibilityService : AccessibilityService() {
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
         if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) {
-            root.recycle()            throw IllegalStateException("capture_ui заблокирован вне игры: $activePackage")
+            root.recycle()
+            throw IllegalStateException("capture_ui заблокирован вне игры: $activePackage")
         }
 
         val labels = JSONArray()
