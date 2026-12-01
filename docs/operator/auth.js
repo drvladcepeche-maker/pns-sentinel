@@ -9,7 +9,8 @@ export function parseRecoveryCallback(href) {
   const tokenHash = url.searchParams.get("token_hash") || "";
   const code = url.searchParams.get("code") || "";
   const error = fragment.get("error_description") || fragment.get("error") ||
-    url.searchParams.get("error_description") || url.searchParams.get("error") || "";
+    url.searchParams.get("error_description") ||
+    url.searchParams.get("error") || "";
   return {
     type,
     accessToken,
@@ -38,13 +39,26 @@ export async function createPkcePair() {
 function base64UrlEncode(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(
+    /=+$/g,
+    "",
+  );
 }
 
 export function cleanRecoveryCallbackUrl(href) {
   const url = new URL(href);
   url.hash = "";
-  for (const key of ["type", "token_hash", "token", "code", "error", "error_code", "error_description"]) {
+  for (
+    const key of [
+      "type",
+      "token_hash",
+      "token",
+      "code",
+      "error",
+      "error_code",
+      "error_description",
+    ]
+  ) {
     url.searchParams.delete(key);
   }
   return url.pathname + url.search;
