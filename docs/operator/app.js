@@ -3,6 +3,7 @@ import {
   cleanRecoveryCallbackUrl,
   createPkcePair,
   parseRecoveryCallback,
+  readPkceVerifier,
 } from "./auth.js";
 
 const CONFIG = Object.freeze({
@@ -169,8 +170,11 @@ async function establishRecoverySession(href) {
 
   let payload;
   if (callback.code) {
-    const verifier = localStorage.getItem(PKCE_VERIFIER_KEY);
+    const verifier = readPkceVerifier(
+      localStorage.getItem(PKCE_VERIFIER_KEY),
+    );
     if (!verifier) {
+      localStorage.removeItem(PKCE_VERIFIER_KEY);
       history.replaceState(null, "", cleanUrl);
       showLogin(
         "Не найдена временная сессия восстановления в этом браузере. Запросите новую ссылку и откройте её в том же браузере.",
