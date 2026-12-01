@@ -57,11 +57,20 @@ Deno.test("cleans recovery parameters and fragments from visible URL", () => {
 
 Deno.test("reads a fresh structured PKCE verifier", () => {
   const stored = JSON.stringify({ verifier: "v".repeat(43), createdAt: 1000 });
-  assert(readPkceVerifier(stored, 2000) === "v".repeat(43), "fresh verifier rejected");
+  assert(
+    readPkceVerifier(stored, 2000) === "v".repeat(43),
+    "fresh verifier rejected",
+  );
 });
 
 Deno.test("rejects expired or malformed PKCE verifier", () => {
   const expired = JSON.stringify({ verifier: "v".repeat(43), createdAt: 1000 });
-  assert(readPkceVerifier(expired, 1000 + 10 * 60 * 1000 + 1) === null, "expired verifier accepted");
-  assert(readPkceVerifier("not-json", 2000) === null, "malformed verifier accepted");
+  assert(
+    readPkceVerifier(expired, 1000 + 10 * 60 * 1000 + 1) === null,
+    "expired verifier accepted",
+  );
+  assert(
+    readPkceVerifier("not-json", 2000) === null,
+    "malformed verifier accepted",
+  );
 });
