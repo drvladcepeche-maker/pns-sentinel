@@ -132,9 +132,10 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
 
         // Once the new PnS credential is enrolled, this device polls only the new PnS queue.
-        val pnsToken = PnsWorkerClient.token(this)
-        if (pnsToken != null) {
-            pollPnsOrHeartbeat(pnsToken)
+        val pnsWorkerId = PnsWorkerClient.workerId(this)
+        if (pnsWorkerId.isNotBlank()) {
+            val pnsToken = PnsWorkerClient.token(this)
+            if (pnsToken != null) pollPnsOrHeartbeat(pnsToken)
             return
         }
 
