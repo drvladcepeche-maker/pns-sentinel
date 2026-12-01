@@ -26,6 +26,7 @@ private data class GameTarget(val label: String, val packageName: String) {
 
 class MainActivity : Activity() {
     private lateinit var pnsPairingCode: EditText
+    private var pairingInProgress = false
     private lateinit var workerId: EditText
     private lateinit var token: EditText
     private lateinit var status: TextView
@@ -74,12 +75,16 @@ class MainActivity : Activity() {
                 val code = pnsPairingCode.text.toString().trim()
                 if (code.isEmpty()) {
                     status.text = "Сначала вставь одноразовый код сопряжения из PnS Operator."
+                } else if (pairingInProgress) {
+                    status.text = "Регистрация PnS Worker уже выполняется."
                 } else {
+                    pairingInProgress = true
                     Thread {
                         val result = runCatching {
                             PnsWorkerClient.enroll(applicationContext, code)
                         }
                         runOnUiThread {
+                            pairingInProgress = false
                             if (result.isSuccess) {
                                 pnsPairingCode.setText("")
                                 status.text = "Новый PnS Worker зарегистрирован: ${result.getOrThrow().workerId}. Токен сохранён в Android Keystore."
