@@ -1,5 +1,5 @@
 "use strict";
-import { cleanRecoveryCallbackUrl, parseRecoveryCallback } from "./auth.js";
+import {\n  cleanRecoveryCallbackUrl,\n  createPkcePair,\n  parseRecoveryCallback,\n} from "./auth.js";
 
 const CONFIG = Object.freeze({
   supabaseUrl: "https://xevqbgjtxuveeqaiacvm.supabase.co",
