@@ -20,7 +20,7 @@ export function parseRecoveryCallback(href) {
     code,
     error,
     isRecovery: type === "recovery" && Boolean(
-      (accessToken && refreshToken) || tokenHash || code
+      (accessToken && refreshToken) || tokenHash || code,
     ),
   };
 }
