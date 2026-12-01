@@ -9,89 +9,200 @@
     <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://xevqbgjtxuveeqaiacvm.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
     <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: Canvas; color: CanvasText; }
-    main { width: min(100% - 32px, 560px); margin: 7vh auto; }
-    h1 { margin: 0 0 8px; font-size: 1.7rem; }
-    p { line-height: 1.5; }
-    .muted { opacity: .72; }
-    .panel { border: 1px solid color-mix(in srgb, CanvasText 22%, transparent); border-radius: 14px; padding: 22px; margin-top: 18px; }
-    label { display: block; margin: 14px 0 6px; font-weight: 600; }
-    input { width: 100%; padding: 12px; border: 1px solid color-mix(in srgb, CanvasText 35%, transparent); border-radius: 8px; background: Canvas; color: CanvasText; font: inherit; }
-    button { padding: 11px 16px; border: 0; border-radius: 8px; background: #2563eb; color: white; font: inherit; font-weight: 650; cursor: pointer; }
-    button.secondary { background: transparent; color: CanvasText; border: 1px solid color-mix(in srgb, CanvasText 35%, transparent); }
-    button:disabled { opacity: .5; cursor: not-allowed; }
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
-    .status { min-height: 1.5em; margin: 14px 0 0; overflow-wrap: anywhere; }
-    .code { margin: 16px 0; padding: 16px; border-radius: 10px; background: color-mix(in srgb, CanvasText 8%, Canvas); font: 600 1.1rem ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
-    .hidden { display: none !important; }
-    .notice { border-left: 3px solid #64748b; padding-left: 12px; }
-    footer { margin-top: 28px; font-size: .86rem; opacity: .7; }
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: Canvas;
+        color: CanvasText;
+      }
+      main {
+        width: min(100% - 32px, 560px);
+        margin: 7vh auto;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.7rem;
+      }
+      p {
+        line-height: 1.5;
+      }
+      .muted {
+        opacity: .72;
+      }
+      .panel {
+        border: 1px solid color-mix(in srgb, CanvasText 22%, transparent);
+        border-radius: 14px;
+        padding: 22px;
+        margin-top: 18px;
+      }
+      label {
+        display: block;
+        margin: 14px 0 6px;
+        font-weight: 600;
+      }
+      input {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid color-mix(in srgb, CanvasText 35%, transparent);
+        border-radius: 8px;
+        background: Canvas;
+        color: CanvasText;
+        font: inherit;
+      }
+      button {
+        padding: 11px 16px;
+        border: 0;
+        border-radius: 8px;
+        background: #2563eb;
+        color: white;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: transparent;
+        color: CanvasText;
+        border: 1px solid color-mix(in srgb, CanvasText 35%, transparent);
+      }
+      button:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+      }
+      .status {
+        min-height: 1.5em;
+        margin: 14px 0 0;
+        overflow-wrap: anywhere;
+      }
+      .code {
+        margin: 16px 0;
+        padding: 16px;
+        border-radius: 10px;
+        background: color-mix(in srgb, CanvasText 8%, Canvas);
+        font: 600 1.1rem ui-monospace, monospace;
+        overflow-wrap: anywhere;
+        user-select: all;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .notice {
+        border-left: 3px solid #64748b;
+        padding-left: 12px;
+      }
+      footer {
+        margin-top: 28px;
+        font-size: .86rem;
+        opacity: .7;
+      }
     </style>
   </head>
   <body>
     <main>
       <h1>PnS Operator</h1>
-      <p class="muted">Управление подключением собственного Android Worker к Puzzles &amp; Survival.</p>
+      <p class="muted">
+        Управление подключением собственного Android Worker к Puzzles &amp;
+        Survival.
+      </p>
 
       <section id="login-panel" class="panel">
         <h2>Вход владельца</h2>
-        <p class="notice">Доступ только для заранее назначенного владельца PnS. Регистрация новых пользователей здесь отключена.</p>
+        <p class="notice">
+          Доступ только для заранее назначенного владельца PnS. Регистрация
+          новых пользователей здесь отключена.
+        </p>
         <form id="login-form">
           <label for="email">Email Supabase Auth</label>
-          <input id="email" name="email" type="email" autocomplete="username" required>
+          <input id="email" name="email" type="email" autocomplete="username"
+            required>
           <label for="password">Пароль</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <input id="password" name="password" type="password"
+            autocomplete="current-password" required>
           <div class="actions">
             <button id="login-button" type="submit">Войти</button>
-            <button id="forgot-password-button" class="secondary" type="button">Забыли пароль?</button>
+            <button id="forgot-password-button" class="secondary"
+              type="button">Забыли пароль?</button>
           </div>
         </form>
-        <p id="login-status" class="status" role="status" aria-live="polite"></p>
+        <p id="login-status" class="status" role="status"
+          aria-live="polite"></p>
       </section>
 
       <section id="recovery-panel" class="panel hidden">
         <h2>Восстановление пароля</h2>
-        <p class="notice">Ссылка восстановления действует ограниченное время. Новый пароль задаётся только здесь, в защищённой сессии Supabase Auth.</p>
+        <p class="notice">
+          Ссылка восстановления действует ограниченное время. Новый пароль
+          задаётся только здесь, в защищённой сессии Supabase Auth.
+        </p>
         <form id="recovery-form">
           <label for="new-password">Новый пароль</label>
-          <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+          <input id="new-password" type="password" autocomplete="new-password"
+            minlength="8" required>
           <label for="confirm-password">Повторите новый пароль</label>
-          <input id="confirm-password" type="password" autocomplete="new-password" minlength="8" required>
+          <input id="confirm-password" type="password"
+            autocomplete="new-password" minlength="8" required>
           <div class="actions">
-            <button id="save-password-button" type="submit">Сохранить новый пароль</button>
-            <button id="cancel-recovery-button" class="secondary" type="button">Отмена</button>
+            <button id="save-password-button" type="submit">
+              Сохранить новый пароль
+            </button>
+            <button id="cancel-recovery-button" class="secondary"
+              type="button">Отмена</button>
           </div>
         </form>
-        <p id="recovery-status" class="status" role="status" aria-live="polite"></p>
+        <p id="recovery-status" class="status" role="status"
+          aria-live="polite"></p>
       </section>
 
       <section id="operator-panel" class="panel hidden">
-        <div class="actions" style="justify-content:space-between;align-items:center;margin-top:0">
+        <div class="actions"
+          style="justify-content:space-between;align-items:center;margin-top:0">
           <div>
             <strong>Сессия владельца</strong>
             <div id="owner-email" class="muted"></div>
           </div>
-          <button id="logout-button" class="secondary" type="button">Выйти</button>
+          <button id="logout-button" class="secondary"
+            type="button">Выйти</button>
         </div>
-        <hr style="border:0;border-top:1px solid color-mix(in srgb, CanvasText 20%, transparent);margin:20px 0">
+        <hr
+          style="border:0;border-top:1px solid color-mix(in srgb, CanvasText 20%, transparent);margin:20px 0">
         <h2>Подключить Worker</h2>
         <p>Создаёт одноразовый код привязки на 5 минут. Код можно использовать только один раз.</p>
         <label for="worker-label">Название устройства</label>
-        <input id="worker-label" type="text" maxlength="120" value="Redmi 10C Worker" autocomplete="off">
+        <input id="worker-label" type="text" maxlength="120"
+          value="Redmi 10C Worker" autocomplete="off">
         <div class="actions">
           <button id="issue-button" type="button">Создать код привязки</button>
         </div>
         <div id="pairing-result" class="hidden" aria-live="polite">
           <div class="code" id="pairing-code"></div>
-          <div class="actions"><button id="copy-button" class="secondary" type="button">Копировать код</button></div>
+          <div class="actions">
+            <button id="copy-button" class="secondary" type="button">
+              Копировать код
+            </button>
+          </div>
           <p id="pairing-expiry" class="muted"></p>
         </div>
-        <p id="issue-status" class="status" role="status" aria-live="polite"></p>
+        <p id="issue-status" class="status" role="status"
+          aria-live="polite"></p>
       </section>
 
-      <footer>Секретный ключ Supabase не используется в браузере. Пользовательский токен и код привязки не сохраняются в browser storage. В хранилище браузера записывается только временная блокировка повторной выдачи кода.</footer>
+      <footer>
+        Секретный ключ Supabase не используется в браузере. Пользовательский
+        токен и код привязки не сохраняются в browser storage. В хранилище
+        браузера записывается только временная блокировка повторной выдачи кода.
+      </footer>
     </main>
     <script type="module" src="./app.js"></script>
   </body>
