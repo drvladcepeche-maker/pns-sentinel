@@ -531,7 +531,6 @@ $("copy-button").addEventListener("click", async () => {
   }
 });
 
-
 $("snapshot-button").addEventListener("click", async () => {
   if (!session || snapshotBusy || snapshotSubmitted) return;
   snapshotBusy = true;
