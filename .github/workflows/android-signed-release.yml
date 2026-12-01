@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - integration/migrated-worker-ocr-parity
+      - integration/pns-worker-client-0.1
     tags:
       - "android-v*"
 
