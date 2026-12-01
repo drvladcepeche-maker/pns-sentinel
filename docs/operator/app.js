@@ -9,7 +9,8 @@ const CONFIG = Object.freeze({
   supabaseUrl: "https://xevqbgjtxuveeqaiacvm.supabase.co",
   publishableKey: "sb_publishable_SJMrOazzL4h91DQ2nQaeaQ_FRyGSP7Y",
 });
-const $ = (id) => document.getElementById(id);\nconst PKCE_VERIFIER_KEY = "pns_operator_recovery_code_verifier";
+const $ = (id) => document.getElementById(id);
+const PKCE_VERIFIER_KEY = "pns_operator_recovery_code_verifier";
 let session = null;
 let cooldownUntil = Number(
   localStorage.getItem("pns_pairing_cooldown_until") || 0,
