@@ -508,4 +508,7 @@ window.addEventListener("pageshow", (event) => {
 if (cooldownUntil <= Date.now()) saveCooldown(0);
 else updateCooldown();
 
-await establishRecoverySession(window.location.href).catch(() => {\n  localStorage.removeItem(PKCE_VERIFIER_KEY);\n  showLogin("Не удалось завершить восстановление. Запросите новую ссылку.");\n});
+await establishRecoverySession(window.location.href).catch(() => {
+  localStorage.removeItem(PKCE_VERIFIER_KEY);
+  showLogin("Не удалось завершить восстановление. Запросите новую ссылку.");
+});
