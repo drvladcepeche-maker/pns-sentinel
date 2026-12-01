@@ -5,7 +5,7 @@ const CONFIG = Object.freeze({
   supabaseUrl: "https://xevqbgjtxuveeqaiacvm.supabase.co",
   publishableKey: "sb_publishable_SJMrOazzL4h91DQ2nQaeaQ_FRyGSP7Y",
 });
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id);\nconst PKCE_VERIFIER_KEY = "pns_operator_recovery_code_verifier";
 let session = null;
 let cooldownUntil = Number(
   localStorage.getItem("pns_pairing_cooldown_until") || 0,
@@ -152,25 +152,51 @@ async function operatorRequest(action, fields = {}) {
 }
 async function establishRecoverySession(href) {
   const callback = parseRecoveryCallback(href);
+  const cleanUrl = cleanRecoveryCallbackUrl(href);
   if (callback.error) {
-    history.replaceState(null, "", cleanRecoveryCallbackUrl(href));
+    localStorage.removeItem(PKCE_VERIFIER_KEY);
+    history.replaceState(null, "", cleanUrl);
     showLogin("Ссылка восстановления недействительна или истекла. Запросите новую.");
     return false;
   }
-  if (!callback.isRecovery) {
-    if (new URL(href).searchParams.has("code")) {
-      showLogin("Эта ссылка использует неподдерживаемый PKCE callback. Запросите новую ссылку восстановления.");
-    }
-    return false;
-  }
+
   let payload;
-  if (callback.accessToken && callback.refreshToken) {
+  if (callback.code) {
+    const verifier = localStorage.getItem(PKCE_VERIFIER_KEY);
+    if (!verifier) {
+      history.replaceState(null, "", cleanUrl);
+      showLogin("Не найдена временная сессия восстановления в этом браузере. Запросите новую ссылку и откройте её в том же браузере.");
+      return false;
+    }
+    const response = await fetch(
+      CONFIG.supabaseUrl + "/auth/v1/token?grant_type=pkce",
+      {
+        method: "POST",
+        headers: {
+          "apikey": CONFIG.publishableKey,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          auth_code: callback.code,
+          code_verifier: verifier,
+        }),
+        cache: "no-store",
+      },
+    );
+    payload = await readJson(response);
+    localStorage.removeItem(PKCE_VERIFIER_KEY);
+    if (!response.ok) {
+      history.replaceState(null, "", cleanUrl);
+      showLogin("Ссылка восстановления недействительна или истекла. Запросите новую.");
+      return false;
+    }
+  } else if (callback.accessToken && callback.refreshToken && callback.isRecovery) {
     payload = {
       access_token: callback.accessToken,
       refresh_token: callback.refreshToken,
       expires_in: callback.expiresIn,
     };
-  } else {
+  } else if (callback.tokenHash && callback.type === "recovery") {
     const response = await fetch(CONFIG.supabaseUrl + "/auth/v1/verify", {
       method: "POST",
       headers: {
@@ -182,13 +208,16 @@ async function establishRecoverySession(href) {
     });
     payload = await readJson(response);
     if (!response.ok) {
-      history.replaceState(null, "", cleanRecoveryCallbackUrl(href));
+      history.replaceState(null, "", cleanUrl);
       showLogin("Ссылка восстановления недействительна или истекла. Запросите новую.");
       return false;
     }
+  } else {
+    return false;
   }
-  if (!payload.access_token || !payload.refresh_token) {
-    history.replaceState(null, "", cleanRecoveryCallbackUrl(href));
+
+  if (!payload?.access_token || !payload?.refresh_token) {
+    history.replaceState(null, "", cleanUrl);
     showLogin("Supabase Auth не вернул сессию восстановления. Запросите новую ссылку.");
     return false;
   }
@@ -196,9 +225,9 @@ async function establishRecoverySession(href) {
     accessToken: payload.access_token,
     refreshToken: payload.refresh_token,
     expiresAt: Date.now() + Number(payload.expires_in || 3600) * 1000,
-    email: "",
+    email: payload.user?.email || "",
   };
-  history.replaceState(null, "", cleanRecoveryCallbackUrl(href));
+  history.replaceState(null, "", cleanUrl);
   showRecovery("Введите новый пароль и подтвердите его.");
   return true;
 }
@@ -278,6 +307,8 @@ $("forgot-password-button").addEventListener("click", async () => {
   button.disabled = true;
   setStatus("login-status", "Отправляю ссылку восстановления…");
   try {
+    const { verifier, challenge } = await createPkcePair();
+    localStorage.setItem(PKCE_VERIFIER_KEY, verifier);
     const redirectTo = window.location.origin + window.location.pathname;
     const response = await fetch(
       CONFIG.supabaseUrl + "/auth/v1/recover?redirect_to=" +
@@ -288,12 +319,17 @@ $("forgot-password-button").addEventListener("click", async () => {
           "apikey": CONFIG.publishableKey,
           "content-type": "application/json",
         },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          code_challenge: challenge,
+          code_challenge_method: "s256",
+        }),
         cache: "no-store",
       },
     );
     const payload = await readJson(response);
     if (!response.ok) {
+      localStorage.removeItem(PKCE_VERIFIER_KEY);
       setStatus("login-status", authMessage(payload));
       return;
     }
@@ -341,22 +377,7 @@ $("recovery-form").addEventListener("submit", async (event) => {
       setStatus("recovery-status", authMessage(payload));
       return;
     }
-    const current = session;
     session = null;
-    if (current?.accessToken) {
-      try {
-        await fetch(CONFIG.supabaseUrl + "/auth/v1/logout", {
-          method: "POST",
-          headers: {
-            "apikey": CONFIG.publishableKey,
-            "authorization": "Bearer " + current.accessToken,
-          },
-          cache: "no-store",
-        });
-      } catch {
-        // Local recovery session is discarded regardless of logout transport.
-      }
-    }
     showLogin("Пароль обновлён. Войдите с новым паролем.");
   } catch {
     setStatus("recovery-status", "Сессия восстановления истекла. Запросите новую ссылку.");
