@@ -1,10 +1,13 @@
 export function parseRecoveryCallback(href) {
   const url = new URL(href);
-  const fragment = new URLSearchParams(url.hash.startsWith("#") ? url.hash.slice(1) : url.hash);
+  const fragment = new URLSearchParams(
+    url.hash.startsWith("#") ? url.hash.slice(1) : url.hash,
+  );
   const type = fragment.get("type") || url.searchParams.get("type") || "";
   const accessToken = fragment.get("access_token") || "";
   const refreshToken = fragment.get("refresh_token") || "";
   const tokenHash = url.searchParams.get("token_hash") || "";
+  const code = url.searchParams.get("code") || "";
   const error = fragment.get("error_description") || fragment.get("error") ||
     url.searchParams.get("error_description") || url.searchParams.get("error") || "";
   return {
@@ -13,11 +16,29 @@ export function parseRecoveryCallback(href) {
     refreshToken,
     expiresIn: Number(fragment.get("expires_in") || 3600),
     tokenHash,
+    code,
     error,
     isRecovery: type === "recovery" && Boolean(
-      (accessToken && refreshToken) || tokenHash
+      (accessToken && refreshToken) || tokenHash || code
     ),
   };
+}
+
+export async function createPkcePair() {
+  const random = new Uint8Array(32);
+  crypto.getRandomValues(random);
+  const verifier = base64UrlEncode(random);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier),
+  );
+  return { verifier, challenge: base64UrlEncode(new Uint8Array(digest)) };
+}
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
 }
 
 export function cleanRecoveryCallbackUrl(href) {
