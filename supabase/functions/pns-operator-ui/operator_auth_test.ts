@@ -2,6 +2,7 @@ import {
   cleanRecoveryCallbackUrl,
   createPkcePair,
   parseRecoveryCallback,
+  readPkceVerifier,
 } from "../../../docs/operator/auth.js";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -52,4 +53,15 @@ Deno.test("cleans recovery parameters and fragments from visible URL", () => {
     "https://example.test/operator/?type=recovery&token_hash=secret&keep=1#access_token=secret&refresh_token=secret",
   );
   assert(clean === "/operator/?keep=1", "recovery credentials remain in URL");
+});
+
+Deno.test("reads a fresh structured PKCE verifier", () => {
+  const stored = JSON.stringify({ verifier: "v".repeat(43), createdAt: 1000 });
+  assert(readPkceVerifier(stored, 2000) === "v".repeat(43), "fresh verifier rejected");
+});
+
+Deno.test("rejects expired or malformed PKCE verifier", () => {
+  const expired = JSON.stringify({ verifier: "v".repeat(43), createdAt: 1000 });
+  assert(readPkceVerifier(expired, 1000 + 10 * 60 * 1000 + 1) === null, "expired verifier accepted");
+  assert(readPkceVerifier("not-json", 2000) === null, "malformed verifier accepted");
 });
