@@ -24,6 +24,7 @@
         </activity>
         <service
             android:name=".WorkerAccessibilityService"
+            android:directBootAware="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
             android:label="@string/accessibility_service_name">

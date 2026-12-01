@@ -1,0 +1,4 @@
+<resources>
+    <string name="admin_label">P&amp;S Device Owner</string>
+    <string name="admin_description">Управление политикой загрузки для автономного Worker P&amp;S.</string>
+</resources>
