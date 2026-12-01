@@ -1,6 +1,6 @@
 ---
 title: PnS Survival Orchestrator — Live Checkpoint 2026-12-01
-status: owner_bootstrapped_operator_session_pending
+status: operator_surface_live_pending_owner_auth
 scope: Puzzles & Survival only
 supabase_project: xevqbgjtxuveeqaiacvm
 database_schema: psurvival
@@ -9,34 +9,62 @@ database_schema: psurvival
 # PnS Survival Orchestrator — Live Checkpoint
 
 ## Accepted architecture
-The user selected a dedicated PostgreSQL schema `psurvival` inside existing Supabase project `moi-kontakty`. PnS owns its own persistence, API, Worker credentials, queue and game-domain lifecycle. It has no runtime/API/queue/database/identity/credential/scheduler/execution dependency on Osiris Orchestrator. Basic Memory is documentation only.
 
-## Production foundation
-- Applied migrations: `20261130231635`, `20261130231647`, `20261130231650`.
+The user selected a dedicated PostgreSQL schema psurvival inside existing Supabase project moi-kontakty. PnS owns its own persistence, API, Worker credentials, queue and game-domain lifecycle. It has no runtime/API/queue/database/identity/credential/scheduler/execution dependency on Osiris Orchestrator. Basic Memory is documentation only.
+
+## Production database foundation
+
+- Applied migrations: 20261130231635, 20261130231647, 20261130231650.
 - Schema contains 7 tables and 17 indexes; RLS enabled on all seven.
 - Only service_role has schema/table/routine access; anon/authenticated have no schema USAGE.
-- PostgREST exposes `public, psurvival`.
-- Edge Functions deployed: `pns-orchestrator` v2 (JWT required), `pns-worker` v2 (custom PnS token auth).
-- Worker health returned 200; invalid pairing code returned expected 401; unauthenticated operator request returned 401.
+- PostgREST exposes public, psurvival.
+- Legacy public tables remain unchanged.
+
+## Production Edge Functions
+
+- pns-orchestrator v3: ACTIVE, verify_jwt=true. Adds CORS only for the exact GitHub Pages origin https://drvladcepeche-maker.github.io; owner JWT validation and active-owner lookup remain in the handler.
+- pns-worker v2: ACTIVE, verify_jwt=false with custom PnS bearer-token validation.
+- pns-operator-ui v2: ACTIVE, verify_jwt=false; GET/HEAD redirects to the static operator page and POST returns 405. It does not issue codes or change state.
+- The first pns-operator-ui v1 HTML-serving experiment was rejected because the Supabase Edge Gateway rewrote HTML responses to text/plain with sandbox CSP. Version 2 is redirect-only.
+
+## Operator web surface — live 2026-12-01
+
+- GitHub Pages enabled for repository drvladcepeche-maker/psurvival-bot, source branch feat/pns-operator-ui-0.1, folder /docs.
+- Static page: https://drvladcepeche-maker.github.io/psurvival-bot/operator/
+- Page GET returns 200 text/html; app.js returns 200 application/javascript.
+- pns-operator-ui GET returns 302 to the static page; POST returns 405.
+- Browser bundle contains only the Supabase publishable client key, not service_role/secret key material.
+- Static page CSP allows only its own app.js and connections to this Supabase project.
+- CORS smoke: exact Pages origin OPTIONS -> 204 with exact allow-origin; untrusted origin OPTIONS -> 403 without CORS permission.
+- Unauthenticated pns-orchestrator POST remains 401. Gateway verify_jwt remains enabled.
+- Supabase Auth preflight from the Pages origin succeeds.
 
 ## Owner bootstrap — confirmed 2026-12-01
-User explicitly selected Supabase Auth account `dr.vlad.cepeche@gmail.com` as the PnS owner.
-- Auth user ID: `35860231-a353-4269-a1c3-6394bfea4cc0`.
-- Exactly one matching Auth user was found.
-- Inserted `psurvival.pns_owners(owner_id, status='active')`.
-- Read-back confirmed exactly this owner and active status.
-- `pns_workers` remains empty; `pns_pairing_codes` remains empty. No pairing code or Worker credential was issued.
 
-## Next authorization gate
-The operator Edge Function validates the user's Supabase access JWT through `/auth/v1/user`, then resolves the active owner row. The connected Supabase management/MCP session is not an end-user Auth JWT and must not be reused or substituted. Do not bypass the operator API by directly inserting pairing codes or minting a Worker token with service-role SQL.
-Next step: use a normal authenticated PnS operator session for the selected Auth account to call `pns-orchestrator` action `create_pairing_code` (single-use, 300-second TTL). Do not ask the user to paste tokens/passwords into chat. If no user session is available to the agent, ask the user to sign into the PnS operator surface or provide an approved session handoff mechanism.
+User explicitly selected Supabase Auth account dr.vlad.cepeche@gmail.com as the PnS owner.
+- Auth user ID: 35860231-a353-4269-a1c3-6394bfea4cc0.
+- Exactly one matching Auth user was found.
+- Inserted psurvival.pns_owners(owner_id, status='active').
+- Read-back confirmed exactly this owner and active status.
+- pns_workers remains empty; pns_pairing_codes remains empty. No pairing code or Worker credential has been issued.
+
+## Next owner action
+
+The operator page is live and ready for the selected owner to sign in directly in the browser. Do not ask the user to paste passwords or JWTs into chat. The page uses Supabase Auth email/password, clears the password input after submission, keeps access/refresh tokens in JavaScript memory only, and performs a read-only list_tasks owner check before enabling pairing.
+
+No pairing code is created on page load or login. The owner must explicitly click Create pairing code. The code is single-use and has a 300-second TTL. After the code is issued, continue with the existing Worker pairing flow; do not bypass pns-orchestrator with service-role SQL or direct inserts.
 
 ## Legacy preservation
+
 Legacy Telegram tables remain intact: profiles 3, devices 1, jobs 131, job_events 313. Cron job 3 remains active and unchanged. Telegram functions and old Android Worker are untouched. No gameplay action or endpoint cutover occurred.
 
 ## Validation
-- PGlite lifecycle/schema/access tests: 13/13 passed.
-- Legacy scenario tests: 8/8 passed.
-- Deno type-check and changed-file formatting passed.
-- Owner insert and read-back verified.
-- No Android Worker pairing/enrollment, no new task, no Telegram cutover.
+
+- PGlite lifecycle/schema/access tests: 13/13 passed locally with read permission for migrations and Deno npm cache.
+- Operator UI and CORS tests: 8/8 passed locally.
+- Deno type-check passed for pns-orchestrator and pns-operator-ui.
+- Static app JavaScript syntax check passed.
+- GitHub Pages deployment run: success.
+- Live page, redirect, CORS preflight, and unauthenticated API smoke checks passed.
+- GitHub Actions validation initially failed because the PGlite test could not read Deno's npm cache. Workflow permission was corrected in commit 95bb663; validation rerun is pending.
+- No Auth sign-in, pairing-code issuance, Worker enrollment, Android/device change, database write after owner bootstrap, legacy Telegram change, or gameplay action.
