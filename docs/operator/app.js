@@ -557,25 +557,25 @@ $("snapshot-button").addEventListener("click", async () => {
       },
     });
     if (response.status === 401) {
-      showLogin("Сессия недействительна или права владельца отозваны. Войдите снова.");
+      showLogin(\n        "Сессия недействительна или права владельца отозваны. Войдите снова.",\n      );
       return;
     }
     if (response.status === 409) {
       snapshotSubmitted = true;
-      setStatus("snapshot-status", "Задача с этим ключом уже существует. Повторно не отправляю.");
+      setStatus(\n        "snapshot-status",\n        "Задача с этим ключом уже существует. Повторно не отправляю.",\n      );
       return;
     }
     if (!response.ok || payload.ok !== true || !payload.task) {
-      setStatus("snapshot-status", "Сервер не подтвердил создание задачи. Повторная отправка заблокирована в этой вкладке; проверьте список задач.");
+      setStatus(\n        "snapshot-status",\n        "Сервер не подтвердил создание задачи. Повторная отправка заблокирована в этой вкладке; проверьте список задач.",\n      );
       snapshotSubmitted = true;
       return;
     }
     snapshotSubmitted = true;
     const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
-    setStatus("snapshot-status", "Read-only задача создана" + (taskId ? " (ID: " + taskId + ")" : "") + ". Worker получит её через очередь.");
+    setStatus(\n      "snapshot-status",\n      "Read-only задача создана" + (taskId ? " (ID: " + taskId + ")" : "") +\n        ". Worker получит её через очередь.",\n    );
   } catch {
     snapshotSubmitted = true;
-    setStatus("snapshot-status", "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.");
+    setStatus(\n      "snapshot-status",\n      "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.",\n    );
   } finally {
     snapshotBusy = false;
     $("snapshot-button").disabled = !session || snapshotSubmitted;
