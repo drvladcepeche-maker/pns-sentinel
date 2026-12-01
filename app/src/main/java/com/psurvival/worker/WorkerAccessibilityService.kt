@@ -28,7 +28,9 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ocrLock = Any()
     @Volatile private var tesseractApi: TessBaseAPI? = null
-    @Volatile private var activeJobId: String? = null\n    @Volatile private var activePnsTaskId: String? = null\n    @Volatile private var lastPnsHeartbeatAt = 0L
+    @Volatile private var activeJobId: String? = null
+    @Volatile private var activePnsTaskId: String? = null
+    @Volatile private var lastPnsHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
 
