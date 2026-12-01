@@ -11,7 +11,7 @@ function assert(condition: unknown, message: string): asserts condition {
 
 Deno.test("static page loads its local app and declares a narrow CSP", () => {
   assert(
-    page.includes('<script src="./app.js" defer></script>'),
+    page.includes('<script type="module" src="./app.js"></script>'),
     "local app script missing",
   );
   assert(page.includes("script-src 'self'"), "script CSP missing");
