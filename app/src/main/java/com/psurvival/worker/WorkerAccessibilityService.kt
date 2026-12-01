@@ -29,6 +29,9 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val ocrLock = Any()
     @Volatile private var tesseractApi: TessBaseAPI? = null
     @Volatile private var activeJobId: String? = null
+    @Volatile private var activePnsTaskId: String? = null
+    @Volatile private var lastPnsHeartbeatAt = 0L
+    @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
 
@@ -118,15 +121,28 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     @Synchronized
     private fun pollOrHeartbeat() {
-        val config = settings() ?: return
-        val current = activeJobId
-        if (current != null) {
+        // Finish/heartbeat an already leased legacy job before switching queue families.
+        val legacyCurrent = activeJobId
+        if (legacyCurrent != null) {
+            val config = settings() ?: return
             if (System.currentTimeMillis() - lastHeartbeatAt > 25_000) {
-                runCatching { api(config.second, JSONObject().put("action", "heartbeat").put("job_id", current)) }
+                runCatching {
+                    api(config.second, JSONObject().put("action", "heartbeat").put("job_id", legacyCurrent))
+                }
                 lastHeartbeatAt = System.currentTimeMillis()
             }
             return
         }
+
+        // Once the new PnS credential is enrolled, this device polls only the new PnS queue.
+        val pnsWorkerId = PnsWorkerClient.workerId(this)
+        if (pnsWorkerId.isNotBlank()) {
+            val pnsToken = PnsWorkerClient.token(this)
+            if (pnsToken != null) pollPnsOrHeartbeat(pnsToken)
+            return
+        }
+
+        val config = settings() ?: return
         val response = runCatching {
             api(config.second, JSONObject().put("action", "claim"))
         }.getOrNull() ?: return
@@ -137,6 +153,147 @@ class WorkerAccessibilityService : AccessibilityService() {
         activeJobId = jobId
         lastHeartbeatAt = System.currentTimeMillis()
         executor.execute { executeJob(config.second, job) }
+    }
+
+    private fun pollPnsOrHeartbeat(token: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastPnsWorkerHeartbeatAt > 30_000) {
+            val heartbeat = runCatching {
+                PnsWorkerClient.request(token, JSONObject().put("action", "heartbeat"))
+            }.getOrNull() ?: return
+            if (!heartbeat.optBoolean("heartbeat")) return
+            lastPnsWorkerHeartbeatAt = now
+        }
+        val current = activePnsTaskId
+        if (current != null) {
+            if (System.currentTimeMillis() - lastPnsHeartbeatAt > 25_000) {
+                runCatching {
+                    PnsWorkerClient.request(
+                        token,
+                        JSONObject().put("action", "heartbeat_task").put("task_id", current)
+                    )
+                }
+                lastPnsHeartbeatAt = System.currentTimeMillis()
+            }
+            return
+        }
+        val response = runCatching {
+            PnsWorkerClient.request(token, JSONObject().put("action", "claim"))
+        }.getOrNull() ?: return
+        val task = response.optJSONObject("task") ?: return
+        val taskId = task.optString("id").trim()
+        if (taskId.isBlank()) return
+        activePnsTaskId = taskId
+        lastPnsHeartbeatAt = System.currentTimeMillis()
+        executor.execute { executePnsTask(token, task) }
+    }
+
+    private fun executePnsTask(token: String, task: JSONObject) {
+        val taskId = task.optString("id")
+        try {
+            capturedUiSnapshots.clear()
+            val payload = task.optJSONObject("payload")
+                ?: throw IllegalArgumentException("PnS task payload is missing")
+            val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+                .getString("selected_game_package", "com.global.ztmslg")
+                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+            val scenarioName = payload.optString("scenario_name").trim()
+            val expectedTaskTypes = mapOf(
+                "screen_snapshot" to "observe_screen",
+                "city_check" to "observe_city",
+                "quests_overview" to "inspect_quests",
+                "events_overview" to "inspect_events",
+                "heroes_overview" to "inspect_heroes",
+                "world_map_overview" to "inspect_world_map",
+                "shooter_camp_roundtrip" to "inspect_building"
+            )
+            if (payload.optInt("schema_version", -1) != 1 ||
+                payload.optString("safety_class") != "read_only" ||
+                payload.optString("game_package") != selectedPackage ||
+                expectedTaskTypes[scenarioName] != task.optString("task_type")
+            ) {
+                throw IllegalArgumentException("PnS task contract or selected game does not match")
+            }
+            val steps = payload.optJSONArray("steps")
+                ?: throw IllegalArgumentException("PnS task steps are missing")
+            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage)
+            if (safetyError != null) throw IllegalArgumentException(safetyError)
+
+            for (i in 0 until steps.length()) {
+                // Refresh the 90-second lease before each step; no action is replayed on uncertainty.
+                PnsWorkerClient.request(
+                    token,
+                    JSONObject().put("action", "heartbeat_task").put("task_id", taskId)
+                )
+                val step = steps.optJSONObject(i)
+                    ?: throw IllegalArgumentException("Invalid PnS step #$i")
+                executeStep(step)
+            }
+
+            val result = JSONObject()
+                .put("worker_id", PnsWorkerClient.workerId(this))
+                .put("task_type", task.optString("task_type"))
+                .put("scenario_name", scenarioName)
+                .put("safety_class", "read_only")
+                .put("executed_steps", steps.length())
+                .put("captured_snapshots", capturedUiSnapshots.size)
+            val evidence = buildPnsEvidence()
+            PnsWorkerClient.request(
+                token,
+                JSONObject()
+                    .put("action", "complete")
+                    .put("task_id", taskId)
+                    .put("result", result)
+                    .put("evidence", evidence)
+            )
+        } catch (error: Throwable) {
+            val evidence = buildPnsEvidence()
+            runCatching {
+                PnsWorkerClient.request(
+                    token,
+                    JSONObject()
+                        .put("action", "fail")
+                        .put("task_id", taskId)
+                        .put("error_code", "scenario_execution_failed")
+                        .put("error", (error.message ?: "PnS Worker execution failed").take(500))
+                        .put("retryable", false)
+                        .put("evidence", evidence)
+                )
+            }
+        } finally {
+            activePnsTaskId = null
+            lastPnsHeartbeatAt = 0L
+        }
+    }
+
+    private fun buildPnsEvidence(): JSONArray {
+        val evidence = JSONArray()
+        capturedUiSnapshots.take(5).forEach { snapshot ->
+            val payload = JSONObject()
+                .put("package_name", snapshot.optString("package_name"))
+                .put("captured_at_ms", snapshot.optLong("captured_at_ms"))
+                .put("node_count", snapshot.optInt("node_count"))
+                .put("labels", snapshot.optJSONArray("labels") ?: JSONArray())
+                .put("screen_classification", snapshot.optJSONObject("screen_classification") ?: JSONObject())
+            val sourceOcr = snapshot.optJSONObject("screenshot_ocr")
+            if (sourceOcr != null) {
+                val ocr = JSONObject()
+                    .put("status", sourceOcr.optString("status"))
+                    .put("engine", sourceOcr.optString("engine"))
+                    .put("language", sourceOcr.optString("language"))
+                    .put("processed_on_device", sourceOcr.optBoolean("processed_on_device"))
+                    .put("image_width", sourceOcr.optInt("image_width"))
+                    .put("image_height", sourceOcr.optInt("image_height"))
+                    .put("text", sourceOcr.optString("text").take(6000))
+                if (sourceOcr.has("reason")) ocr.put("reason", sourceOcr.optString("reason").take(160))
+                if (sourceOcr.has("error")) ocr.put("error", sourceOcr.optString("error").take(160))
+                payload.put("screenshot_ocr", ocr)
+            }
+            evidence.put(JSONObject()
+                .put("evidence_type", "ui_snapshot")
+                .put("payload", payload))
+        }
+        return evidence
     }
 
     private fun executeJob(token: String, job: JSONObject) {
@@ -177,8 +334,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun executeStep(step: JSONObject) {
-        when (step.optString("type")) {
+    private fun executeStep(step: JSONObject) {        when (step.optString("type")) {
             "wait" -> {
                 val millis = step.optLong("duration_ms", 1000L).coerceIn(250L, 10_000L)
                 Thread.sleep(millis)
