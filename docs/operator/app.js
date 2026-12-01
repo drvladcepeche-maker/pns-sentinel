@@ -161,7 +161,9 @@ async function establishRecoverySession(href) {
   if (callback.error) {
     localStorage.removeItem(PKCE_VERIFIER_KEY);
     history.replaceState(null, "", cleanUrl);
-    showLogin("Ссылка восстановления недействительна или истекла. Запросите новую.");
+    showLogin(
+      "Ссылка восстановления недействительна или истекла. Запросите новую.",
+    );
     return false;
   }
 
@@ -170,7 +172,9 @@ async function establishRecoverySession(href) {
     const verifier = localStorage.getItem(PKCE_VERIFIER_KEY);
     if (!verifier) {
       history.replaceState(null, "", cleanUrl);
-      showLogin("Не найдена временная сессия восстановления в этом браузере. Запросите новую ссылку и откройте её в том же браузере.");
+      showLogin(
+        "Не найдена временная сессия восстановления в этом браузере. Запросите новую ссылку и откройте её в том же браузере.",
+      );
       return false;
     }
     const response = await fetch(
@@ -192,10 +196,14 @@ async function establishRecoverySession(href) {
     localStorage.removeItem(PKCE_VERIFIER_KEY);
     if (!response.ok) {
       history.replaceState(null, "", cleanUrl);
-      showLogin("Ссылка восстановления недействительна или истекла. Запросите новую.");
+      showLogin(
+        "Ссылка восстановления недействительна или истекла. Запросите новую.",
+      );
       return false;
     }
-  } else if (callback.accessToken && callback.refreshToken && callback.isRecovery) {
+  } else if (
+    callback.accessToken && callback.refreshToken && callback.isRecovery
+  ) {
     payload = {
       access_token: callback.accessToken,
       refresh_token: callback.refreshToken,
@@ -223,7 +231,9 @@ async function establishRecoverySession(href) {
 
   if (!payload?.access_token || !payload?.refresh_token) {
     history.replaceState(null, "", cleanUrl);
-    showLogin("Supabase Auth не вернул сессию восстановления. Запросите новую ссылку.");
+    showLogin(
+      "Supabase Auth не вернул сессию восстановления. Запросите новую ссылку.",
+    );
     return false;
   }
   session = {
@@ -313,7 +323,10 @@ $("forgot-password-button").addEventListener("click", async () => {
   setStatus("login-status", "Отправляю ссылку восстановления…");
   try {
     const { verifier, challenge } = await createPkcePair();
-    localStorage.setItem(PKCE_VERIFIER_KEY, JSON.stringify({ verifier, createdAt: Date.now() }));
+    localStorage.setItem(
+      PKCE_VERIFIER_KEY,
+      JSON.stringify({ verifier, createdAt: Date.now() }),
+    );
     const redirectTo = window.location.origin + window.location.pathname;
     const response = await fetch(
       CONFIG.supabaseUrl + "/auth/v1/recover?redirect_to=" +
@@ -343,7 +356,10 @@ $("forgot-password-button").addEventListener("click", async () => {
       "Если для этого адреса есть учётная запись, Supabase отправит письмо со ссылкой восстановления. Проверьте входящие и папку «Спам».",
     );
   } catch {
-    setStatus("login-status", "Не удалось связаться с Supabase Auth. Повторите позже.");
+    setStatus(
+      "login-status",
+      "Не удалось связаться с Supabase Auth. Повторите позже.",
+    );
   } finally {
     button.disabled = false;
   }
@@ -356,7 +372,10 @@ $("recovery-form").addEventListener("submit", async (event) => {
   $("new-password").value = "";
   $("confirm-password").value = "";
   if (password.length < 8) {
-    setStatus("recovery-status", "Пароль должен содержать не менее 8 символов.");
+    setStatus(
+      "recovery-status",
+      "Пароль должен содержать не менее 8 символов.",
+    );
     return;
   }
   if (password !== confirmation) {
@@ -385,7 +404,10 @@ $("recovery-form").addEventListener("submit", async (event) => {
     session = null;
     showLogin("Пароль обновлён. Войдите с новым паролем.");
   } catch {
-    setStatus("recovery-status", "Сессия восстановления истекла. Запросите новую ссылку.");
+    setStatus(
+      "recovery-status",
+      "Сессия восстановления истекла. Запросите новую ссылку.",
+    );
   } finally {
     $("save-password-button").disabled = false;
   }
