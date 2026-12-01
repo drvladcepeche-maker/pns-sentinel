@@ -308,7 +308,7 @@ $("forgot-password-button").addEventListener("click", async () => {
   setStatus("login-status", "Отправляю ссылку восстановления…");
   try {
     const { verifier, challenge } = await createPkcePair();
-    localStorage.setItem(PKCE_VERIFIER_KEY, verifier);
+    localStorage.setItem(PKCE_VERIFIER_KEY, JSON.stringify({ verifier, createdAt: Date.now() }));
     const redirectTo = window.location.origin + window.location.pathname;
     const response = await fetch(
       CONFIG.supabaseUrl + "/auth/v1/recover?redirect_to=" +
@@ -508,4 +508,4 @@ window.addEventListener("pageshow", (event) => {
 if (cooldownUntil <= Date.now()) saveCooldown(0);
 else updateCooldown();
 
-await establishRecoverySession(window.location.href);
+await establishRecoverySession(window.location.href).catch(() => {\n  localStorage.removeItem(PKCE_VERIFIER_KEY);\n  showLogin("Не удалось завершить восстановление. Запросите новую ссылку.");\n});
