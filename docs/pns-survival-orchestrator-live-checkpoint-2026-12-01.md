@@ -66,5 +66,6 @@ Legacy Telegram tables remain intact: profiles 3, devices 1, jobs 131, job_event
 - Static app JavaScript syntax check passed.
 - GitHub Pages deployment run: success.
 - Live page, redirect, CORS preflight, and unauthenticated API smoke checks passed.
-- GitHub Actions validation initially failed because the PGlite test could not read Deno's npm cache. Workflow permission was corrected in commit 95bb663; validation rerun is pending.
+- GitHub Actions validate job: success for branch head 7abdb90. Android build job is still in progress; deployed-smoke is skipped.
+- The initial CI failure was caused by missing read permission for Deno's PGlite npm cache. The workflow now grants read access to the migration directory and Deno npm cache.
 - No Auth sign-in, pairing-code issuance, Worker enrollment, Android/device change, database write after owner bootstrap, legacy Telegram change, or gameplay action.
