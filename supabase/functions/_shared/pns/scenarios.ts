@@ -3,7 +3,7 @@ export type ScenarioStep = Record<string, unknown>;
 export type ScenarioDefinition = {
   title: string;
   description: string;
-  safety: "read_only" | "bounded_claims";
+  safety: "read_only" | "bounded_claims" | "quest_execution";
   steps: (gamePackage: string) => ScenarioStep[];
 };
 
@@ -68,6 +68,25 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
       { type: "wait", duration_ms: 1200 },
       { type: "assert_screen", category: "quests" },
       { type: "daily_quest_claims", max_claims: 5 },
+      { type: "capture_ui" },
+    ],
+  },
+
+  daily_quests_autonomous: {
+    title: "Автономное выполнение ежедневных квестов",
+    description: "Считывает полный суточный список, получает план PnS Orchestrator, выполняет только проверенные игровые действия с проверкой стоимости и прогресса, затем повторно планирует. Покупки, премиальные ресурсы, редкие предметы, ускорения, расходники и боевые задания блокируются.",
+    safety: "quest_execution",
+    steps: (gamePackage) => [
+      { type: "launch_app", package_name: gamePackage },
+      { type: "wait", duration_ms: 8000 },
+      { type: "ensure_city" },
+      { type: "tap_ocr_word", text: "Квесты" },
+      { type: "wait", duration_ms: 1200 },
+      { type: "assert_screen", category: "quests" },
+      { type: "tap_ocr_word", text: "Суточный" },
+      { type: "wait", duration_ms: 1200 },
+      { type: "assert_screen", category: "quests" },
+      { type: "daily_quest_autonomous", max_actions: 12 },
       { type: "capture_ui" },
     ],
   },
