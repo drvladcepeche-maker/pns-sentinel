@@ -22,6 +22,7 @@ export type QuestObservation = {
     | "alliance_help"
     | "claim"
     | "collect"
+    | "forbidden"
     | "unknown";
 };
 
@@ -43,6 +44,7 @@ const OPERATION_MAP: Record<QuestObservation["recognized_operation"], QuestOpera
   alliance_help: "alliance_help",
   claim: "claim_free_reward",
   collect: "collect_production",
+  forbidden: null,
   unknown: null,
 };
 
@@ -90,6 +92,16 @@ export function planDailyQuestActions(
       };
     }
     const operation = OPERATION_MAP[quest.recognized_operation];
+    if (quest.recognized_operation === "forbidden") {
+      return {
+        quest_id: id,
+        operation: null,
+        target: quest.title.slice(0, 120),
+        expected_progress: { current: quest.current, required: quest.required },
+        disposition: "blocked",
+        reason: "quest_action_forbidden_by_user_policy",
+      };
+    }
     if (!operation) {
       return {
         quest_id: id,
@@ -113,7 +125,7 @@ export function planDailyQuestActions(
 
 const RECOGNIZED_OPERATIONS = new Set([
   "build", "upgrade", "research", "train", "gather",
-  "alliance_help", "claim", "collect", "unknown",
+  "alliance_help", "claim", "collect", "forbidden", "unknown",
 ]);
 
 export function validateQuestObservations(value: unknown): value is QuestObservation[] {
