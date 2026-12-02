@@ -3,9 +3,9 @@ package com.psurvival.worker
 /**
  * Conservative decision layer for daily-quest observations.
  *
- * This first iteration is intentionally advisory: it may identify a free reward
- * candidate, but it never dispatches a tap. The executor must independently
- * verify the active screen, exact target bounds, uniqueness and post-action state.
+ * This decision layer only identifies a potential free reward. The executor must
+ * independently verify the active screen, exact OCR target, uniqueness, bounds,
+ * and post-action state before it dispatches any tap.
  */
 internal object DailyQuestPlanner {
     enum class DecisionKind { OBSERVE_MORE, FREE_CLAIM_CANDIDATE, BLOCKED }
