@@ -351,8 +351,22 @@ class WorkerAccessibilityService : AccessibilityService() {
      * the live game screen; uncertainty, premium context, or ambiguous targets stop
      * the loop without tapping. The claim count is hard-capped by the reviewed preset.
      */
-    private fun executeDailyQuestClaims(maxClaims: Int) {
+    private fun executeDailyQuestClaims(maxClaims: Int, token: String?) {
         requireSelectedGameForeground()
+        if (!token.isNullOrBlank() && dailyQuestPlan.length() == 0) {
+            runCatching {
+                val observation = captureGameUiSnapshot()
+                capturedUiSnapshots.add(observation)
+                val screen = observation.optJSONObject("screen_classification")?.optString("category").orEmpty()
+                val text = observation.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+                if (screen == "quests" && text.contains("Суточный", ignoreCase = true)) {
+                    val rows = DailyQuestPlanner.parseQuestRows(text)
+                    dailyQuestPlan = PnsWorkerClient.planDailyQuests(token, DailyQuestPlanner.toOrchestratorObservations(rows))
+                }
+            }.onFailure { error ->
+                dailyQuestStopReason = "orchestrator_plan_unavailable:" + (error.message ?: "unknown").take(120)
+            }
+        }
         var previousOcrText: String? = null
         repeat(maxClaims) {
             val snapshot = captureGameUiSnapshot()
