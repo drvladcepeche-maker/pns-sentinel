@@ -206,3 +206,11 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Added tests for labelled values, compact suffix arithmetic, ambiguous rows and missing resources.
 - `WorkerAccessibilityService.captureGameUiSnapshot` now attaches the parsed resource snapshot and a completeness flag to evidence. The parser does not authorize actions; a live adapter must still identify exact costs and compare them to a fresh complete balance immediately before dispatch.
 - CI for parser and evidence integration is running on the current development branch; no APK has been installed on the Redmi 10C and production remains unchanged.
+
+
+### CI correction — compact resource suffix test
+
+- Workflow run `46814500440` failed only in `DailyQuestResourceParserTest.parsesOnlyExplicitlyLabelledResourceCounters`: the test expected `2.5k = 25000`, while the parser's exact arithmetic correctly returns `2500`.
+- Corrected the test expectation to 2500; source parser unchanged. Commit: `cc3aa5802650dc813ccc803bb2f798a969c3d514`.
+- Follow-up workflow run: `46815091317`; Deno/type/unit validation passed, Android unit tests/build still running at checkpoint time. No artifact installed; production Orchestrator and Redmi 10C remain unchanged.
+- Full execution gap remains unchanged: returned declarative intents are recorded only. No reviewed live UI adapters, fresh per-action cost recognition, one-action dispatch receipts, post-action progress verification or per-quest result loop are wired yet. Do not describe the Worker as gameplay-autonomous until those are implemented and verified on Redmi 10C.
