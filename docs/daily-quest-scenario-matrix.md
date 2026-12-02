@@ -141,7 +141,7 @@ A successful task status means the worker completed the orchestration protocol; 
 ## Identity, evidence and retry rules
 
 - Prefer canonical APK quest IDs where exact task identity and numeric goal agree.
-- For OCR-only rows, derive an identity from normalized title + required goal + stable row discriminator; title-only hashes can collide when duplicate tasks exist.
+- For OCR-only rows, derive an identity from normalized title + required goal + row discriminator. The current row index prevents duplicate IDs within one snapshot only; it is not stable across reordered/filtered screenshots. Before cross-snapshot progress tracking, replace it with a stable visible row identifier or a verified geometry-plus-label identity.
 - Persist the first observed progress and every verified progress delta.
 - Never retry a dispatched action when the previous outcome is unknown. Reobserve the screen and quest progress first.
 - Keep action receipts idempotent; one receipt may correspond to one UI dispatch only.
