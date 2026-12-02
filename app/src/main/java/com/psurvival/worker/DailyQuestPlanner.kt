@@ -16,7 +16,7 @@ internal object DailyQuestPlanner {
         val targetText: String? = null,
     )
 
-    enum class QuestOperation { BUILD, UPGRADE, TRAIN, GATHER, ALLIANCE_HELP, UNKNOWN }
+    enum class QuestOperation { BUILD, UPGRADE, RESEARCH_TECHNOLOGY, TRAIN, GATHER, ALLIANCE_HELP, UNKNOWN }
     enum class ProgressState { COMPLETE, IN_PROGRESS, INVALID }
 
     data class QuestRow(
@@ -94,7 +94,9 @@ internal object DailyQuestPlanner {
                     .any { normalized.contains(normalize(it)) } -> QuestOperation.ALLIANCE_HELP
                 listOf("соберите", "сбор ресурсов", "gather", "collect resources")
                     .any { normalized.contains(normalize(it)) } -> QuestOperation.GATHER
-                listOf("улучшите", "улучшение здания", "upgrade")
+                listOf("улучшите технологию", "исследуйте технологию", "research technology")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.RESEARCH_TECHNOLOGY
+                listOf("улучшите здание", "улучшение здания", "upgrade building")
                     .any { normalized.contains(normalize(it)) } -> QuestOperation.UPGRADE
                 listOf("постройте", "строительство", "build")
                     .any { normalized.contains(normalize(it)) } -> QuestOperation.BUILD
