@@ -22,6 +22,7 @@ let snapshotBusy = false;
 let snapshotSubmitted = false;
 let taskStatusBusy = false;
 const EXISTING_TASK_ID = "01d75c93-792a-4b06-b0e1-9422d1904cf5";
+let currentTaskId = EXISTING_TASK_ID;
 let dailyQuestBusy = false;
 let dailyQuestSubmitted = false;
 const DAILY_QUEST_IDEMPOTENCY_KEY = "pns-daily-quests-redmi10c-" + crypto.randomUUID();
@@ -171,7 +172,7 @@ async function refreshExistingTaskStatus() {
   setStatus("task-status", "Запрашиваю серверный статус существующей задачи…");
   try {
     const { response, payload } = await operatorRequest("get_task", {
-      task_id: EXISTING_TASK_ID,
+      task_id: currentTaskId,
     });
     if (response.status === 401) {
       showLogin("Сессия недействительна. Войдите снова.");
@@ -682,6 +683,7 @@ $("snapshot-button").addEventListener("click", async () => {
     }
     snapshotSubmitted = true;
     const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
+    if (taskId) currentTaskId = taskId;
     setStatus(
       "snapshot-status",
       "Read-only задача создана" + (taskId ? " (ID: " + taskId + ")" : "") +
