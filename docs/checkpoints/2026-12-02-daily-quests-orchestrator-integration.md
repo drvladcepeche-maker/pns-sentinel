@@ -130,3 +130,9 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Integration branch updates: worker, Android pinned safety policy, unit test and Orchestrator scenario. Latest integration head at this checkpoint update: `d6642927d70fdfbfe542b0f10c5fc7acdd5ead45`. GitHub Actions signed APK and validation runs are in progress for this head.
 - Operator UI branch update: `db9481d86fb74a7803b8ebaf663bcbb71b3f6927`; preceding fix `faf8f505b85b94d5269ad647b38a630610206baf`. Browser authenticated submission remains unverified because the browser connector is unavailable in this session.
 - Safety test task `390c20e6-cb00-41a4-ab17-7fb328237e1d` stopped at the city guard with `actual=quests`, before any tap or claim. This is evidence of fail-closed behavior, not a passing no-claim completion. The new `ensure_city` step addresses the repeat-run condition; rerun this test after the new APK and Orchestrator scenario are deployed.
+
+
+## Repeat-safe release version bump
+
+- Bumped Android package metadata to versionCode `10`, versionName `1.0.9-pns-daily-quests-repeat-safe` so the city-normalization change installs as a clear in-place upgrade over 1.0.8.
+- Latest source head after this version bump: `2bf8bc6fb0ac55f61790678d40e1ef7ae0a2d466`. CI is expected to build the signed APK from the final source head; do not install an artifact from an earlier commit.
