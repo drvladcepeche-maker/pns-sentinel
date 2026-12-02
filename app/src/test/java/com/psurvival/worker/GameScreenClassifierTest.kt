@@ -83,6 +83,15 @@ class GameScreenClassifierTest {
         assertFalse(result.getBoolean("actionable"))
     }
 
+
+    @Test fun classifiesQuestFromAccessibilityLabelsWhenOcrIsWeak() {
+        val result = GameScreenClassifier.classify(
+            "Квесты Ежедневные задания Получить Награда"
+        )
+        assertEquals("quests", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
     @Test fun leavesScarlettPurchaseOfferUnknown() {
         val result = GameScreenClassifier.classify(
             "Набор Скарлетт 3 дня Макс эффект Скорость строительства " +
