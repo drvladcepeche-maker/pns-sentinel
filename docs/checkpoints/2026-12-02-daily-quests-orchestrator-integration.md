@@ -214,3 +214,19 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Corrected the test expectation to 2500; source parser unchanged. Commit: `cc3aa5802650dc813ccc803bb2f798a969c3d514`.
 - Follow-up workflow run: `46815091317`; Deno/type/unit validation passed, Android unit tests/build still running at checkpoint time. No artifact installed; production Orchestrator and Redmi 10C remain unchanged.
 - Full execution gap remains unchanged: returned declarative intents are recorded only. No reviewed live UI adapters, fresh per-action cost recognition, one-action dispatch receipts, post-action progress verification or per-quest result loop are wired yet. Do not describe the Worker as gameplay-autonomous until those are implemented and verified on Redmi 10C.
+
+
+### Resource-snapshot gate test repaired and CI green
+
+- `DailyQuestActionPolicy` now requires a complete worker-observed balance for all four ordinary resources (food, wood, steel, gas) before any adapter authorization.
+- Test fixtures now distinguish incomplete snapshots (NEEDS_OBSERVATION) from a complete snapshot with insufficient balance (BLOCKED). The first follow-up exposed a test-fixture mismatch; corrected in commit `55b826140c47dbabc013a1882f1215f3ced0652c`.
+- CI run `46815793180` completed successfully on that commit; Android unit tests and validation passed. No production deploy or APK install was made from this branch.
+
+### Redmi 10C live observation — 2026-12-02
+
+- Restored game connection by confirming its reconnect dialog; returned to city screen. No purchases, premium spending, resource use or gameplay actions were performed.
+- Current city HUD showed food 26.2K, wood 632K, steel 450K, gas 176K, diamonds 3,242. These are visual observations only, not yet parser-validated resource evidence.
+- Opened Quest > Daily Quest tab. Live rows observed: building upgrade 0/1; Hero Duel 0/3; technology upgrade 0/1; train Fighter 0/250; train Rider 0/250; train Shooter 0/250; train Transport 0/250; use resource item 0/1; Tavern recruitment 0/5. Daily points shown as 10. (The list continues below the visible viewport.)
+- This confirms current OCR/parser coverage is incomplete: Hero Duel, resource-item use and Tavern recruitment remain UNKNOWN; training subclasses are collapsed to generic train. The server planner still only returns declarative intents; no gameplay adapter is wired.
+- ADB/Remote Desktop Commander access to Redmi 10C is available through Desktop Commander link `link_6b0ba5e7036081919e01454e7489b77e`, device `eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc`, ADB serial `b1c59069`, port 5039. Earlier connection errors were caused by omitting the eligible link_id, now corrected.
+- Installed app remains version 1.0.9; feature-branch APK not installed. Production remains unchanged.
