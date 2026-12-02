@@ -93,3 +93,14 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Pulled installed `base.apk` from the package manager path. Installed APK SHA-256 exactly matches signed release artifact: `fdb0448969d6bb323a43f93fac78566affecd18dd9cd537fe2f576b07e4f8936`.
 - Package metadata reports versionName `1.0.7-pns-orchestrator`, versionCode 8, lastUpdateTime `2026-12-02 06:31:55`. The version label is unchanged, but binary identity is proven by the exact hash match.
 - Foreground activity remains the PnS game. No task has yet been resubmitted after this installation. Need verify worker process/service heartbeat, then proceed to Orchestrator v5 deployment gate and full live scenario.
+
+
+## 2026-12-02 post-install service recovery
+
+- Confirmed the newly installed APK binary hash remains identical to signed release artifact `fdb0448969d6bb323a43f93fac78566affecd18dd9cd537fe2f576b07e4f8936`.
+- After package update, Android 16 / MIUI had the worker's AccessibilityService disabled. `dumpsys accessibility` showed no bound services and settings `accessibility_enabled=0`; the worker heartbeat was stale at 03:28 UTC.
+- MIUI/Android restricted-settings AppOp blocked activation. Applied `appops set com.psurvival.worker.migrated ACCESS_RESTRICTED_SETTINGS allow`, then enabled the service component through secure accessibility settings.
+- Verified `dumpsys accessibility` now reports bound service `P&S Worker executor` and enabled component `com.psurvival.worker.migrated/com.psurvival.worker.WorkerAccessibilityService`.
+- Supabase heartbeat resumed: `pns_workers.last_seen_at=2026-12-02 03:36:13.847612+00` UTC. Device worker is now registered and checking in again.
+- Current production Orchestrator remains version 4. Its reviewed daily_quests preset opens the general quests screen but does not include the newly required tap into `Суточный Квест`; integration branch contains the corrected scenario and requires Orchestrator version 5 deployment. Do not create another production daily-quests task against v4; it would repeat the known navigation gap.
+- Next production gate: explicit approval to deploy the already CI-validated Orchestrator v5; then create a fresh idempotent daily_quests task and verify device-side claims/evidence.
