@@ -122,6 +122,12 @@ internal object DailyQuestActionPolicy {
         if (costs.length() == 0) {
             return Decision(DecisionKind.NEEDS_OBSERVATION, "empty_resource_cost_not_verified")
         }
+        if (ordinaryResources.any { resource ->
+                !available.has(resource) || available.optLong(resource, -1L) < 0L
+            }
+        ) {
+            return Decision(DecisionKind.NEEDS_OBSERVATION, "ordinary_resource_balance_incomplete")
+        }
 
         val keys = costs.keys().asSequence().toList()
         for (resource in keys) {
