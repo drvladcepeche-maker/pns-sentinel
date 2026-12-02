@@ -104,3 +104,18 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Supabase heartbeat resumed: `pns_workers.last_seen_at=2026-12-02 03:36:13.847612+00` UTC. Device worker is now registered and checking in again.
 - Current production Orchestrator remains version 4. Its reviewed daily_quests preset opens the general quests screen but does not include the newly required tap into `Суточный Квест`; integration branch contains the corrected scenario and requires Orchestrator version 5 deployment. Do not create another production daily-quests task against v4; it would repeat the known navigation gap.
 - Next production gate: explicit approval to deploy the already CI-validated Orchestrator v5; then create a fresh idempotent daily_quests task and verify device-side claims/evidence.
+
+
+## 2026-12-02 end-to-end Redmi 10C execution — VERIFIED
+
+- Production `pns-orchestrator` deployed version 6. Its `daily_quests` preset includes the exact worker-pinned navigation sequence: city -> OCR tap `Квесты` -> quests guard -> OCR tap `Суточный` -> quests guard -> bounded daily reward claims (max 5) -> final UI capture.
+- Android worker source now maps normalized OCR coordinates using physical display dimensions from `Display.getRealSize`, not app-window `displayMetrics.heightPixels`. This fixed the Redmi 10C bottom navigation tap offset.
+- Release CI: Android signed build run `46805206725` succeeded; validation run `46805206577` succeeded. Artifact `15568586102`.
+- Installed signed APK: versionCode `9`, versionName `1.0.8-pns-daily-quests`, SHA-256 `6de37bef5d0e8eafc225c288dd52851363ba95c24c3acd682ba1802a48362524`. Pulled installed base.apk hash exactly matches the release artifact.
+- Redmi 10C worker AccessibilityService is enabled and bound. Worker heartbeat is active.
+- Successful task ID: `71bee06e-8700-4ea9-98d2-8878b84e197b`; type `execute_daily_quests`; status `succeeded`; attempts 1; executed_steps 11; captured_snapshots 8.
+- Actual game state verified on the device after execution: daily quest points changed from 0 to 10; the two completed +5 Pkt rows disappeared from the daily quest list; remaining rows were incomplete. No purchases or premium-resource spending occurred.
+- Result field `daily_claims_completed=1` counts successful tap actions, not reward rows. One gold claim tap collected both completed +5 Pkt rewards; `daily_claim_stop_reason=no_verified_completed_daily_point_reward` means no additional completed reward row remained.
+- Evidence is stored in `psurvival.pns_task_evidence` as UI/OCR snapshots with SHA-256. Task event history includes queued, claimed, heartbeat and succeeded.
+- Safe failed attempts before the final run are retained in the audit trail; they did not spend currency or resources. A one-time game promotion was dismissed with Back before the successful run.
+- The successful test task was inserted through the database task-creation RPC with the exact v6 preset payload because the operator UI session was not available to this automation session. The production Orchestrator preset itself is deployed and the worker enforced its pinned scenario contract. Next integration check: create a task from the operator UI and confirm the same payload path end-to-end.
