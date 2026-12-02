@@ -1,6 +1,16 @@
-# Puzzles & Survival Telegram Bot — cloud prototype
+# Puzzles & Survival — PnS Orchestrator
 
-A Telegram bot backend with persistent Supabase profiles and task queue, a device-authenticated worker API, and an Android AccessibilityService worker. The Android client executes explicitly queued UI steps; real Telegram delivery and end-to-end game-task acceptance remain separate gates.
+The primary repository for the Puzzles & Survival Orchestrator ecosystem. It currently contains the new owner-scoped PnS API/schema/Operator/Worker work alongside the legacy Telegram-coupled queue and Android Worker. These are separate execution paths; preserve legacy coexistence until a verified cutover.
+
+## Canonical project map
+
+- [Ecosystem map and current-state reconciliation](docs/PNS_ORCHESTRATOR_ECOSYSTEM_MAP_2026-12-02.md)
+- [Architecture 0.1](docs/pns-survival-orchestrator-architecture-0.1.md)
+- [Operator UI](https://drvladcepeche-maker.github.io/psurvival-bot/operator/)
+
+The ecosystem map identifies the related psurvival-engine repository, research projects, historical archives, live runtime state, branch/PR topology and unresolved compliance gates.
+
+## Legacy Telegram architecture
 
 ## Architecture
 
