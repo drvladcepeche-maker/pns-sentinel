@@ -14,6 +14,7 @@ internal object ScenarioSafetyPolicy {
         val ocrTaps: Map<Int, String> = emptyMap(),
         val screenAssertions: Map<Int, String> = emptyMap(),
         val waits: Map<Int, Long> = emptyMap(),
+        val dailyClaimMax: Int? = null,
     )
 
     private fun inspectPreset(word: String, category: String) = Preset(
@@ -35,6 +36,16 @@ internal object ScenarioSafetyPolicy {
         "screen_snapshot" to Preset(
             stepTypes = listOf("launch_app", "wait", "capture_ui"),
             waits = mapOf(1 to 8_000L),
+        ),
+        "daily_quests" to Preset(
+            stepTypes = listOf(
+                "launch_app", "wait", "assert_screen", "tap_ocr_word",
+                "wait", "assert_screen", "daily_quest_claims", "capture_ui",
+            ),
+            ocrTaps = mapOf(3 to "Квесты"),
+            screenAssertions = mapOf(2 to "city", 5 to "quests"),
+            waits = mapOf(1 to 8_000L, 4 to 1_200L),
+            dailyClaimMax = 5,
         ),
         "quests_overview" to inspectPreset("Квесты", "quests"),
         "events_overview" to inspectPreset("События", "events"),
@@ -88,6 +99,9 @@ internal object ScenarioSafetyPolicy {
                     step.optInt("y", Int.MIN_VALUE) != expected.second
                 ) return "Built-in scenario tap target mismatch at index $index"
             }
+            if (preset.dailyClaimMax != null && index == 6 &&
+                step.optInt("max_claims", -1) != preset.dailyClaimMax
+            ) return "Daily quest claim limit mismatch"
             preset.ocrTaps[index]?.let { expected ->
                 if (step.optString("text") != expected) {
                     return "Built-in scenario OCR target mismatch at index $index"
