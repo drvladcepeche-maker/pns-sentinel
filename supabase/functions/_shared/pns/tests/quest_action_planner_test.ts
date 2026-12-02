@@ -18,9 +18,9 @@ Deno.test("blocks explicitly forbidden purchase and speedup quests", () => {
     { quest_id: "q2", title: "Ускорьте предметами на 180 мин.", current: 0, required: 180, recognized_operation: "forbidden" },
     { quest_id: "q3", title: "Стимулируйте Производство", current: 0, required: 1, recognized_operation: "collect" },
   ]);
-  assertEquals(["blocked", "blocked", "proposed"], plan.map((x) => x.disposition));
+  assertEquals(["blocked", "blocked", "blocked"], plan.map((x) => x.disposition));
   assertEquals("quest_action_forbidden_by_user_policy", plan[0].reason);
-  assertEquals("collect_production", plan[2].operation);
+  assertEquals("production_stimulation_cost_not_reviewed", plan[2].reason);
 });
 
 Deno.test("marks complete quests and blocks unknown operations", () => {
