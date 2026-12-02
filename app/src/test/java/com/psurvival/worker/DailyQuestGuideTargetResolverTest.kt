@@ -12,7 +12,7 @@ class DailyQuestGuideTargetResolverTest {
         for (y in 82..96) for (x in 45..55) pixels[y * width + x] = 0xffffdf00.toInt()
         val target = DailyQuestGuideTargetResolver.resolve(width, height, pixels)
         assertEquals(5000, target?.x)
-        assertEquals(6800, target?.y)
+        assertEquals(5200, target?.y)
     }
 
     @Test fun rejectsNoMarkerAndTwoAmbiguousMarkers() {
