@@ -3,7 +3,7 @@ export type ScenarioStep = Record<string, unknown>;
 export type ScenarioDefinition = {
   title: string;
   description: string;
-  safety: "read_only";
+  safety: "read_only" | "bounded_claims";
   steps: (gamePackage: string) => ScenarioStep[];
 };
 
@@ -50,6 +50,21 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
       { type: "wait", duration_ms: 8000 },
+      { type: "capture_ui" },
+    ],
+  },
+  daily_quests: {
+    title: "Ежедневные задания",
+    description: "Открывает раздел квестов и забирает только однозначно распознанные бесплатные награды; покупки и неоднозначные цели блокируются.",
+    safety: "bounded_claims",
+    steps: (gamePackage) => [
+      { type: "launch_app", package_name: gamePackage },
+      { type: "wait", duration_ms: 8000 },
+      { type: "assert_screen", category: "city" },
+      { type: "tap_ocr_word", text: "Квесты" },
+      { type: "wait", duration_ms: 1200 },
+      { type: "assert_screen", category: "quests" },
+      { type: "daily_quest_claims", max_claims: 5 },
       { type: "capture_ui" },
     ],
   },
