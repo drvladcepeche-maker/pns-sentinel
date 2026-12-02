@@ -49,6 +49,17 @@ internal object PnsWorkerClient {
     }
 
 
+    fun planDailyQuests(token: String, observations: org.json.JSONArray): org.json.JSONArray {
+        val response = request(
+            token,
+            JSONObject()
+                .put("action", "plan_daily_quests")
+                .put("observations", observations)
+        )
+        return response.optJSONArray("plan")
+            ?: throw IllegalStateException("Orchestrator did not return a daily quest plan")
+    }
+
     fun capabilities(): JSONObject = JSONObject()
         .put("platform", "android")
         .put("client", "psurvival-worker")
