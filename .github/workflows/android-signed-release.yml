@@ -6,6 +6,7 @@ on:
     branches:
       - integration/migrated-worker-ocr-parity
       - integration/pns-worker-client-0.1
+      - integration/pns-daily-quests-ready-0.1
     tags:
       - "android-v*"
 
