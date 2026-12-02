@@ -21,7 +21,6 @@ let issueBusy = false;
 let snapshotBusy = false;
 let snapshotSubmitted = false;
 let taskStatusBusy = false;
-const EXISTING_TASK_ID = "01d75c93-792a-4b06-b0e1-9422d1904cf5";
 const DAILY_QUEST_DATE = (() => {
   const d = new Date();
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
@@ -33,7 +32,7 @@ const DAILY_QUEST_IDEMPOTENCY_KEY = localStorage.getItem(DAILY_QUEST_STORAGE_KEY
     localStorage.setItem(DAILY_QUEST_STORAGE_KEY + "_idempotency", key);
     return key;
   })();
-let currentTaskId = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_task_id") || EXISTING_TASK_ID;
+let currentTaskId = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_task_id") || "";
 let dailyQuestBusy = false;
 let dailyQuestSubmitted = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_submitted") === "true";
 
@@ -62,6 +61,11 @@ function showOperator(email) {
   $("operator-panel").classList.remove("hidden");
   $("owner-email").textContent = email || "Активный владелец PnS";
   updateCooldown();
+  $("daily-quests-button").disabled = !session || dailyQuestSubmitted;
+  $("check-task-button").disabled = !session || !currentTaskId;
+  if (dailyQuestSubmitted) {
+    setStatus("daily-quests-status", "Задача на эту дату уже отправлена из этого браузера. Повтор не создаётся.");
+  }
 }
 function authMessage(payload) {
   const message = String(
@@ -177,6 +181,11 @@ async function operatorRequest(action, fields = {}) {
 
 async function refreshExistingTaskStatus() {
   if (!session || taskStatusBusy) return;
+  if (!currentTaskId) {
+    setStatus("task-status", "Нет сохранённой задачи для проверки.");
+    $("check-task-button").disabled = true;
+    return;
+  }
   taskStatusBusy = true;
   $("check-task-button").disabled = true;
   setStatus("task-status", "Запрашиваю серверный статус существующей задачи…");
