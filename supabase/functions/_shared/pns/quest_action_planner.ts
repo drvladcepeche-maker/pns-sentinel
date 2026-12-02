@@ -110,3 +110,24 @@ export function planDailyQuestActions(
     };
   });
 }
+
+const RECOGNIZED_OPERATIONS = new Set([
+  "build", "upgrade", "research", "train", "gather",
+  "alliance_help", "claim", "collect", "unknown",
+]);
+
+export function validateQuestObservations(value: unknown): value is QuestObservation[] {
+  if (!Array.isArray(value) || value.length > 30) return false;
+  return value.every((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+    const row = item as Record<string, unknown>;
+    return Object.keys(row).sort().join(",") ===
+        ["current", "quest_id", "recognized_operation", "required", "title"].sort().join(",") &&
+      typeof row.quest_id === "string" && row.quest_id.length > 0 && row.quest_id.length <= 128 &&
+      typeof row.title === "string" && row.title.length > 0 && row.title.length <= 200 &&
+      typeof row.current === "number" && Number.isSafeInteger(row.current) &&
+      typeof row.required === "number" && Number.isSafeInteger(row.required) &&
+      typeof row.recognized_operation === "string" &&
+      RECOGNIZED_OPERATIONS.has(row.recognized_operation);
+  });
+}
