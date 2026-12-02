@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validatePnsTaskCreate } from "../_shared/pns/task_contract.ts";
+import { planDailyQuestActions, validateQuestObservations } from "../_shared/pns/quest_action_planner.ts";
 import { pnsCorsHeaders, withPnsCors } from "./cors.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -111,6 +112,16 @@ async function handleRequest(req: Request): Promise<Response> {
     const ownerId = await ownerFromRequest(req);
     if (!ownerId) return fail("unauthorized_or_pns_owner_inactive", 401);
     const action = body.action;
+    if (action === "plan_daily_quests") {
+      if (!validateQuestObservations(body.observations)) {
+        return fail("invalid_quest_observations", 400);
+      }
+      return json({
+        ok: true,
+        planner: "pns_daily_quest_intents_v1",
+        plan: planDailyQuestActions(body.observations),
+      });
+    }
     if (action === "create_task") {
       const validation = validatePnsTaskCreate(body.task);
       if (!validation.ok) {
