@@ -96,30 +96,7 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
     safety: "read_only",
     steps: (gamePackage) => inspectSection(gamePackage, "Карта", "map"),
   },
-  shooter_camp_roundtrip: {
-    title: "Лагерь стрелков — маршрут",
-    description:
-      "Проверенный маршрут: город → карточка здания → возврат в город; без улучшения и траты ресурсов.",
-    safety: "read_only",
-    steps: (gamePackage) => [
-      { type: "launch_app", package_name: gamePackage },
-      { type: "wait", duration_ms: 8000 },
-      { type: "assert_screen", category: "city" },
-      { type: "tap_coordinates", x: 363, y: 625 },
-      { type: "wait", duration_ms: 1000 },
-      { type: "tap_coordinates", x: 234, y: 730 },
-      { type: "wait", duration_ms: 1000 },
-      { type: "assert_screen", category: "building" },
-      { type: "capture_ui" },
-      { type: "back" },
-      { type: "back" },
-      { type: "wait", duration_ms: 500 },
-      { type: "tap_coordinates", x: 200, y: 900 },
-      { type: "wait", duration_ms: 800 },
-      { type: "assert_screen", category: "city" },
-      { type: "capture_ui" },
-    ],
-  },
+
 };
 
 export function listScenarioNames(): string[] {
