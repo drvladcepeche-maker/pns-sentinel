@@ -350,11 +350,16 @@ class WorkerAccessibilityService : AccessibilityService() {
      */
     private fun executeDailyQuestClaims(maxClaims: Int) {
         requireSelectedGameForeground()
+        var previousOcrText: String? = null
         repeat(maxClaims) {
             val snapshot = captureGameUiSnapshot()
             capturedUiSnapshots.add(snapshot)
             val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
             val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+            if (previousOcrText != null && ocr == previousOcrText) {
+                dailyQuestStopReason = "post_claim_state_unchanged"
+                return
+            }
             val labelsJson = snapshot.optJSONArray("labels") ?: JSONArray()
             val labels = (0 until labelsJson.length()).mapNotNull { index ->
                 labelsJson.optJSONObject(index)?.let { item ->
@@ -374,6 +379,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             // The existing OCR tap path independently verifies exactly one OCR box,
             // confidence >=55, valid bounds, selected package and active foreground.
             executeStep(JSONObject().put("type", "tap_ocr_word").put("text", target))
+            previousOcrText = ocr
             dailyQuestClaimsCompleted++
             dailyQuestStopReason = "claim_tapped_reobserve"
             Thread.sleep(1_200L)
