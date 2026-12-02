@@ -19,6 +19,7 @@ Status: engineering work in progress; this document does not claim gameplay exec
 Initial allowlist:
 - `start_building`
 - `upgrade_building`
+- `research_technology`
 - `train_troops`
 - `gather_resources`
 - `alliance_help`
@@ -43,3 +44,17 @@ The product goal is not met until each listed operation has:
 - tests for positive, ambiguous, insufficient-resource, purchase and premium-resource cases.
 
 A successful reward-claim-only run is not evidence that gameplay execution works.
+
+## Live Redmi 10C observation — 2026-12-02
+
+The currently installed game build was inspected without executing any quest action. The daily board OCR showed:
+- building upgrade: 0/1;
+- hero duel: 0/3;
+- technology upgrade: 0/1;
+- train four troop categories: each 0/250;
+- use a resource item: 0/1;
+- tavern recruitment: 0/5.
+
+The Android OCR parser now distinguishes building upgrades, technology research and troop training, and recognizes gathering and alliance-help language. Hero duel, resource-item use and tavern recruitment remain unsupported/blocked until a reviewed safe adapter and cost policy exist. In particular, the resource-item quest is not permission to consume an item, and tavern recruitment is not permission to spend currency.
+
+A read-only inspection opened the research/building detail screen and returned to the city. No upgrade, research, training, item use, recruitment, purchase or reward claim was triggered during this inspection.
