@@ -79,7 +79,28 @@ class DailyQuestPlannerTest {
     }
 
     @Test fun keepsInvalidProgressOutOfTheActionPlan() {
-        assertEquals(0, DailyQuestPlanner.parseQuestRows("Соберите Еду (10/5)").size)
+        assertEquals(0, DailyQuestPlanner.parseQuestRows("Соберите Еду (10/0)").size)
+        assertEquals(0, DailyQuestPlanner.parseQuestRows("Соберите Еду (-1/5)").size)
+    }
+
+
+    @Test fun recognizesOverTargetProgressAsComplete() {
+        val rows = DailyQuestPlanner.parseQuestRows(
+            "Обучите Боец х250 (810/250)\\nПолучите припасы со Склада Снабжения 5 раз(а) (5/5)\\nПомогите Союзникам 10 раз(а) (12/10)"
+        )
+        assertEquals(3, rows.size)
+        assertEquals(DailyQuestPlanner.ProgressState.COMPLETE, rows[0].state)
+        assertEquals(DailyQuestPlanner.ProgressState.COMPLETE, rows[1].state)
+        assertEquals(DailyQuestPlanner.ProgressState.COMPLETE, rows[2].state)
+        assertEquals(DailyQuestPlanner.QuestOperation.UNKNOWN, rows[1].operation)
+    }
+
+    @Test fun blocksConsumableAndActionPointQuests() {
+        val rows = DailyQuestPlanner.parseQuestRows(
+            "Используйте ресурсный предмет x1 (0/1)\\nИспользуйте Выносливость х20 (0/20)\\nИспользуйте Очки Действия x20 (0/20)"
+        )
+        assertEquals(3, rows.size)
+        rows.forEach { assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, it.operation) }
     }
 
     @Test fun assignsDifferentIdsToDuplicateQuestRows() {
