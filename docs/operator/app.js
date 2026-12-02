@@ -21,17 +21,11 @@ let issueBusy = false;
 let snapshotBusy = false;
 let snapshotSubmitted = false;
 let taskStatusBusy = false;
-const DAILY_QUEST_DATE = (() => {
-  const d = new Date();
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-})();
+const DAILY_QUEST_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Moscow",
+}).format(new Date());
 const DAILY_QUEST_STORAGE_KEY = "pns_daily_quests_redmi10c_" + DAILY_QUEST_DATE;
-const DAILY_QUEST_IDEMPOTENCY_KEY = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_idempotency") ||
-  (() => {
-    const key = "pns-daily-quests-redmi10c-" + DAILY_QUEST_DATE + "-" + crypto.randomUUID();
-    localStorage.setItem(DAILY_QUEST_STORAGE_KEY + "_idempotency", key);
-    return key;
-  })();
+const DAILY_QUEST_IDEMPOTENCY_KEY = "pns-daily-quests-redmi10c-" + DAILY_QUEST_DATE;
 let currentTaskId = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_task_id") || "";
 let dailyQuestBusy = false;
 let dailyQuestSubmitted = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_submitted") === "true";
