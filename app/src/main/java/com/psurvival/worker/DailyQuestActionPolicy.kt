@@ -117,11 +117,24 @@ internal object DailyQuestActionPolicy {
         // never from the Orchestrator payload.
         val costs = observedOrdinaryResourceCost
             ?: return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_cost_not_fully_known")
+        val freeEligible = operation in setOf(
+            Operation.ALLIANCE_HELP,
+            Operation.CLAIM_FREE_REWARD,
+            Operation.COLLECT_PRODUCTION
+        )
+        if (costs.length() == 0) {
+            if (!freeEligible || !observedFreeActionProof) {
+                return Decision(DecisionKind.NEEDS_OBSERVATION, "empty_resource_cost_not_verified")
+            }
+            return Decision(
+                DecisionKind.ALLOW_TO_ADAPTER,
+                "explicit_free_action_proof_verified_ui_adapter_must_reverify",
+                operation,
+                target
+            )
+        }
         val available = observedAvailableResources
             ?: return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_balance_not_verified")
-        if (costs.length() == 0) {
-            return Decision(DecisionKind.NEEDS_OBSERVATION, "empty_resource_cost_not_verified")
-        }
         if (ordinaryResources.any { resource ->
                 !available.has(resource) || available.optLong(resource, -1L) < 0L
             }
