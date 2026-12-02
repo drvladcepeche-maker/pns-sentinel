@@ -70,7 +70,7 @@ internal object ScenarioSafetyPolicy {
 
     fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
-        if (scenarioName == "custom") return null
+        if (scenarioName == "custom") return "Custom scenarios are disabled for the PnS worker"
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
