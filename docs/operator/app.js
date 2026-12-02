@@ -22,6 +22,9 @@ let snapshotBusy = false;
 let snapshotSubmitted = false;
 let taskStatusBusy = false;
 const EXISTING_TASK_ID = "01d75c93-792a-4b06-b0e1-9422d1904cf5";
+let dailyQuestBusy = false;
+let dailyQuestSubmitted = false;
+const DAILY_QUEST_IDEMPOTENCY_KEY = "pns-daily-quests-redmi10c-" + crypto.randomUUID();
 
 function setStatus(id, message) {
   $(id).textContent = message;
@@ -573,6 +576,61 @@ $("copy-button").addEventListener("click", async () => {
       "issue-status",
       "Автокопирование недоступно. Выделите и скопируйте код вручную.",
     );
+  }
+});
+
+
+$("daily-quests-button").addEventListener("click", async () => {
+  if (!session || dailyQuestBusy || dailyQuestSubmitted) return;
+  dailyQuestBusy = true;
+  $("daily-quests-button").disabled = true;
+  setStatus("daily-quests-status", "Передаю PnS-сценарий Worker…");
+  try {
+    const { response, payload } = await operatorRequest("create_task", {
+      task: {
+        schema_version: 1,
+        task_type: "execute_daily_quests",
+        idempotency_key: DAILY_QUEST_IDEMPOTENCY_KEY,
+        payload: {
+          schema_version: 1,
+          game_package: "com.global.ztmslg",
+          scenario_name: "daily_quests",
+          safety_class: "bounded_claims",
+          steps: [
+            { type: "launch_app", package_name: "com.global.ztmslg" },
+            { type: "wait", duration_ms: 8000 },
+            { type: "assert_screen", category: "city" },
+            { type: "tap_ocr_word", text: "Квесты" },
+            { type: "wait", duration_ms: 1200 },
+            { type: "assert_screen", category: "quests" },
+            { type: "daily_quest_claims", max_claims: 5 },
+            { type: "capture_ui" },
+          ],
+        },
+      },
+    });
+    if (response.status === 401) {
+      showLogin("Сессия недействительна или права владельца отозваны. Войдите снова.");
+      return;
+    }
+    dailyQuestSubmitted = true;
+    if (response.status === 409) {
+      setStatus("daily-quests-status", "Задача с этим ключом уже существует. Повторно не отправляю.");
+      return;
+    }
+    if (!response.ok || payload.ok !== true || !payload.task) {
+      setStatus("daily-quests-status", "Сервер не подтвердил создание задачи. Повтор не выполняю, чтобы исключить дублирование.");
+      return;
+    }
+    const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
+    setStatus("daily-quests-status", "Сценарий ежедневных квестов поставлен в очередь" +
+      (taskId ? " (ID: " + taskId + ")" : "") + ". Worker выполнит его и отправит отчёт.");
+  } catch {
+    dailyQuestSubmitted = true;
+    setStatus("daily-quests-status", "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.");
+  } finally {
+    dailyQuestBusy = false;
+    $("daily-quests-button").disabled = !session || dailyQuestSubmitted;
   }
 });
 
