@@ -15,7 +15,7 @@ class DailyQuestActionPolicyTest {
         screen: String = "building",
         text: String = "Данные здания Казармы",
         costs: JSONObject? = JSONObject().put("food", 100).put("wood", 50),
-        available: JSONObject? = JSONObject().put("food", 1000).put("wood", 500)
+        available: JSONObject? = JSONObject().put("food", 1000).put("wood", 500).put("steel", 200).put("gas", 100)
     ) = DailyQuestActionPolicy.evaluate(value, screen, text, costs, available)
 
     @Test fun allowsReviewedOperationAfterIndependentChecks() {
@@ -54,6 +54,8 @@ class DailyQuestActionPolicyTest {
             evaluate(costs = null).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
             evaluate(available = null).kind)
+        assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
+            evaluate(available = JSONObject().put("food", 1000).put("wood", 500)).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
             evaluate(costs = JSONObject()).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.BLOCKED,
