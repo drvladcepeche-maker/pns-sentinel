@@ -592,6 +592,31 @@ class WorkerAccessibilityService : AccessibilityService() {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(launch)
             }
+            "ensure_city" -> {
+                requireSelectedGameForeground()
+                fun currentCategory(): String {
+                    val snapshot = captureGameUiSnapshot()
+                    capturedUiSnapshots.add(snapshot)
+                    return snapshot.optJSONObject("screen_classification")
+                        ?.optString("category", "unknown") ?: "unknown"
+                }
+                val initialCategory = currentCategory()
+                when (initialCategory) {
+                    "city" -> Unit
+                    "quests" -> {
+                        if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
+                            throw IllegalStateException("Не удалось вернуться из квестов в город")
+                        }
+                        Thread.sleep(700L)
+                        requireSelectedGameForeground()
+                        val returnedCategory = currentCategory()
+                        if (returnedCategory != "city") {
+                            throw IllegalStateException("City normalization failed: expected=city actual=$returnedCategory")
+                        }
+                    }
+                    else -> throw IllegalStateException("City normalization blocked: actual=$initialCategory")
+                }
+            }
             "assert_screen" -> {
                 val expected = step.optString("category").trim().lowercase(java.util.Locale.ROOT)
                 val allowed = setOf("city", "building", "quests", "map", "heroes", "alliance", "mail", "events", "battle")
