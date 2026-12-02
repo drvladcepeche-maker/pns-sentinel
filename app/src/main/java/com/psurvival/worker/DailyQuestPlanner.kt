@@ -16,7 +16,7 @@ internal object DailyQuestPlanner {
         val targetText: String? = null,
     )
 
-    enum class QuestOperation { BUILD, UPGRADE, RESEARCH_TECHNOLOGY, TRAIN, GATHER, ALLIANCE_HELP, UNKNOWN }
+    enum class QuestOperation { BUILD, UPGRADE, RESEARCH_TECHNOLOGY, TRAIN, GATHER, COLLECT_PRODUCTION, ALLIANCE_HELP, FORBIDDEN, UNKNOWN }
     enum class ProgressState { COMPLETE, IN_PROGRESS, INVALID }
 
     data class QuestRow(
@@ -94,6 +94,10 @@ internal object DailyQuestPlanner {
             if (title.isBlank() || required <= 0L || current < 0L) return@mapNotNull null
             val normalized = normalize(title)
             val operation = when {
+                listOf("купите", "совершите покупку", "покупка в руинном магазине", "покупка в редкоземельном магазине", "покупка в магазине альянса", "ускорьте предметами")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.FORBIDDEN
+                listOf("стимулируйте производство ресурсного здания", "collect production")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.COLLECT_PRODUCTION
                 listOf("помогите союзникам", "помощь альянсу", "help allies", "alliance help")
                     .any { normalized.contains(normalize(it)) } -> QuestOperation.ALLIANCE_HELP
                 listOf("соберите", "сбор ресурсов", "gather", "collect resources")
@@ -128,6 +132,8 @@ internal object DailyQuestPlanner {
                 QuestOperation.TRAIN -> "train"
                 QuestOperation.GATHER -> "gather"
                 QuestOperation.ALLIANCE_HELP -> "alliance_help"
+                QuestOperation.COLLECT_PRODUCTION -> "collect"
+                QuestOperation.FORBIDDEN -> "forbidden"
                 QuestOperation.UNKNOWN -> "unknown"
             }
             val normalizedTitle = normalize(row.title)
