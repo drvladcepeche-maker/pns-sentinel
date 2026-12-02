@@ -46,6 +46,10 @@ Deno.test("daily quests is the only bounded-claims scenario", () => {
   const request = requestFor("daily_quests");
   assertEquals(request.payload.safety_class, "bounded_claims");
   assertEquals(request.payload.steps?.[6], {
+    type: "tap_ocr_word",
+    text: "Суточный",
+  });
+  assertEquals(request.payload.steps?.[9], {
     type: "daily_quest_claims",
     max_claims: 5,
   });
