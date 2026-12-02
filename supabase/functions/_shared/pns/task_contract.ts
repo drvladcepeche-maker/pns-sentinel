@@ -7,7 +7,7 @@ export const PNS_TASK_TYPE_BY_SCENARIO = {
   city_check: "observe_city",
   screen_snapshot: "observe_screen",
   quests_overview: "inspect_quests",
-  daily_quests: "execute_daily_quests",
+  daily_quests: "execute_daily_quests",\n  daily_quests_autonomous: "execute_daily_quests_autonomous",
   events_overview: "inspect_events",
   heroes_overview: "inspect_heroes",
   world_map_overview: "inspect_world_map",
@@ -24,7 +24,7 @@ export type PnsTaskCreateRequest = {
     schema_version: typeof PNS_TASK_SCHEMA_VERSION;
     game_package: string;
     scenario_name: PnsScenarioName;
-    safety_class: "read_only" | "bounded_claims";
+    safety_class: "read_only" | "bounded_claims" | "quest_execution";
     steps: ScenarioStep[];
   };
 };
@@ -170,7 +170,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       "game_package must be a valid Android package name.",
     );
   }
-  const expectedSafety = payload.scenario_name === "daily_quests" ? "bounded_claims" : "read_only";
+  const expectedSafety = typeof payload.scenario_name === "string" && Object.hasOwn(SCENARIOS, payload.scenario_name)\n    ? SCENARIOS[payload.scenario_name].safety\n    : "read_only";
   if (payload.safety_class !== expectedSafety) {
     fail(
       "safety_class_not_allowed",
