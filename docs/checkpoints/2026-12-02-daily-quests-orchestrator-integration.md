@@ -27,10 +27,10 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 ## Live deployment status
 
 - Supabase project currently has deployed `pns-orchestrator` version 3 and `pns-worker` version 2.
-- Live Supabase inspection confirms `pns-orchestrator` is still version 3 and its deployed task contract only accepts read-only scenarios; it does not contain `daily_quests` / `execute_daily_quests` / `bounded_claims`. The live API is therefore not ready to accept the new scenario.
+- Supabase `pns-orchestrator` was deployed to version 4 with the integration-branch `index.ts`, CORS module, task contract and scenario catalog. Post-deployment retrieval confirms version 4 is ACTIVE, `verify_jwt=true` is preserved, and the deployed shared task contract and scenario catalog both contain `daily_quests` and `bounded_claims`.
 - The registered Redmi 10C worker is enabled and its capabilities row includes `daily_quests`, but that does not make the old Orchestrator contract accept the scenario.
-- The live operator page displays the daily-quests action, but submitting it before the Orchestrator deployment would be rejected. No daily task was submitted.
-- No production migration or Edge Function deployment was performed in this checkpoint.
+- The live operator page displays the daily-quests action. The API contract is now deployed; authenticated end-to-end task creation and worker execution have not yet been verified. No daily task has been submitted.
+- No production database migration was needed or performed. Only the approved `pns-orchestrator` Edge Function was deployed; `pns-worker` remains version 2 because its generic claim/lease/heartbeat/progress/evidence/report endpoints already support the task lifecycle.
 
 ## Device validation status
 
@@ -43,6 +43,15 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 
 ## Remaining release gates
 
-1. Deploy the reviewed Orchestrator scenario and matching API changes only after release gates and explicit production approval.
-2. Verify authenticated task creation from the operator UI, worker claim/lease/heartbeat, quest-screen detection, safe claim behavior, and final task evidence on Redmi 10C.
+1. Verify authenticated task creation from the operator UI against Orchestrator v4.
+2. Verify worker claim/lease/heartbeat, quest-screen detection, safe claim behavior, and final task evidence on Redmi 10C.
 3. Repeat the real run with a non-claimable or ambiguous screen and verify fail-closed behavior.
+
+
+## 2026-12-02 deployment update
+
+- User explicitly approved production deployment of `pns-orchestrator`.
+- Deployed `pns-orchestrator` version 4 to project `xevqbgjtxuveeqaiacvm`; deployment returned `ACTIVE`, `verify_jwt=true`.
+- Retrieved the deployed function after deployment. The deployed `_shared/pns/task_contract.ts` and `_shared/pns/scenarios.ts` both contain the daily-quests scenario and `bounded_claims` safety class. The entrypoint remains authenticated and retains the existing owner validation and task RPC flow.
+- Compared the integration-branch `pns-worker` with the live worker: its generic endpoints already claim tasks, maintain leases/heartbeats, accept progress, evidence, and completion/failure reports. No worker-function redeployment was needed for this scenario.
+- No daily task has yet been created or executed. Full completion remains gated on authenticated task submission and live Redmi 10C execution.
