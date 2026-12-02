@@ -56,6 +56,26 @@ internal object DailyQuestPlanner {
         )
     }
 
+    /**
+     * A daily quest row is claimable only when OCR finds a completed numeric
+     * progress fraction and the adjacent reward line explicitly says +5 Pkt.
+     * This avoids treating a red "Перейти" action or a resource/purchase offer
+     * as a reward claim when Unity fails to OCR the gold button caption.
+     */
+    fun isCompletedDailyPointReward(progressText: String, rewardLineText: String): Boolean {
+        val progress = Regex("""([0-9][0-9,]*)\\s*/\\s*([0-9][0-9,]*)""")
+            .find(progressText) ?: return false
+        val current = progress.groupValues[1].replace(",", "").toLongOrNull() ?: return false
+        val required = progress.groupValues[2].replace(",", "").toLongOrNull() ?: return false
+        if (required <= 0L || current < required) return false
+        val reward = normalize(rewardLineText)
+        return reward.contains("награда") &&
+            reward.contains("5") &&
+            reward.contains("пкт") &&
+            !purchaseSignals.any { normalize(rewardLineText).contains(normalize(it)) } &&
+            !premiumSignals.any { normalize(rewardLineText).contains(normalize(it)) }
+    }
+
     private fun normalize(value: String): String =
         value.lowercase(java.util.Locale.ROOT)
             .replace('ё', 'е')
