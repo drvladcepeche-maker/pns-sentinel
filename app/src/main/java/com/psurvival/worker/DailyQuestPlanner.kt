@@ -41,10 +41,10 @@ internal object DailyQuestPlanner {
             val current = fraction[0].trim().replace(",", "").toLongOrNull() ?: return@mapNotNull null
             val required = fraction[1].trim().replace(",", "").toLongOrNull() ?: return@mapNotNull null
             val title = line.substring(0, open).trim().trim('-', '•', ':')
-            if (title.isBlank() || required <= 0L || current < 0L || current > required) return@mapNotNull null
+            if (title.isBlank() || required <= 0L || current < 0L) return@mapNotNull null
             val normalized = normalize(title)
             val operation = when {
-                listOf("купите", "совершите покупку", "покупка в руинном магазине", "покупка в редкоземельном магазине", "покупка в магазине альянса", "ускорьте предметами")
+                listOf("купите", "совершите покупку", "покупка в руинном магазине", "покупка в редкоземельном магазине", "покупка в магазине альянса", "купить", "purchase", "buy", "ускорьте предметами", "используйте ресурсный предмет", "используйте выносливость", "используйте очки действия", "use speedups", "use resource item", "use stamina", "use action points")
                     .any { normalized.contains(normalize(it)) } -> QuestOperation.FORBIDDEN
                 // Stimulation is not collection: the APK catalog marks it as resource-spending.
                 listOf("стимулируйте производство ресурсного здания", "stimulate resource building production")
