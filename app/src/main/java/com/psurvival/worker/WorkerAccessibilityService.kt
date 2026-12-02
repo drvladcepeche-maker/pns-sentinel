@@ -161,7 +161,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val now = System.currentTimeMillis()
         if (now - lastPnsWorkerHeartbeatAt > 30_000) {
             val heartbeat = runCatching {
-                PnsWorkerClient.request(token, JSONObject().put("action", "heartbeat"))
+                PnsWorkerClient.request(token, JSONObject().put("action", "heartbeat").put("capabilities", PnsWorkerClient.capabilities()))
             }.getOrNull() ?: return
             if (!heartbeat.optBoolean("heartbeat")) return
             lastPnsWorkerHeartbeatAt = now
