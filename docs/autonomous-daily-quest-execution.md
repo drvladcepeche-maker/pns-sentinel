@@ -64,3 +64,9 @@ A read-only inspection opened the research/building detail screen and returned t
 The development branch now exposes owner-authenticated `action: "plan_daily_quests"` in `pns-orchestrator`. It accepts a bounded array of exact-schema quest observations, validates operation labels and progress fields, and returns declarative intents from the Orchestrator planner. It does not accept UI coordinates or arbitrary worker steps.
 
 This is the first server-side planning interface, not yet the complete autonomous loop. The Android Worker is not yet submitting its observations to this endpoint, and the returned plan is not yet being dispatched as executable task commands. That integration remains a release blocker.
+
+## Ordinary-resource observation parser
+
+`DailyQuestResourceParser` now extracts only explicit, text-labelled food, wood, steel and gas amounts. It rejects icon-only counters, ambiguous multiple-number rows, missing labels and incomplete snapshots. Compact K/M/B suffixes are parsed with exact integer arithmetic. The service attaches the parsed snapshot and a completeness flag to each UI evidence record.
+
+This is evidence collection, not yet authorization to spend resources. The action executor must still capture a fresh screen immediately before an action, identify the exact cost, compare all cost fields to the fresh balance, and fail closed if any value is missing or ambiguous. No resource-spending action is enabled by this parser alone.
