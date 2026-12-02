@@ -69,7 +69,7 @@ class DailyQuestActionPolicyTest {
 
 
     @Test fun freeActionsRequireIndependentExplicitFreeProof() {
-        val helpIntent = intent("alliance_help")
+        val helpIntent = intent("alliance_help").put("target", "Помочь")
         assertEquals(
             DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
             evaluate(helpIntent, screen = "alliance", text = "Помощь Альянса Помочь", costs = JSONObject(), freeProof = false).kind
