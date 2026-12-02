@@ -356,40 +356,104 @@ class WorkerAccessibilityService : AccessibilityService() {
             capturedUiSnapshots.add(snapshot)
             val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
             val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+            if (category != "quests") {
+                dailyQuestStopReason = "quest_screen_not_confirmed"
+                return
+            }
             if (previousOcrText != null && ocr == previousOcrText) {
                 dailyQuestStopReason = "post_claim_state_unchanged"
                 return
             }
-            val labelsJson = snapshot.optJSONArray("labels") ?: JSONArray()
-            val labels = mutableListOf<String>()
-            for (index in 0 until labelsJson.length()) {
-                val item = labelsJson.optJSONObject(index) ?: continue
-                item.optString("text").takeIf { it.isNotBlank() }?.let(labels::add)
-                item.optString("description").takeIf { it.isNotBlank() }?.let(labels::add)
-            }
-            // Unity renders most quest controls into the game canvas, so AccessibilityNodeInfo
-            // often has no labels. Merge Tesseract word detections with semantic labels;
-            // the planner still requires exactly one exact claim label before any tap.
-            val ocrWords = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
-            for (index in 0 until ocrWords.length()) {
-                val word = ocrWords.optJSONObject(index)?.optString("text").orEmpty().trim()
-                if (word.isNotEmpty()) labels.add(word)
-            }
-            val decision = DailyQuestPlanner.decide(category, ocr, labels)
-            if (decision.kind != DailyQuestPlanner.DecisionKind.FREE_CLAIM_CANDIDATE) {
-                dailyQuestStopReason = decision.reason
+            val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+            if (!normalized.contains("суточный") || !normalized.contains("пункты за суточные квесты")) {
+                dailyQuestStopReason = "daily_quest_tab_not_confirmed"
                 return
             }
-            val target = decision.targetText ?: run {
-                dailyQuestStopReason = "missing_claim_target"
+            val screenSafety = DailyQuestPlanner.decide(category, ocr, emptyList())
+            if (screenSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) {
+                dailyQuestStopReason = screenSafety.reason
                 return
             }
-            // The existing OCR tap path independently verifies exactly one OCR box,
-            // confidence >=55, valid bounds, selected package and active foreground.
-            executeStep(JSONObject().put("type", "tap_ocr_word").put("text", target))
+
+            val words = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
+            data class OcrWord(
+                val text: String,
+                val left: Float,
+                val top: Float,
+                val right: Float,
+                val bottom: Float,
+                val confidence: Double,
+            ) {
+                val centerY: Float get() = (top + bottom) / 2f
+            }
+            data class OcrLine(val words: MutableList<OcrWord>) {
+                val centerY: Float get() = words.map { it.centerY }.average().toFloat()
+                val text: String get() = words.sortedBy { it.left }.joinToString(" ") { it.text }
+            }
+
+            val metrics = resources.displayMetrics
+            val parsedWords = (0 until words.length()).mapNotNull { index ->
+                val item = words.optJSONObject(index) ?: return@mapNotNull null
+                val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
+                val confidence = item.optDouble("confidence", -1.0)
+                if (confidence < 70.0) return@mapNotNull null
+                val left = bounds.optInt("left", -1)
+                val top = bounds.optInt("top", -1)
+                val right = bounds.optInt("right", -1)
+                val bottom = bounds.optInt("bottom", -1)
+                if (left < 0 || top < 0 || right <= left || bottom <= top) return@mapNotNull null
+                OcrWord(
+                    item.optString("text"),
+                    left * metrics.widthPixels / 10000f,
+                    top * metrics.heightPixels / 10000f,
+                    right * metrics.widthPixels / 10000f,
+                    bottom * metrics.heightPixels / 10000f,
+                    confidence,
+                )
+            }.sortedBy { it.centerY }
+
+            val lines = mutableListOf<OcrLine>()
+            for (word in parsedWords) {
+                val line = lines.firstOrNull { kotlin.math.abs(it.centerY - word.centerY) <= 12f }
+                if (line != null) line.words.add(word) else lines.add(OcrLine(mutableListOf(word)))
+            }
+
+            var targetY: Float? = null
+            for (line in lines.sortedBy { it.centerY }) {
+                val progressWord = line.words.firstOrNull { it.text.contains('/') } ?: continue
+                val rewardLine = lines.firstOrNull { candidate ->
+                    candidate.centerY > line.centerY + 20f &&
+                        candidate.centerY < line.centerY + 65f &&
+                        candidate.text.contains("Награда", ignoreCase = true) &&
+                        candidate.text.contains("+5") &&
+                        candidate.text.contains("Пкт", ignoreCase = true)
+                } ?: continue
+                if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
+                val anchor = line.words.minByOrNull { it.left } ?: continue
+                if (anchor.left > metrics.widthPixels * 0.35f) continue
+
+                // On the observed 720x1650 PnS layout, the gold "Получить" button
+                // is right-aligned in each daily-task row, 22 px below the title line.
+                // Its caption is visually legible to a human but omitted by Tesseract;
+                // we therefore require the completed fraction + adjacent +5 Pkt reward
+                // and use the verified row geometry, never the red "Перейти" button.
+                targetY = (line.centerY + 22f * metrics.heightPixels / 1650f)
+                    .coerceIn(0f, (metrics.heightPixels - 1).toFloat())
+                break
+            }
+
+            val y = targetY
+            if (y == null) {
+                dailyQuestStopReason = "no_verified_completed_daily_point_reward"
+                return
+            }
+            val x = (metrics.widthPixels * 0.84f).coerceIn(0f, (metrics.widthPixels - 1).toFloat())
+            if (!tapCoordinates(x, y)) {
+                throw IllegalStateException("Daily quest reward tap was not completed by Android")
+            }
             previousOcrText = ocr
             dailyQuestClaimsCompleted++
-            dailyQuestStopReason = "claim_tapped_reobserve"
+            dailyQuestStopReason = "daily_point_claim_tapped_reobserve"
             Thread.sleep(1_200L)
         }
         if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
