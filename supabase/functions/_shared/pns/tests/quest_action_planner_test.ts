@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { planDailyQuestActions, type QuestObservation } from "./quest_action_planner.ts";
+import { planDailyQuestActions, type QuestObservation } from "../quest_action_planner.ts";
 
 Deno.test("maps recognized daily quests to declarative gameplay intents", () => {
   const observations: QuestObservation[] = [
