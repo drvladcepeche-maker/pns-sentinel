@@ -39,7 +39,7 @@ internal object DailyQuestPlanner {
         }
 
         val labels = visibleLabels.map(::normalize)
-        val claims = labels.filter { it in claimLabels }.distinct()
+        val claims = labels.filter { it in claimLabels }
         if (claims.size != 1) {
             return Decision(
                 DecisionKind.OBSERVE_MORE,
