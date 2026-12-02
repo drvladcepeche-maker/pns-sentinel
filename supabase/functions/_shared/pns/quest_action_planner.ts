@@ -107,7 +107,7 @@ export function planDailyQuestActions(
         reason: "quest_action_forbidden_by_user_policy",
       };
     }
-    if (normalizedTitle.includes("стимулируйте производство ресурсного здания")) {
+    if (normalizedTitle.includes("стимулируйте производство")) {
       return {
         quest_id: id,
         operation: null,
