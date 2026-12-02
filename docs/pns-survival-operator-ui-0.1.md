@@ -8,7 +8,7 @@ scope: Puzzles & Survival only
 
 ## Purpose
 
-A minimal browser interface for the PnS owner to authenticate with Supabase Auth and issue a single-use Worker pairing code. The static UI is hosted on GitHub Pages; its API access is restricted to the exact Pages origin. It does not provide registration, task execution, scheduling, Worker revocation, or any Osiris integration.
+A minimal browser interface for the PnS owner to authenticate with Supabase Auth, issue a single-use Worker pairing code, submit the reviewed daily-quests task, and request a read-only screen snapshot. The static UI is hosted on GitHub Pages; its API access is restricted to the exact Pages origin. It does not provide registration, automatic scheduling, Worker revocation, or any Osiris integration.
 
 ## Live endpoint
 
@@ -54,5 +54,13 @@ The static page uses a restrictive Content Security Policy, a same-origin app.js
 - pns-orchestrator v3 remains verify_jwt=true; exact-origin OPTIONS returns 204, untrusted-origin OPTIONS returns 403, and unauthenticated API POST remains 401.
 - The selected Auth owner is active in psurvival.pns_owners.
 - Owner browser sign-in, read-only list_tasks check, explicit pairing-code issuance, and Worker enrollment remain pending.
+
+## Daily-quests task submission
+
+- Explicit button click only; no task is created on page load or login.
+- The browser submits the exact `daily_quests` preset sequence accepted by the deployed Orchestrator: launch game, normalize current screen to city (if already on quests, one Back and fresh city guard), open `Квесты`, select `Суточный`, assert the quest screen, run bounded free daily-point claims (max five), and capture final UI.
+- The per-local-date idempotency key and created task ID are stored in localStorage. A page reload does not create a duplicate task. An ambiguous request result is not retried automatically.
+- The UI can query the stored task ID and display the server-side status/result. It does not run a scheduler; the Android Worker polls the PnS queue.
+- The Worker and Orchestrator independently enforce the named scenario and safety class; the browser cannot submit arbitrary steps.
 
 The UI does not bypass pns-orchestrator, directly access psurvival, or alter legacy Telegram state.
