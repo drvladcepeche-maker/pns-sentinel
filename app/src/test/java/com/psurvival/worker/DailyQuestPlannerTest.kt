@@ -91,6 +91,17 @@ class DailyQuestPlannerTest {
         assertEquals(1L, rows[2].required)
     }
 
+    @Test fun serializesRecognizedRowsForOrchestratorPlanning() {
+        val rows = DailyQuestPlanner.parseQuestRows("Улучшите Технологию 1 раз(а) (0/1)")
+        val first = DailyQuestPlanner.toOrchestratorObservations(rows)
+        val second = DailyQuestPlanner.toOrchestratorObservations(rows)
+        assertEquals(1, first.length())
+        assertEquals(first.toString(), second.toString())
+        assertEquals("research", first.getJSONObject(0).getString("recognized_operation"))
+        assertEquals(0, first.getJSONObject(0).getInt("current"))
+        assertEquals(1, first.getJSONObject(0).getInt("required"))
+    }
+
     @Test fun leavesUnrecognizedQuestOperationNonExecutable() {
         val rows = DailyQuestPlanner.parseQuestRows("Проведите исследование (0/1)")
         assertEquals(1, rows.size)
