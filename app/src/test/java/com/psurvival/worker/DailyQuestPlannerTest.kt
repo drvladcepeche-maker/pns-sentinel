@@ -87,6 +87,8 @@ class DailyQuestPlannerTest {
         assertEquals(DailyQuestPlanner.QuestOperation.UPGRADE, rows[2].operation)
         assertEquals(DailyQuestPlanner.ProgressState.IN_PROGRESS, rows[2].state)
         assertEquals(DailyQuestPlanner.QuestOperation.RESEARCH_TECHNOLOGY, rows[3].operation)
+        assertEquals(0L, rows[2].current)
+        assertEquals(1L, rows[2].required)
     }
 
     @Test fun leavesUnrecognizedQuestOperationNonExecutable() {
