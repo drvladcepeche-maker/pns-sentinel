@@ -192,6 +192,8 @@ class WorkerAccessibilityService : AccessibilityService() {
         val taskId = task.optString("id")
         try {
             capturedUiSnapshots.clear()
+            dailyQuestClaimsCompleted = 0
+            dailyQuestStopReason = "not_run"
             val payload = task.optJSONObject("payload")
                 ?: throw IllegalArgumentException("PnS task payload is missing")
             val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
@@ -202,13 +204,15 @@ class WorkerAccessibilityService : AccessibilityService() {
                 "screen_snapshot" to "observe_screen",
                 "city_check" to "observe_city",
                 "quests_overview" to "inspect_quests",
+                "daily_quests" to "execute_daily_quests",
                 "events_overview" to "inspect_events",
                 "heroes_overview" to "inspect_heroes",
                 "world_map_overview" to "inspect_world_map",
                 "shooter_camp_roundtrip" to "inspect_building"
             )
+            val expectedSafetyClass = if (scenarioName == "daily_quests") "bounded_claims" else "read_only"
             if (payload.optInt("schema_version", -1) != 1 ||
-                payload.optString("safety_class") != "read_only" ||
+                payload.optString("safety_class") != expectedSafetyClass ||
                 payload.optString("game_package") != selectedPackage ||
                 expectedTaskTypes[scenarioName] != task.optString("task_type")
             ) {
@@ -234,8 +238,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("worker_id", PnsWorkerClient.workerId(this))
                 .put("task_type", task.optString("task_type"))
                 .put("scenario_name", scenarioName)
-                .put("safety_class", "read_only")
+                .put("safety_class", expectedSafetyClass)
                 .put("executed_steps", steps.length())
+                .put("daily_claims_completed", dailyQuestClaimsCompleted)
+                .put("daily_claim_stop_reason", dailyQuestStopReason)
                 .put("captured_snapshots", capturedUiSnapshots.size)
             val evidence = buildPnsEvidence()
             PnsWorkerClient.request(
@@ -334,7 +340,54 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 
+
+    /**
+     * Performs only uniquely identified free quest claims. Every iteration re-captures
+     * the live game screen; uncertainty, premium context, or ambiguous targets stop
+     * the loop without tapping. The claim count is hard-capped by the reviewed preset.
+     */
+    private fun executeDailyQuestClaims(maxClaims: Int) {
+        requireSelectedGameForeground()
+        repeat(maxClaims) {
+            val snapshot = captureGameUiSnapshot()
+            capturedUiSnapshots.add(snapshot)
+            val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
+            val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+            val labelsJson = snapshot.optJSONArray("labels") ?: JSONArray()
+            val labels = (0 until labelsJson.length()).mapNotNull { index ->
+                labelsJson.optJSONObject(index)?.let { item ->
+                    item.optString("text").takeIf { it.isNotBlank() }
+                        ?: item.optString("description").takeIf { it.isNotBlank() }
+                }
+            }
+            val decision = DailyQuestPlanner.decide(category, ocr, labels)
+            if (decision.kind != DailyQuestPlanner.DecisionKind.FREE_CLAIM_CANDIDATE) {
+                dailyQuestStopReason = decision.reason
+                return
+            }
+            val target = decision.targetText ?: run {
+                dailyQuestStopReason = "missing_claim_target"
+                return
+            }
+            // The existing OCR tap path independently verifies exactly one OCR box,
+            // confidence >=55, valid bounds, selected package and active foreground.
+            executeStep(JSONObject().put("type", "tap_ocr_word").put("text", target))
+            dailyQuestClaimsCompleted++
+            dailyQuestStopReason = "claim_tapped_reobserve"
+            Thread.sleep(1_200L)
+        }
+        if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
+    }
+
     private fun executeStep(step: JSONObject) {        when (step.optString("type")) {
+            "daily_quest_claims" -> {
+                if (dailyQuestClaimsCompleted != 0 || dailyQuestStopReason != "not_run") {
+                    throw IllegalStateException("Daily quest claim step may run only once per task")
+                }
+                val maxClaims = step.optInt("max_claims", -1)
+                if (maxClaims != 5) throw IllegalArgumentException("Daily quest claim limit mismatch")
+                executeDailyQuestClaims(maxClaims)
+            }
             "wait" -> {
                 val millis = step.optLong("duration_ms", 1000L).coerceIn(250L, 10_000L)
                 Thread.sleep(millis)
