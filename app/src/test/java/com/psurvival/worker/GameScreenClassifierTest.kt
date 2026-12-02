@@ -92,6 +92,25 @@ class GameScreenClassifierTest {
         assertFalse(result.getBoolean("actionable"))
     }
 
+    @Test fun keepsCityClassificationWhenQuestTabIsOnlyPersistentNavigationText() {
+        val result = GameScreenClassifier.classify(
+            "Стройка Улучшите Лагерь Стрелков Наука Транспортный Завод " +
+                "Мир Герои Квесты Сумка Почта Альянс ЕЩЁ"
+        )
+        assertEquals("city", result.getString("category"))
+    }
+
+    @Test fun recognizesTheObservedDailyQuestTabFromLiveOcr() {
+        val result = GameScreenClassifier.classify(
+            "Квест Основной Суточный Активность Квест Альянса " +
+                "Пункты за Суточные Квесты 0 Время Сброса " +
+                "Помогите Союзникам 10 раз 10/10 Награда +5 Пкт " +
+                "Соберите Сталь 318744/6000 Награда +5 Пкт " +
+                "Улучшите Здание 0/1 Награда +5 Пкт"
+        )
+        assertEquals("quests", result.getString("category"))
+    }
+
     @Test fun leavesScarlettPurchaseOfferUnknown() {
         val result = GameScreenClassifier.classify(
             "Набор Скарлетт 3 дня Макс эффект Скорость строительства " +
