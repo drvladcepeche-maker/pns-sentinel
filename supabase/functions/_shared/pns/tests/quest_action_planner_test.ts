@@ -37,11 +37,28 @@ Deno.test("blocks duplicate IDs and invalid progress", () => {
   const plan = planDailyQuestActions([
     { quest_id: "q1", title: "A", current: 0, required: 1, recognized_operation: "upgrade" },
     { quest_id: "q1", title: "B", current: 0, required: 1, recognized_operation: "train" },
-    { quest_id: "q3", title: "C", current: 2, required: 1, recognized_operation: "gather" },
+    { quest_id: "q3", title: "C", current: -1, required: 1, recognized_operation: "gather" },
   ]);
   assertEquals("proposed", plan[0].disposition);
   assertEquals("blocked", plan[1].disposition);
   assertEquals("blocked", plan[2].disposition);
+});
+
+
+Deno.test("accepts over-target game progress as already complete", () => {
+  const plan = planDailyQuestActions([
+    { quest_id: "q1", title: "Обучите Боец x250", current: 810, required: 250, recognized_operation: "train" },
+    { quest_id: "q2", title: "Помогите Союзникам", current: 12, required: 10, recognized_operation: "alliance_help" },
+  ]);
+  assertEquals(["already_complete", "already_complete"], plan.map((x) => x.disposition));
+});
+
+Deno.test("blocks production stimulation even if a client mislabels it as collection", () => {
+  const plan = planDailyQuestActions([
+    { quest_id: "q1", title: "Стимулируйте Производство Ресурсного Здания", current: 0, required: 1, recognized_operation: "collect" },
+  ]);
+  assertEquals("blocked", plan[0].disposition);
+  assertEquals("production_stimulation_cost_not_reviewed", plan[0].reason);
 });
 
 Deno.test("validates exact observed quest row contract", () => {
