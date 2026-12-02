@@ -69,6 +69,10 @@ class DailyQuestPlannerTest {
             false,
             DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +5 Пкт купить пакет")
         )
+        assertEquals(
+            false,
+            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +50 Пкт")
+        )
     }
 
     @Test fun neverClaimsToHaveExecutedAnAction() {
