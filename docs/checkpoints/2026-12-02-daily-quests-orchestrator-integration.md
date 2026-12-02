@@ -169,3 +169,9 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Latest Operator UI commit: `9393b191097f3b6caf3f054d6487562460daf975`; live asset last-modified `2026-12-02 04:26:56 GMT`.
 - UI URL: `https://drvladcepeche-maker.github.io/psurvival-bot/operator/`.
 - Browser-authenticated button submission was not directly exercised in this session because the browser connector was unavailable. Its exact request body matches the deployed Orchestrator scenario and the tested scheduler payload.
+
+
+### Final Operator UI publication check
+- Operator UI latest branch commit: `18656ac316bf1209dffe4ec245dd78b8a4f5a1c9`.
+- Live GitHub Pages `operator/index.html` was fetched with cache bypass and verified to display the automatic 03:15 Europe/Moscow schedule, manual same-key launch, and fail-closed behavior. Live asset Last-Modified: `2026-12-02 04:30:42 GMT`.
+- Live `operator/app.js` was fetched and `node --check` passed. It uses deterministic Europe/Moscow date keys and the pinned `ensure_city` scenario.
