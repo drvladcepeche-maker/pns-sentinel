@@ -16,6 +16,17 @@ internal object DailyQuestPlanner {
         val targetText: String? = null,
     )
 
+    enum class QuestOperation { BUILD, UPGRADE, TRAIN, GATHER, ALLIANCE_HELP, UNKNOWN }
+    enum class ProgressState { COMPLETE, IN_PROGRESS, INVALID }
+
+    data class QuestRow(
+        val title: String,
+        val current: Long,
+        val required: Long,
+        val state: ProgressState,
+        val operation: QuestOperation,
+    )
+
     private val claimLabels = setOf("получить", "забрать", "claim")
     private val purchaseSignals = listOf(
         "руб", "₽", "купить", "покупка", "пакет", "набор", "vip",
@@ -62,6 +73,45 @@ internal object DailyQuestPlanner {
      * This avoids treating a red "Перейти" action or a resource/purchase offer
      * as a reward claim when Unity fails to OCR the gold button caption.
      */
+    /**
+     * Parses only OCR lines that contain both a recognizable task verb and a
+     * numeric current/required fraction. It never turns an unrecognized row
+     * into an executable operation.
+     */
+    fun parseQuestRows(ocrText: String): List<QuestRow> {
+        val progressPattern = Regex("""^(.+?)\\s*\\(?([0-9][0-9,]*)\\s*/\\s*([0-9][0-9,]*)\\)?\\s*$""")
+        return ocrText.lineSequence().mapNotNull { rawLine ->
+            val match = progressPattern.find(rawLine.trim()) ?: return@mapNotNull null
+            val title = match.groupValues[1].trim().trim('-', '•', ':')
+            val current = match.groupValues[2].replace(",", "").toLongOrNull()
+                ?: return@mapNotNull null
+            val required = match.groupValues[3].replace(",", "").toLongOrNull()
+                ?: return@mapNotNull null
+            if (title.isBlank() || required <= 0L || current < 0L) return@mapNotNull null
+            val normalized = normalize(title)
+            val operation = when {
+                listOf("помогите союзникам", "помощь альянсу", "help allies", "alliance help")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.ALLIANCE_HELP
+                listOf("соберите", "сбор ресурсов", "gather", "collect resources")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.GATHER
+                listOf("улучшите", "улучшение здания", "upgrade")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.UPGRADE
+                listOf("постройте", "строительство", "build")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.BUILD
+                listOf("обучите", "тренировка войск", "train troops")
+                    .any { normalized.contains(normalize(it)) } -> QuestOperation.TRAIN
+                else -> QuestOperation.UNKNOWN
+            }
+            QuestRow(
+                title = title,
+                current = current,
+                required = required,
+                state = if (current >= required) ProgressState.COMPLETE else ProgressState.IN_PROGRESS,
+                operation = operation
+            )
+        }.toList()
+    }
+
     fun isCompletedDailyPointReward(progressText: String, rewardLineText: String): Boolean {
         val progress = Regex("""([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)""")
             .find(progressText) ?: return false
