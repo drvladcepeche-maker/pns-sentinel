@@ -1,0 +1,45 @@
+package com.psurvival.worker
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class DailyQuestPlannerTest {
+    @Test fun requiresConfirmedQuestScreen() {
+        assertEquals(
+            DailyQuestPlanner.DecisionKind.OBSERVE_MORE,
+            DailyQuestPlanner.decide("city", "Получить", listOf("Получить")).kind
+        )
+    }
+
+    @Test fun identifiesOnlyAnExactUniqueClaimLabelAsCandidate() {
+        val result = DailyQuestPlanner.decide("quests", "Суточный квест 10/10", listOf("Получить"))
+        assertEquals(DailyQuestPlanner.DecisionKind.FREE_CLAIM_CANDIDATE, result.kind)
+        assertEquals("получить", result.targetText)
+    }
+
+    @Test fun refusesAmbiguousClaimTargets() {
+        assertEquals(
+            DailyQuestPlanner.DecisionKind.OBSERVE_MORE,
+            DailyQuestPlanner.decide("quests", "Квесты", listOf("Получить", "Получить")).kind
+        )
+    }
+
+    @Test fun blocksMonetizationContext() {
+        assertEquals(
+            DailyQuestPlanner.DecisionKind.BLOCKED,
+            DailyQuestPlanner.decide("quests", "Набор 449 рублей Получить", listOf("Получить")).kind
+        )
+    }
+
+    @Test fun blocksPotentialPremiumResourceContext() {
+        assertEquals(
+            DailyQuestPlanner.DecisionKind.BLOCKED,
+            DailyQuestPlanner.decide("quests", "Награда: ускорители Получить", listOf("Получить")).kind
+        )
+    }
+
+    @Test fun neverClaimsToHaveExecutedAnAction() {
+        val result = DailyQuestPlanner.decide("quests", "Суточный квест", listOf("Получить"))
+        assertEquals("candidate_requires_executor_verification", result.reason)
+    }
+}
