@@ -79,7 +79,7 @@ internal object DailyQuestPlanner {
      * into an executable operation.
      */
     fun parseQuestRows(ocrText: String): List<QuestRow> {
-        val progressPattern = Regex("""^(.+?)\\s*\\(?([0-9][0-9,]*)\\s*/\\s*([0-9][0-9,]*)\\)?\\s*$""")
+        val progressPattern = Regex("""^(.+?)\s*\(?([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)\)?\s*$""")
         return ocrText.lineSequence().mapNotNull { rawLine ->
             val match = progressPattern.find(rawLine.trim()) ?: return@mapNotNull null
             val title = match.groupValues[1].trim().trim('-', '•', ':')
