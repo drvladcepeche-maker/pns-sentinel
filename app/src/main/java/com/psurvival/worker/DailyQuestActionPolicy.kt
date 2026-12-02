@@ -66,7 +66,8 @@ internal object DailyQuestActionPolicy {
         observedScreenCategory: String,
         observedScreenText: String,
         observedOrdinaryResourceCost: JSONObject?,
-        observedAvailableResources: JSONObject?
+        observedAvailableResources: JSONObject?,
+        observedFreeActionProof: Boolean = false
     ): Decision {
         val operationName = intent.optString("operation").trim().lowercase(Locale.ROOT)
         val operation = operationByWireName[operationName]
