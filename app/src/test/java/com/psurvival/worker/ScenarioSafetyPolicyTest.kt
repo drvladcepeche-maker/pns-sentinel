@@ -26,7 +26,7 @@ class ScenarioSafetyPolicyTest {
     private fun dailyQuests(packageName: String = "com.global.ztmslg") = JSONArray()
         .put(step("launch_app", mapOf("package_name" to packageName)))
         .put(step("wait", mapOf("duration_ms" to 8_000)))
-        .put(step("assert_screen", mapOf("category" to "city")))
+        .put(step("ensure_city"))
         .put(step("tap_ocr_word", mapOf("text" to "Квесты")))
         .put(step("wait", mapOf("duration_ms" to 1_200)))
         .put(step("assert_screen", mapOf("category" to "quests")))
