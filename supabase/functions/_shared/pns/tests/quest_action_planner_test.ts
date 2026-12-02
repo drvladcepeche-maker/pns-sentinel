@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { planDailyQuestActions, type QuestObservation } from "../quest_action_planner.ts";
+import { planDailyQuestActions, validateQuestObservations, type QuestObservation } from "../quest_action_planner.ts";
 
 Deno.test("maps recognized daily quests to declarative gameplay intents", () => {
   const observations: QuestObservation[] = [
@@ -31,4 +31,18 @@ Deno.test("blocks duplicate IDs and invalid progress", () => {
   assertEquals("proposed", plan[0].disposition);
   assertEquals("blocked", plan[1].disposition);
   assertEquals("blocked", plan[2].disposition);
+});
+
+Deno.test("validates exact observed quest row contract", () => {
+  const valid = [{
+    quest_id: "daily-1",
+    title: "Улучшите Здание 1 раз(а)",
+    current: 0,
+    required: 1,
+    recognized_operation: "upgrade",
+  }];
+  assertEquals(true, validateQuestObservations(valid));
+  assertEquals(false, validateQuestObservations([...valid, { ...valid[0], extra: true }]));
+  assertEquals(false, validateQuestObservations([{ ...valid[0], recognized_operation: "buy_pack" }]));
+  assertEquals(false, validateQuestObservations("not-an-array"));
 });
