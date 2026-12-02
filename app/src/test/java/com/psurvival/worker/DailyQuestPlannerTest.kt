@@ -104,7 +104,7 @@ class DailyQuestPlannerTest {
 
     @Test fun recognizesFreeProductionCollectionAndExplicitlyBlocksPurchasesAndSpeedups() {
         val rows = DailyQuestPlanner.parseQuestRows(
-            "Стимулируйте Производство Ресурсного Здания 1 раз(а) (0/1)\\nКупите Ящик x1 (0/1)\\nСовершите покупку в Магазине Альянса 1 раз(а) (0/1)\\nУскорьте предметами на 180 мин. (0/180)"
+            "Стимулируйте Производство Ресурсного Здания 1 раз(а) (0/1)\nКупите Ящик x1 (0/1)\nСовершите покупку в Магазине Альянса 1 раз(а) (0/1)\nУскорьте предметами на 180 мин. (0/180)"
         )
         assertEquals(4, rows.size)
         assertEquals(DailyQuestPlanner.QuestOperation.COLLECT_PRODUCTION, rows[0].operation)
