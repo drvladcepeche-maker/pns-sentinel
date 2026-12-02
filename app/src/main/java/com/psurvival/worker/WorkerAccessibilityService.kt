@@ -286,6 +286,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("node_count", snapshot.optInt("node_count"))
                 .put("labels", snapshot.optJSONArray("labels") ?: JSONArray())
                 .put("screen_classification", snapshot.optJSONObject("screen_classification") ?: JSONObject())
+                .put("ordinary_resource_snapshot", snapshot.optJSONObject("ordinary_resource_snapshot") ?: JSONObject())
+                .put("ordinary_resource_snapshot_complete", snapshot.optBoolean("ordinary_resource_snapshot_complete", false))
             val sourceOcr = snapshot.optJSONObject("screenshot_ocr")
             if (sourceOcr != null) {
                 val ocr = JSONObject()
@@ -751,6 +753,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         }
         val screenClassification = GameScreenClassifier.classify(classifierText)
+        val resourceAmounts = if (ocr.optString("status") == "ok") DailyQuestResourceParser.parseExplicitAmounts(ocr.optString("text")) else null
 
         return JSONObject()
             .put("package_name", activePackage)
@@ -764,6 +767,8 @@ class WorkerAccessibilityService : AccessibilityService() {
             .put("labels", labels)
             .put("screenshot_ocr", ocr)
             .put("screen_classification", screenClassification)
+            .put("ordinary_resource_snapshot", resourceAmounts ?: JSONObject())
+            .put("ordinary_resource_snapshot_complete", DailyQuestResourceParser.hasAllOrdinaryResources(resourceAmounts))
             .put("note", if (labels.length() == 0 && ocr.optString("status") != "ok") {
                 "No accessibility labels and screenshot OCR unavailable; Unity-rendered UI may not be readable."
             } else "")
