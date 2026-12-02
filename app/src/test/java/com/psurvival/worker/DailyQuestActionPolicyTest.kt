@@ -55,7 +55,8 @@ class DailyQuestActionPolicyTest {
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
             evaluate(available = null).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
-            evaluate(available = JSONObject().put("food", 1000).put("wood", 500)).kind)
+            evaluate(available = JSONObject().put("food", 1000).put("wood", 500)
+                .put("steel", 200)).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
             evaluate(costs = JSONObject()).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.BLOCKED,
