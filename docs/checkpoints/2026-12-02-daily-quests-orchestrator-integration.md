@@ -188,3 +188,13 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - GitHub Actions: Android unit tests passed on commit `787a7e5c29c641df40837ecf5dd8102df5f4aec0`; Deno/type/unit validation passed on commit `1d4c9b896f72a9521eaefb705d5c6426dfb75f97`. A later combined validation/build run for the current branch head is in progress at the time of this checkpoint.
 - Production Orchestrator and installed Redmi 10C APK have NOT been changed by this development branch.
 - Remaining blocking work: Worker must submit live quest observations to Orchestrator, receive the declarative plan, resolve each operation to a verified UI adapter, parse current resource balances and exact costs from the live game screen, execute one action at a time, verify progress deltas, report per-quest outcomes and continue the plan. Real device tests are required before any release.
+
+
+### Orchestrator observation-to-plan connection
+
+- Android `PnsWorkerClient` now has a typed call to the enrolled-worker `plan_daily_quests` API.
+- The daily quest flow captures the live quest board, parses recognized rows, generates deterministic observation IDs from normalized titles, submits observations to the server planner, and includes the returned declarative plan in the task result.
+- `pns-worker` development source now exposes the same planner to authenticated enrolled Workers after token validation. The owner-authenticated Orchestrator route remains available for operator-side use.
+- GitHub Actions run `46812416644` for source commit `75d489a869902003e914ca6c4d122e2318edbf2c`: Android unit tests passed, debug APK built, Deno/type checks and server tests passed.
+- This connection is not live yet: the development `pns-worker` Edge Function is not deployed and the development APK is not installed on Redmi 10C. The current production Worker/APK remain unchanged.
+- The plan is currently returned and recorded only. The Worker does not yet execute the proposed building/research/training/gathering intents. No gameplay action was triggered by this branch.
