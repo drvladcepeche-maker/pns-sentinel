@@ -624,6 +624,7 @@ $("daily-quests-button").addEventListener("click", async () => {
       return;
     }
     const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
+    if (taskId) currentTaskId = taskId;
     setStatus("daily-quests-status", "Сценарий ежедневных квестов поставлен в очередь" +
       (taskId ? " (ID: " + taskId + ")" : "") + ". Worker выполнит его и отправит отчёт.");
   } catch {
