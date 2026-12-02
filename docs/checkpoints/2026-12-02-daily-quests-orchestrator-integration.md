@@ -198,3 +198,11 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - GitHub Actions run `46812416644` for source commit `75d489a869902003e914ca6c4d122e2318edbf2c`: Android unit tests passed, debug APK built, Deno/type checks and server tests passed.
 - This connection is not live yet: the development `pns-worker` Edge Function is not deployed and the development APK is not installed on Redmi 10C. The current production Worker/APK remain unchanged.
 - The plan is currently returned and recorded only. The Worker does not yet execute the proposed building/research/training/gathering intents. No gameplay action was triggered by this branch.
+
+
+### Explicit resource observation
+
+- Added Android `DailyQuestResourceParser` for explicitly labelled food, wood, steel and gas amounts. It rejects icon-only counters, multiple numeric values on one row, unknown formats and incomplete resource sets.
+- Added tests for labelled values, compact suffix arithmetic, ambiguous rows and missing resources.
+- `WorkerAccessibilityService.captureGameUiSnapshot` now attaches the parsed resource snapshot and a completeness flag to evidence. The parser does not authorize actions; a live adapter must still identify exact costs and compare them to a fresh complete balance immediately before dispatch.
+- CI for parser and evidence integration is running on the current development branch; no APK has been installed on the Redmi 10C and production remains unchanged.
