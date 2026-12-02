@@ -15,6 +15,7 @@ internal object DailyQuestActionPolicy {
     enum class Operation {
         START_BUILDING,
         UPGRADE_BUILDING,
+        RESEARCH_TECHNOLOGY,
         TRAIN_TROOPS,
         GATHER_RESOURCES,
         ALLIANCE_HELP,
@@ -34,6 +35,7 @@ internal object DailyQuestActionPolicy {
     private val operationByWireName = mapOf(
         "start_building" to Operation.START_BUILDING,
         "upgrade_building" to Operation.UPGRADE_BUILDING,
+        "research_technology" to Operation.RESEARCH_TECHNOLOGY,
         "train_troops" to Operation.TRAIN_TROOPS,
         "gather_resources" to Operation.GATHER_RESOURCES,
         "alliance_help" to Operation.ALLIANCE_HELP,
@@ -45,6 +47,7 @@ internal object DailyQuestActionPolicy {
     private val allowedScreens = mapOf(
         Operation.START_BUILDING to setOf("city", "building"),
         Operation.UPGRADE_BUILDING to setOf("city", "building"),
+        Operation.RESEARCH_TECHNOLOGY to setOf("city", "building"),
         Operation.TRAIN_TROOPS to setOf("city", "building"),
         Operation.GATHER_RESOURCES to setOf("map"),
         Operation.ALLIANCE_HELP to setOf("alliance"),
