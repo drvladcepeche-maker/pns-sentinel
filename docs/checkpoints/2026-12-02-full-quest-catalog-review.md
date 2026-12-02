@@ -2,7 +2,8 @@
 
 Date: 2026-12-02  
 Branch: `feat/pns-autonomous-daily-quest-engine-0.1`  
-Head: `2e454d9f0e07387dd1524671594bc150a3887fa7`  
+Code/test validation head: `2e454d9f0e07387dd1524671594bc150a3887fa7`  
+Checkpoint commit: `50ab5d0fab574908725fcf58b7ab51cb5624fe71`  
 Status: source review completed; scenario matrix committed; parser correction CI-validated; gameplay adapters still incomplete.
 
 ## Scope reviewed
