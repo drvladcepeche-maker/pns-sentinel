@@ -102,6 +102,20 @@ class DailyQuestPlannerTest {
         assertEquals(1, first.getJSONObject(0).getInt("required"))
     }
 
+    @Test fun recognizesFreeProductionCollectionAndExplicitlyBlocksPurchasesAndSpeedups() {
+        val rows = DailyQuestPlanner.parseQuestRows(
+            "Стимулируйте Производство Ресурсного Здания 1 раз(а) (0/1)\\nКупите Ящик x1 (0/1)\\nСовершите покупку в Магазине Альянса 1 раз(а) (0/1)\\nУскорьте предметами на 180 мин. (0/180)"
+        )
+        assertEquals(4, rows.size)
+        assertEquals(DailyQuestPlanner.QuestOperation.COLLECT_PRODUCTION, rows[0].operation)
+        assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, rows[1].operation)
+        assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, rows[2].operation)
+        assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, rows[3].operation)
+        val plan = DailyQuestPlanner.toOrchestratorObservations(rows)
+        assertEquals("collect", plan.getJSONObject(0).getString("recognized_operation"))
+        assertEquals("forbidden", plan.getJSONObject(1).getString("recognized_operation"))
+    }
+
     @Test fun leavesUnrecognizedQuestOperationNonExecutable() {
         val rows = DailyQuestPlanner.parseQuestRows("Проведите исследование (0/1)")
         assertEquals(1, rows.size)
