@@ -60,7 +60,7 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
       { type: "wait", duration_ms: 8000 },
-      { type: "assert_screen", category: "city" },
+      { type: "ensure_city" },
       { type: "tap_ocr_word", text: "Квесты" },
       { type: "wait", duration_ms: 1200 },
       { type: "assert_screen", category: "quests" },
