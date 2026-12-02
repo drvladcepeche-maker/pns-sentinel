@@ -10,8 +10,7 @@ async function db<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   if (!SUPABASE_URL || !SERVICE_KEY) throw new Error("server_not_configured");
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method, headers: { apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}`, "content-type": "application/json",
-      "accept-profile": "psurvival",
-      "content-profile": "psurvival", prefer: "return=representation" },
+      ...(method === "GET" ? { "accept-profile": "psurvival" } : { "content-profile": "psurvival" }), prefer: "return=representation" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const raw = await response.text();
