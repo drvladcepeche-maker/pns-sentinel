@@ -41,6 +41,17 @@ internal object DailyQuestActionPolicy {
         "collect_production" to Operation.COLLECT_PRODUCTION
     )
 
+    private val ordinaryResources = setOf("food", "wood", "steel", "gas")
+    private val allowedScreens = mapOf(
+        Operation.START_BUILDING to setOf("city", "building"),
+        Operation.UPGRADE_BUILDING to setOf("city", "building"),
+        Operation.TRAIN_TROOPS to setOf("city", "building"),
+        Operation.GATHER_RESOURCES to setOf("map"),
+        Operation.ALLIANCE_HELP to setOf("alliance"),
+        Operation.CLAIM_FREE_REWARD to setOf("quests"),
+        Operation.COLLECT_PRODUCTION to setOf("city", "building")
+    )
+
     private val forbiddenSignals = listOf(
         "purchase", "buy", "payment", "shop", "premium", "diamond",
         "алмаз", "преми", "покуп", "магазин", "донат", "ускорител",
@@ -50,7 +61,9 @@ internal object DailyQuestActionPolicy {
     fun evaluate(
         intent: JSONObject,
         observedScreenCategory: String,
-        observedScreenText: String
+        observedScreenText: String,
+        observedOrdinaryResourceCost: JSONObject?,
+        observedAvailableResources: JSONObject?
     ): Decision {
         val operationName = intent.optString("operation").trim().lowercase(Locale.ROOT)
         val operation = operationByWireName[operationName]
@@ -82,15 +95,26 @@ internal object DailyQuestActionPolicy {
         if (observedScreenCategory == "unknown" || observedScreenCategory.isBlank()) {
             return Decision(DecisionKind.NEEDS_OBSERVATION, "screen_not_classified")
         }
+        if (observedScreenCategory !in allowedScreens.getValue(operation)) {
+            return Decision(DecisionKind.NEEDS_OBSERVATION, "operation_not_supported_on_current_screen")
+        }
 
         val normalizedScreen = normalize(observedScreenText)
+        val normalizedTarget = normalize(target)
+        if (normalizedTarget.isBlank() || Regex("\\b" + Regex.escape(normalizedTarget) + "\\b")
+                .findAll(normalizedScreen).count() != 1
+        ) {
+            return Decision(DecisionKind.NEEDS_OBSERVATION, "target_not_uniquely_visible")
+        }
         if (forbiddenSignals.any { normalizedScreen.contains(normalize(it)) }) {
             return Decision(DecisionKind.BLOCKED, "forbidden_purchase_or_premium_context")
         }
 
-        val costs = intent.optJSONObject("ordinary_resource_cost")
+        // Cost and balance must come from the worker's fresh OCR observation,
+        // never from the Orchestrator payload.
+        val costs = observedOrdinaryResourceCost
             ?: return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_cost_not_fully_known")
-        val available = intent.optJSONObject("verified_available_resources")
+        val available = observedAvailableResources
             ?: return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_balance_not_verified")
         if (costs.length() == 0) {
             return Decision(DecisionKind.NEEDS_OBSERVATION, "empty_resource_cost_not_verified")
@@ -98,6 +122,9 @@ internal object DailyQuestActionPolicy {
 
         val keys = costs.keys().asSequence().toList()
         for (resource in keys) {
+            if (resource !in ordinaryResources) {
+                return Decision(DecisionKind.BLOCKED, "non_ordinary_resource_cost_forbidden")
+            }
             val cost = costs.optLong(resource, -1L)
             val balance = available.optLong(resource, -1L)
             if (cost < 0L || balance < 0L) {
@@ -106,10 +133,6 @@ internal object DailyQuestActionPolicy {
             if (balance < cost) {
                 return Decision(DecisionKind.BLOCKED, "insufficient_ordinary_resources")
             }
-        }
-
-        if (!intent.optBoolean("costs_verified", false)) {
-            return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_cost_not_verified")
         }
 
         return Decision(
