@@ -84,3 +84,12 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - The rejection is MIUI's shell-install verification path (WakePathChecker / PmInjector.installVerify), not an APK integrity failure. Device has 8.9 GB free in /data. Android logs confirm the user-restricted result.
 - Captured the actual daily quest screen on the Redmi 10C at 720x1650. It shows the selected `Суточный Квест` tab and two completed rows with `Награда: +5 Пкт` and gold `Получить` buttons: `Помогите Союзникам 10 раз(а) (10/10)` and `Соберите Сталь x6000 (318744/6000)`. Incomplete rows show red `Перейти` buttons. No claim button was tapped.
 - Remaining gates: obtain the device's required authorization for local APK installation (MIUI currently rejects shell installation), install and verify the signed build, then deploy the revised Orchestrator v5 contract after explicit production-deployment approval, submit a new task, and verify full task result/evidence plus fail-closed behavior.
+
+
+## Redmi 10C installation retry — success
+
+- Repeated the established temporary-directory installation route exactly: pushed the signed APK to `/data/local/tmp/pns-worker-current.apk`, then used `adb shell pm install -r /data/local/tmp/pns-worker-current.apk`.
+- Package Manager returned `Success` (exit code 0).
+- Pulled installed `base.apk` from the package manager path. Installed APK SHA-256 exactly matches signed release artifact: `fdb0448969d6bb323a43f93fac78566affecd18dd9cd537fe2f576b07e4f8936`.
+- Package metadata reports versionName `1.0.7-pns-orchestrator`, versionCode 8, lastUpdateTime `2026-12-02 06:31:55`. The version label is unchanged, but binary identity is proven by the exact hash match.
+- Foreground activity remains the PnS game. No task has yet been resubmitted after this installation. Need verify worker process/service heartbeat, then proceed to Orchestrator v5 deployment gate and full live scenario.
