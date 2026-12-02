@@ -15,8 +15,9 @@ class DailyQuestActionPolicyTest {
         screen: String = "building",
         text: String = "Данные здания Казармы",
         costs: JSONObject? = JSONObject().put("food", 100).put("wood", 50),
-        available: JSONObject? = JSONObject().put("food", 1000).put("wood", 500).put("steel", 200).put("gas", 100)
-    ) = DailyQuestActionPolicy.evaluate(value, screen, text, costs, available)
+        available: JSONObject? = JSONObject().put("food", 1000).put("wood", 500).put("steel", 200).put("gas", 100),
+        freeProof: Boolean = false
+    ) = DailyQuestActionPolicy.evaluate(value, screen, text, costs, available, freeProof)
 
     @Test fun allowsReviewedOperationAfterIndependentChecks() {
         val result = evaluate()
