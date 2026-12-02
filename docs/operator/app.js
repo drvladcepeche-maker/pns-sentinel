@@ -20,6 +20,8 @@ let countdownHandle = null;
 let issueBusy = false;
 let snapshotBusy = false;
 let snapshotSubmitted = false;
+let taskStatusBusy = false;
+const EXISTING_TASK_ID = "01d75c93-792a-4b06-b0e1-9422d1904cf5";
 
 function setStatus(id, message) {
   $(id).textContent = message;
@@ -158,6 +160,48 @@ async function operatorRequest(action, fields = {}) {
   );
   return { response, payload: await readJson(response) };
 }
+
+async function refreshExistingTaskStatus() {
+  if (!session || taskStatusBusy) return;
+  taskStatusBusy = true;
+  $("check-task-button").disabled = true;
+  setStatus("task-status", "Запрашиваю серверный статус существующей задачи…");
+  try {
+    const { response, payload } = await operatorRequest("get_task", {
+      task_id: EXISTING_TASK_ID,
+    });
+    if (response.status === 401) {
+      showLogin("Сессия недействительна. Войдите снова.");
+      return;
+    }
+    if (response.status === 404) {
+      setStatus("task-status", "Задача не найдена в доступной очереди PnS (404). Новую не создаю.");
+      return;
+    }
+    if (!response.ok || payload.ok !== true || !payload.task) {
+      setStatus("task-status", "Не удалось получить серверный статус (HTTP " + response.status + ").");
+      return;
+    }
+    const task = payload.task;
+    const parts = [
+      "ID: " + task.id,
+      "Статус: " + task.status,
+      "Попытки: " + task.attempts + "/" + task.max_attempts,
+      task.started_at ? "Старт: " + task.started_at : "",
+      task.finished_at ? "Завершение: " + task.finished_at : "",
+      task.last_error ? "Ошибка: " + task.last_error : "",
+      task.result ? "Результат: " + JSON.stringify(task.result).slice(0, 1800) : "Результат Worker пока отсутствует.",
+    ].filter(Boolean);
+    setStatus("task-status", parts.join("\\n"));
+  } catch {
+    setStatus("task-status", "Связь прервана; серверный статус не подтверждён.");
+  } finally {
+    taskStatusBusy = false;
+    $("check-task-button").disabled = !session;
+  }
+}
+$("check-task-button").addEventListener("click", refreshExistingTaskStatus);
+
 async function establishRecoverySession(href) {
   const callback = parseRecoveryCallback(href);
   const cleanUrl = cleanRecoveryCallbackUrl(href);
@@ -312,6 +356,7 @@ $("login-form").addEventListener("submit", async (event) => {
       return;
     }
     showOperator(session.email);
+    await refreshExistingTaskStatus();
   } catch {
     showLogin("Ошибка соединения. Проверьте сеть и повторите вход.");
   } finally {
