@@ -136,3 +136,36 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 
 - Bumped Android package metadata to versionCode `10`, versionName `1.0.9-pns-daily-quests-repeat-safe` so the city-normalization change installs as a clear in-place upgrade over 1.0.8.
 - Latest source head after this version bump: `2bf8bc6fb0ac55f61790678d40e1ef7ae0a2d466`. CI is expected to build the signed APK from the final source head; do not install an artifact from an earlier commit.
+
+
+## Repeat-safe release 1.0.9 and automatic daily scheduling — VERIFIED
+
+### Android release and runtime
+- Source head: `ed20e23ee24aa0cbad164e4f1caa9a6a36f9a914`.
+- Signed Android build workflow `46808549510` completed successfully; Android unit tests passed; OCR model packaging verification passed; artifact `15569624766`.
+- Validation workflow `46808549521` completed successfully.
+- Release versionCode `10`, versionName `1.0.9-pns-daily-quests-repeat-safe`.
+- Signed APK SHA-256: `93985c9e1d834995ed826260c592ef055192bd0815c4702ee581cac3441d76be`.
+- Installed with `adb push` to `/data/local/tmp/pns-worker-current.apk` followed by `adb shell pm install -r`. The installed base.apk SHA-256 exactly matches the release. Android reports versionCode 10 / versionName 1.0.9.
+- AccessibilityService is enabled and bound after update. Shell install permission was restored to its prior `default` app-op after installation.
+- PnS Orchestrator deployed as version 8 with `ensure_city` in the pinned daily-quests scenario. Deployment bundle SHA-256: `ee1d61aa30aa1c0d470ba9823b1aebf36106cb1446ffc8fa88b0333cb6829912`.
+- Worker registry capabilities reconciled to the actual scenario set; removed stale `shooter_camp_roundtrip`. Worker remains enabled, unrevoked, heartbeat current.
+
+### Repeat-run and no-reward validation
+- First successful reward collection remains task `71bee06e-8700-4ea9-98d2-8878b84e197b`: status succeeded, 11 steps, one verified claim action collected the two +5 Pkt rewards; points rose 0 -> 10. No purchases or premium resource use.
+- No-claim test from city: task `80b61881-2523-4cdc-846a-a44038643cab`, succeeded, 11 steps, 0 claims. It left the game on the daily quest tab.
+- Immediate second no-claim run from the already-open daily quest tab: task `2808c44b-141a-4280-b001-8fbfb7020a72`, succeeded, 11 steps, 0 claims. Evidence sequence explicitly shows quests -> city -> city -> quests -> quests, proving `ensure_city` detected the preserved quest screen, used Back, re-verified city, and reopened the daily tab.
+- Automatic-scheduler payload smoke test: task `a9e3cefe-2740-45e3-acb7-f6bf2cbb7cbd`, succeeded, 11 steps, 0 claims. Repeating the same `pns_create_task` call returned the same task with `created=false`; no duplicate was inserted.
+
+### Automatic daily task creation
+- Added active Supabase Cron job `pns-daily-quests-redmi10c-0315-moscow`, job ID 5, schedule `15 0 * * *` UTC = 03:15 Europe/Moscow.
+- Timing is based on the Redmi 10C game countdown observed in the daily screen: reset at approximately 03:00 Europe/Moscow; job runs 15 minutes later.
+- The job calls `psurvival.pns_create_task` for the exact Orchestrator v8 `daily_quests` payload, priority 50, max_attempts 1. It only enqueues while the PnS owner is active and an enabled, unrevoked worker exists. If the phone is temporarily offline, the queued task remains available for the worker when it reconnects.
+- Deterministic idempotency key shared with Operator UI: `pns-daily-quests-redmi10c-YYYY-MM-DD`, using the Europe/Moscow calendar date. Manual button and scheduled creation therefore converge on the same task and cannot create a duplicate for the same date.
+- The exact cron payload was executed twice manually as a smoke test: first call `created=true`, second `created=false`, same task ID. The resulting no-claim run succeeded.
+
+### Operator UI
+- Operator UI branch updated to use the deterministic Europe/Moscow date key, the exact `ensure_city` scenario, and non-stale task state. JS syntax checked on the live GitHub Pages asset.
+- Latest Operator UI commit: `9393b191097f3b6caf3f054d6487562460daf975`; live asset last-modified `2026-12-02 04:26:56 GMT`.
+- UI URL: `https://drvladcepeche-maker.github.io/psurvival-bot/operator/`.
+- Browser-authenticated button submission was not directly exercised in this session because the browser connector was unavailable. Its exact request body matches the deployed Orchestrator scenario and the tested scheduler payload.
