@@ -612,7 +612,7 @@ $("daily-quests-button").addEventListener("click", async () => {
           steps: [
             { type: "launch_app", package_name: "com.global.ztmslg" },
             { type: "wait", duration_ms: 8000 },
-            { type: "assert_screen", category: "city" },
+            { type: "ensure_city" },
             { type: "tap_ocr_word", text: "Квесты" },
             { type: "wait", duration_ms: 1200 },
             { type: "assert_screen", category: "quests" },
