@@ -23,7 +23,7 @@ internal object DailyQuestPlanner {
     )
     private val premiumSignals = listOf(
         "ускорител", "ускорение", "энерг", "вынослив", "алмаз",
-        "редк", "преми", "ресурс", "золот"
+        "редк", "преми", "золот"
     )
 
     fun decide(screenCategory: String, ocrText: String, visibleLabels: List<String>): Decision {
