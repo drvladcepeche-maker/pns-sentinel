@@ -71,3 +71,16 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - The manually opened daily tab is currently displayed on the Redmi 10C. No claim button has been tapped during this analysis.
 - Follow-up verification found a Kotlin compile error in the new OCR line grouping (local `words` name shadowed the line-word collection). Renamed the OCR array and line item collection; corrected the progress/reward regex to require exactly `Награда: +5 Пкт`; added regression tests for city screens with the persistent `Квесты` nav label, the live daily-tab OCR, completed versus incomplete rows, and altered reward amounts.
 - Server/type validation for the updated branch passed. The signed APK and Android test workflows for commit `4a1f4783236c2d1bf7111197f64832564172fa44` are running; previous Android build failure was the compile error above, not a device-side issue. Do not install or deploy until the latest CI result is green.
+
+
+## 2026-12-02 signed build and Redmi 10C install gate
+
+- Latest integration head: `460ba284af40252f875c757d1e3244ff42910a25`.
+- GitHub Actions run `46799296533` (Signed Android worker APK) completed with conclusion `success`; signed job `143181299287` completed successfully.
+- Validation workflow run `46799296556` completed with conclusion `success`.
+- Signed artifact `15565603191` downloaded and ZIP integrity verified. Extracted `app-release.apk` size: 31,226,882 bytes; SHA-256: `fdb0448969d6bb323a43f93fac78566affecd18dd9cd537fe2f576b07e4f8936`.
+- APK transferred to Debian host and pushed to Redmi 10C at `/data/local/tmp/pns-worker-current.apk`. Device-side file size matches 31,226,882 bytes.
+- Attempted the established local install command `cmd package install -r --user 0`. MIUI PackageInstallerSession reports `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`; install session remained pending until timeout. The installed worker remains version `1.0.7-pns-orchestrator`, versionCode 8. New APK is not yet installed. No app data was cleared or package uninstalled.
+- The rejection is MIUI's shell-install verification path (WakePathChecker / PmInjector.installVerify), not an APK integrity failure. Device has 8.9 GB free in /data. Android logs confirm the user-restricted result.
+- Captured the actual daily quest screen on the Redmi 10C at 720x1650. It shows the selected `Суточный Квест` tab and two completed rows with `Награда: +5 Пкт` and gold `Получить` buttons: `Помогите Союзникам 10 раз(а) (10/10)` and `Соберите Сталь x6000 (318744/6000)`. Incomplete rows show red `Перейти` buttons. No claim button was tapped.
+- Remaining gates: obtain the device's required authorization for local APK installation (MIUI currently rejects shell installation), install and verify the signed build, then deploy the revised Orchestrator v5 contract after explicit production-deployment approval, submit a new task, and verify full task result/evidence plus fail-closed behavior.
