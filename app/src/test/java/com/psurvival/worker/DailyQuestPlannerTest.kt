@@ -48,6 +48,29 @@ class DailyQuestPlannerTest {
         assertEquals(DailyQuestPlanner.DecisionKind.FREE_CLAIM_CANDIDATE, result.kind)
     }
 
+    @Test fun permitsOnlyCompletedDailyRowsWithExplicitFivePointReward() {
+        assertEquals(
+            true,
+            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +5 Пкт")
+        )
+        assertEquals(
+            true,
+            DailyQuestPlanner.isCompletedDailyPointReward("(318744/6000)", "Награда: +5 Пкт")
+        )
+        assertEquals(
+            false,
+            DailyQuestPlanner.isCompletedDailyPointReward("(0/1)", "Награда: +5 Пкт")
+        )
+        assertEquals(
+            false,
+            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: 5 ускорителей")
+        )
+        assertEquals(
+            false,
+            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +5 Пкт купить пакет")
+        )
+    }
+
     @Test fun neverClaimsToHaveExecutedAnAction() {
         val result = DailyQuestPlanner.decide("quests", "Суточный квест", listOf("Получить"))
         assertEquals("candidate_requires_executor_verification", result.reason)
