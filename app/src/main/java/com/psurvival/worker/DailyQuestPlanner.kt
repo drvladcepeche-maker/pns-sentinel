@@ -63,7 +63,7 @@ internal object DailyQuestPlanner {
      * as a reward claim when Unity fails to OCR the gold button caption.
      */
     fun isCompletedDailyPointReward(progressText: String, rewardLineText: String): Boolean {
-        val progress = Regex("""([0-9][0-9,]*)\\s*/\\s*([0-9][0-9,]*)""")
+        val progress = Regex("""([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)""")
             .find(progressText) ?: return false
         val current = progress.groupValues[1].replace(",", "").toLongOrNull() ?: return false
         val required = progress.groupValues[2].replace(",", "").toLongOrNull() ?: return false
