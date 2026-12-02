@@ -38,6 +38,16 @@ class DailyQuestPlannerTest {
         )
     }
 
+
+    @Test fun permitsOrdinaryFreeResourceRewards() {
+        val result = DailyQuestPlanner.decide(
+            "quests",
+            "Награда: дерево и еда Получить",
+            listOf("Получить")
+        )
+        assertEquals(DailyQuestPlanner.DecisionKind.FREE_CLAIM_CANDIDATE, result.kind)
+    }
+
     @Test fun neverClaimsToHaveExecutedAnAction() {
         val result = DailyQuestPlanner.decide("quests", "Суточный квест", listOf("Получить"))
         assertEquals("candidate_requires_executor_verification", result.reason)
