@@ -75,6 +75,25 @@ class DailyQuestPlannerTest {
         )
     }
 
+    @Test fun parsesRecognizedQuestRowsAndCurrentProgress() {
+        val rows = DailyQuestPlanner.parseQuestRows(
+            "Помогите Союзникам 10 раз(а) (3/10)\\nСоберите Сталь x6000 (1200/6000)\\nУлучшите здание (1/1)"
+        )
+        assertEquals(3, rows.size)
+        assertEquals(DailyQuestPlanner.QuestOperation.ALLIANCE_HELP, rows[0].operation)
+        assertEquals(3L, rows[0].current)
+        assertEquals(DailyQuestPlanner.ProgressState.IN_PROGRESS, rows[0].state)
+        assertEquals(DailyQuestPlanner.QuestOperation.GATHER, rows[1].operation)
+        assertEquals(DailyQuestPlanner.QuestOperation.UPGRADE, rows[2].operation)
+        assertEquals(DailyQuestPlanner.ProgressState.COMPLETE, rows[2].state)
+    }
+
+    @Test fun leavesUnrecognizedQuestOperationNonExecutable() {
+        val rows = DailyQuestPlanner.parseQuestRows("Проведите исследование (0/1)")
+        assertEquals(1, rows.size)
+        assertEquals(DailyQuestPlanner.QuestOperation.UNKNOWN, rows.single().operation)
+    }
+
     @Test fun neverClaimsToHaveExecutedAnAction() {
         val result = DailyQuestPlanner.decide("quests", "Суточный квест", listOf("Получить"))
         assertEquals("candidate_requires_executor_verification", result.reason)
