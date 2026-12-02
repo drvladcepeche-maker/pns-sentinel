@@ -288,6 +288,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("screen_classification", snapshot.optJSONObject("screen_classification") ?: JSONObject())
                 .put("ordinary_resource_snapshot", snapshot.optJSONObject("ordinary_resource_snapshot") ?: JSONObject())
                 .put("ordinary_resource_snapshot_complete", snapshot.optBoolean("ordinary_resource_snapshot_complete", false))
+                .put("ordinary_resource_cost_snapshot", snapshot.optJSONObject("ordinary_resource_cost_snapshot") ?: JSONObject())
+                .put("ordinary_resource_cost_snapshot_complete", snapshot.optBoolean("ordinary_resource_cost_snapshot_complete", false))
             val sourceOcr = snapshot.optJSONObject("screenshot_ocr")
             if (sourceOcr != null) {
                 val ocr = JSONObject()
@@ -723,6 +725,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             root.recycle()
         }
 
+        var ordinaryResourceCosts: JSONObject? = null
         val ocr = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             JSONObject()
                 .put("status", "unsupported")
@@ -733,7 +736,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val bitmap = captureGameScreenshot()
                 try {
                     requireSelectedGameForeground()
-                    recognizeScreenshot(bitmap)
+                    val recognized = recognizeScreenshot(bitmap)
+                    ordinaryResourceCosts = DailyQuestVisualResourceParser.parseBuildingCosts(bitmap, recognized)
+                    recognized
                 } finally {
                     bitmap.recycle()
                 }
@@ -773,6 +778,8 @@ class WorkerAccessibilityService : AccessibilityService() {
             .put("screen_classification", screenClassification)
             .put("ordinary_resource_snapshot", resourceAmounts ?: JSONObject())
             .put("ordinary_resource_snapshot_complete", DailyQuestResourceParser.hasAllOrdinaryResources(resourceAmounts))
+            .put("ordinary_resource_cost_snapshot", ordinaryResourceCosts ?: JSONObject())
+            .put("ordinary_resource_cost_snapshot_complete", ordinaryResourceCosts != null)
             .put("note", if (labels.length() == 0 && ocr.optString("status") != "ok") {
                 "No accessibility labels and screenshot OCR unavailable; Unity-rendered UI may not be readable."
             } else "")
