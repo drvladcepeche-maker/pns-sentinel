@@ -119,3 +119,14 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Evidence is stored in `psurvival.pns_task_evidence` as UI/OCR snapshots with SHA-256. Task event history includes queued, claimed, heartbeat and succeeded.
 - Safe failed attempts before the final run are retained in the audit trail; they did not spend currency or resources. A one-time game promotion was dismissed with Back before the successful run.
 - The successful test task was inserted through the database task-creation RPC with the exact v6 preset payload because the operator UI session was not available to this automation session. The production Orchestrator preset itself is deployed and the worker enforced its pinned scenario contract. Next integration check: create a task from the operator UI and confirm the same payload path end-to-end.
+
+
+## Repeat-run hardening — existing quest-screen normalization
+
+- A second daily scenario was run against the already-completed daily screen (daily points=10; every remaining row had progress 0/N). It safely stopped before any claim, but the first city assertion rejected the already-open quests screen. This exposed a repeat-run issue: the game can preserve its last screen between daily runs.
+- Verified on Redmi 10C that Android Back from the daily quest tab returns directly to the city screen. No game action other than navigation was performed.
+- Added a pinned `ensure_city` step to the reviewed daily scenario and Android safety policy. It captures and classifies the current screen; if already city it continues, if quests it performs one Back and requires a fresh city classification, and for any other/unknown screen it fails closed. It never taps a game reward or purchase.
+- Updated operator UI's task payload to use `ensure_city` and to include the reviewed `Суточный` tab selection. GitHub Pages live JS was fetched after deployment and its syntax checked; it contains the revised `Суточный` navigation.
+- Integration branch updates: worker, Android pinned safety policy, unit test and Orchestrator scenario. Latest integration head at this checkpoint update: `d6642927d70fdfbfe542b0f10c5fc7acdd5ead45`. GitHub Actions signed APK and validation runs are in progress for this head.
+- Operator UI branch update: `db9481d86fb74a7803b8ebaf663bcbb71b3f6927`; preceding fix `faf8f505b85b94d5269ad647b38a630610206baf`. Browser authenticated submission remains unverified because the browser connector is unavailable in this session.
+- Safety test task `390c20e6-cb00-41a4-ab17-7fb328237e1d` stopped at the city guard with `actual=quests`, before any tap or claim. This is evidence of fail-closed behavior, not a passing no-claim completion. The new `ensure_city` step addresses the repeat-run condition; rerun this test after the new APK and Orchestrator scenario are deployed.
