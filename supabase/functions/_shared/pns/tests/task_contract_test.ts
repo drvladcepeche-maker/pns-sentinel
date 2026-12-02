@@ -19,7 +19,7 @@ function requestFor(scenarioName: PnsScenarioName) {
       schema_version: 1,
       game_package: gamePackage,
       scenario_name: scenarioName,
-      safety_class: "read_only",
+      safety_class: scenarioName === "daily_quests" ? "bounded_claims" : "read_only",
       steps,
     },
   };
@@ -39,6 +39,19 @@ Deno.test("quests task uses the actual in-game menu selector", () => {
     text: "Квесты",
   });
   assertEquals(validatePnsTaskCreate(request).ok, true);
+});
+
+
+Deno.test("daily quests is the only bounded-claims scenario", () => {
+  const request = requestFor("daily_quests");
+  assertEquals(request.payload.safety_class, "bounded_claims");
+  assertEquals(request.payload.steps?.[6], {
+    type: "daily_quest_claims",
+    max_claims: 5,
+  });
+  assertEquals(validatePnsTaskCreate(request).ok, true);
+  request.payload.safety_class = "read_only" as never;
+  assertEquals(validatePnsTaskCreate(request).ok, false);
 });
 
 Deno.test("unknown task types fail closed", () => {
@@ -74,7 +87,7 @@ Deno.test("state-changing tasks are rejected", () => {
   assertEquals(result.ok, false);
   if (!result.ok) {
     assertEquals(
-      result.errors.some((e) => e.code === "safety_class_not_allowed"),
+      result.errors.some((e) => e.code === "safety_class_not_allowed" || e.code === "safety_class_not_allowed"),
       true,
     );
   }
