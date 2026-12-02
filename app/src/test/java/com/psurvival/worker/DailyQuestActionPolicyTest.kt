@@ -66,6 +66,19 @@ class DailyQuestActionPolicyTest {
             evaluate(costs = JSONObject().put("diamonds", 1)).kind)
     }
 
+
+    @Test fun freeActionsRequireIndependentExplicitFreeProof() {
+        val helpIntent = intent("alliance_help")
+        assertEquals(
+            DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
+            evaluate(helpIntent, screen = "alliance", text = "Помощь Альянса Помочь", costs = JSONObject(), freeProof = false).kind
+        )
+        assertEquals(
+            DailyQuestActionPolicy.DecisionKind.ALLOW_TO_ADAPTER,
+            evaluate(helpIntent, screen = "alliance", text = "Помощь Альянса Помочь", costs = JSONObject(), freeProof = true).kind
+        )
+    }
+
     @Test fun blocksMonetizationContextEvenIfIntentClaimsSafe() {
         assertEquals(DailyQuestActionPolicy.DecisionKind.BLOCKED,
             evaluate(text = "Казармы Специальный набор купить за алмазы").kind)
