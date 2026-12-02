@@ -79,14 +79,18 @@ internal object DailyQuestPlanner {
      * into an executable operation.
      */
     fun parseQuestRows(ocrText: String): List<QuestRow> {
-        val progressPattern = Regex("""^(.+?)\s*\(?([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)\)?\s*$""")
         return ocrText.lineSequence().mapNotNull { rawLine ->
-            val match = progressPattern.find(rawLine.trim()) ?: return@mapNotNull null
-            val title = match.groupValues[1].trim().trim('-', '•', ':')
-            val current = match.groupValues[2].replace(",", "").toLongOrNull()
+            val line = rawLine.trim()
+            val open = line.lastIndexOf('(')
+            val close = line.lastIndexOf(')')
+            if (open <= 0 || close <= open) return@mapNotNull null
+            val fraction = line.substring(open + 1, close).trim().split('/')
+            if (fraction.size != 2) return@mapNotNull null
+            val current = fraction[0].trim().replace(",", "").toLongOrNull()
                 ?: return@mapNotNull null
-            val required = match.groupValues[3].replace(",", "").toLongOrNull()
+            val required = fraction[1].trim().replace(",", "").toLongOrNull()
                 ?: return@mapNotNull null
+            val title = line.substring(0, open).trim().trim('-', '•', ':')
             if (title.isBlank() || required <= 0L || current < 0L) return@mapNotNull null
             val normalized = normalize(title)
             val operation = when {
