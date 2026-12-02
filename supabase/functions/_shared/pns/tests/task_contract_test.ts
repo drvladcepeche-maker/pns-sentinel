@@ -19,7 +19,7 @@ function requestFor(scenarioName: PnsScenarioName) {
       schema_version: 1,
       game_package: gamePackage,
       scenario_name: scenarioName,
-      safety_class: scenarioName === "daily_quests" ? "bounded_claims" : "read_only",
+      safety_class: SCENARIOS[scenarioName].safety,
       steps,
     },
   };
@@ -56,6 +56,18 @@ Deno.test("daily quests is the only bounded-claims scenario", () => {
   assertEquals(validatePnsTaskCreate(request).ok, true);
   request.payload.safety_class = "read_only" as never;
   assertEquals(validatePnsTaskCreate(request).ok, false);
+});
+
+
+Deno.test("autonomous daily quests has its own execution safety class and task type", () => {
+  const request = requestFor("daily_quests_autonomous");
+  assertEquals(request.task_type, "execute_daily_quests_autonomous");
+  assertEquals(request.payload.safety_class, "quest_execution");
+  assertEquals(request.payload.steps?.[9], {
+    type: "daily_quest_autonomous",
+    max_actions: 12,
+  });
+  assertEquals(validatePnsTaskCreate(request).ok, true);
 });
 
 Deno.test("unknown task types fail closed", () => {
