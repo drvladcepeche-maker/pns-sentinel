@@ -138,6 +138,24 @@ A successful task status means the worker completed the orchestration protocol; 
 - Power-ranking praise, alliance help and Supply Warehouse claims are not automatically free just because they sound social/reward-like. Verify exact control, currency and side effects before enabling.
 - Do not infer that a claim is free from its label alone.
 
+
+### Confirmed client UI mechanics from the extracted APK
+
+The following is static client-source evidence used to design UI adapters. It is not a game API and does not authorize bypassing the UI.
+
+- **Building upgrade:** the normal `btnUpgrade` handler calls the ordinary building-upgrade request. The separate `btnNowUpgrade` path calculates crystal cost and can open a crystal confirmation. The adapter must use only the normal upgrade control after fresh cost/queue checks; it must never use the instant-upgrade control.
+- **Building cost panel:** the panel renders a `Требуемые материалы` section from the building-level cost table and separately checks resource sufficiency. A zero-cost row is not enough by itself to prove that all costs are known; the adapter must account for every visible resource row and reject unidentified icons.
+- **Technology research:** the research panel has distinct normal research, instant research, free, and speed controls. Only the normal research control is eligible; instant/speed paths remain forbidden.
+- **Troop training:** the normal `BtnTrain` path checks the selected quantity and resource sufficiency, then starts the normal recruitment queue. If resources are insufficient it opens a resource-shortage flow, which the Worker must not follow. `BtnTrainAtOnce` explicitly checks crystal cost and opens a purchase confirmation, so it is forbidden.
+- **Training quantity:** the client initially selects the maximum trainable quantity (or a guide-provided quantity), not necessarily the quest's remaining requirement. The adapter must set the exact remaining quantity and verify it before dispatch.
+- **Troop type mapping:** the client maps soldier type 1 to Fighter/Infantry, type 2 to Shooter, type 3 to Rider/Cavalry, and type 4 to Transport. Preserve this mapping; never assume the order shown in the daily quest list is the internal type order.
+- **Training resource types:** the client cost calculation maps resource type 1 to food, 2 to wood, 4 to mine/steel, 5 to gold/gas, and 9 to an item. Any type 9 item cost is a consumable and blocks the action. Unknown resource types block the action.
+- **Research and training queues:** if the relevant queue is already active, observe its exact target and remaining time. Do not start a second action or accelerate the existing one.
+
+### Current live building-panel observation (Redmi 10C, 2026-12-02)
+
+The building guide led to a highlighted Recruitment Base at level 6. Selecting it exposed a normal upgrade panel showing level 6 → 7, a required-materials section with a wood icon and value 0, and two distinct controls: a normal timed upgrade and a separate immediate-upgrade control with a diamond icon. The quest tracker simultaneously described upgrading the Shooter Camp to level 16. The target identity therefore did not match strongly enough to dispatch an upgrade. No upgrade confirmation was pressed and no resources were intentionally spent during this inspection.
+
 ## Identity, evidence and retry rules
 
 - Prefer canonical APK quest IDs where exact task identity and numeric goal agree.
