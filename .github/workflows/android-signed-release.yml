@@ -54,6 +54,9 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/android-signing.jks"
           test -s "$RUNNER_TEMP/android-signing.jks"
 
+      - name: Run Android worker unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build and sign release APK
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/android-signing.jks
