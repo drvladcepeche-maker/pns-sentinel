@@ -1,14 +1,12 @@
 package com.psurvival.worker
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class DailyQuestPlannerTest {
     @Test fun requiresConfirmedQuestScreen() {
-        assertEquals(
-            DailyQuestPlanner.DecisionKind.OBSERVE_MORE,
-            DailyQuestPlanner.decide("city", "Получить", listOf("Получить")).kind
-        )
+        assertEquals(DailyQuestPlanner.DecisionKind.OBSERVE_MORE, DailyQuestPlanner.decide("city", "Получить", listOf("Получить")).kind)
     }
 
     @Test fun identifiesOnlyAnExactUniqueClaimLabelAsCandidate() {
@@ -18,67 +16,33 @@ class DailyQuestPlannerTest {
     }
 
     @Test fun refusesAmbiguousClaimTargets() {
-        assertEquals(
-            DailyQuestPlanner.DecisionKind.OBSERVE_MORE,
-            DailyQuestPlanner.decide("quests", "Квесты", listOf("Получить", "Получить")).kind
-        )
+        assertEquals(DailyQuestPlanner.DecisionKind.OBSERVE_MORE, DailyQuestPlanner.decide("quests", "Квесты", listOf("Получить", "Получить")).kind)
     }
 
     @Test fun blocksMonetizationContext() {
-        assertEquals(
-            DailyQuestPlanner.DecisionKind.BLOCKED,
-            DailyQuestPlanner.decide("quests", "Набор 449 рублей Получить", listOf("Получить")).kind
-        )
+        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Набор 449 рублей Получить", listOf("Получить")).kind)
     }
 
     @Test fun blocksPotentialPremiumResourceContext() {
-        assertEquals(
-            DailyQuestPlanner.DecisionKind.BLOCKED,
-            DailyQuestPlanner.decide("quests", "Награда: ускорители Получить", listOf("Получить")).kind
-        )
+        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Награда: ускорители Получить", listOf("Получить")).kind)
     }
 
-
     @Test fun permitsOrdinaryFreeResourceRewards() {
-        val result = DailyQuestPlanner.decide(
-            "quests",
-            "Награда: дерево и еда Получить",
-            listOf("Получить")
-        )
+        val result = DailyQuestPlanner.decide("quests", "Награда: дерево и еда Получить", listOf("Получить"))
         assertEquals(DailyQuestPlanner.DecisionKind.FREE_CLAIM_CANDIDATE, result.kind)
     }
 
     @Test fun permitsOnlyCompletedDailyRowsWithExplicitFivePointReward() {
-        assertEquals(
-            true,
-            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +5 Пкт")
-        )
-        assertEquals(
-            true,
-            DailyQuestPlanner.isCompletedDailyPointReward("(318744/6000)", "Награда: +5 Пкт")
-        )
-        assertEquals(
-            false,
-            DailyQuestPlanner.isCompletedDailyPointReward("(0/1)", "Награда: +5 Пкт")
-        )
-        assertEquals(
-            false,
-            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: 5 ускорителей")
-        )
-        assertEquals(
-            false,
-            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +5 Пкт купить пакет")
-        )
-        assertEquals(
-            false,
-            DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +50 Пкт")
-        )
+        assertEquals(true, DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +5 Пкт"))
+        assertEquals(true, DailyQuestPlanner.isCompletedDailyPointReward("(318744/6000)", "Награда: +5 Пкт"))
+        assertEquals(false, DailyQuestPlanner.isCompletedDailyPointReward("(0/1)", "Награда: +5 Пкт"))
+        assertEquals(false, DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: 5 ускорителей"))
+        assertEquals(false, DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +5 Пкт купить пакет"))
+        assertEquals(false, DailyQuestPlanner.isCompletedDailyPointReward("(10/10)", "Награда: +50 Пкт"))
     }
 
     @Test fun parsesRecognizedQuestRowsAndCurrentProgress() {
-        val rows = DailyQuestPlanner.parseQuestRows(
-            "Помогите Союзникам 10 раз(а) (3/10)\nСоберите Сталь x6000 (1200/6000)\nУлучшите Здание 1 раз(а) (0/1)\nУлучшите Технологию 1 раз(а) (0/1)"
-        )
+        val rows = DailyQuestPlanner.parseQuestRows("Помогите Союзникам 10 раз(а) (3/10)\nСоберите Сталь x6000 (1200/6000)\nУлучшите Здание 1 раз(а) (0/1)\nУлучшите Технологию 1 раз(а) (0/1)")
         assertEquals(4, rows.size)
         assertEquals(DailyQuestPlanner.QuestOperation.ALLIANCE_HELP, rows[0].operation)
         assertEquals(3L, rows[0].current)
@@ -102,18 +66,27 @@ class DailyQuestPlannerTest {
         assertEquals(1, first.getJSONObject(0).getInt("required"))
     }
 
-    @Test fun recognizesFreeProductionCollectionAndExplicitlyBlocksPurchasesAndSpeedups() {
-        val rows = DailyQuestPlanner.parseQuestRows(
-            "Стимулируйте Производство Ресурсного Здания 1 раз(а) (0/1)\nКупите Ящик x1 (0/1)\nСовершите покупку в Магазине Альянса 1 раз(а) (0/1)\nУскорьте предметами на 180 мин. (0/180)"
-        )
+    @Test fun keepsProductionStimulationUnknownAndExplicitlyBlocksPurchasesAndSpeedups() {
+        val rows = DailyQuestPlanner.parseQuestRows("Стимулируйте Производство Ресурсного Здания 1 раз(а) (0/1)\nКупите Ящик x1 (0/1)\nСовершите покупку в Магазине Альянса 1 раз(а) (0/1)\nУскорьте предметами на 180 мин. (0/180)")
         assertEquals(4, rows.size)
-        assertEquals(DailyQuestPlanner.QuestOperation.COLLECT_PRODUCTION, rows[0].operation)
+        assertEquals(DailyQuestPlanner.QuestOperation.UNKNOWN, rows[0].operation)
         assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, rows[1].operation)
         assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, rows[2].operation)
         assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, rows[3].operation)
         val plan = DailyQuestPlanner.toOrchestratorObservations(rows)
-        assertEquals("collect", plan.getJSONObject(0).getString("recognized_operation"))
+        assertEquals("unknown", plan.getJSONObject(0).getString("recognized_operation"))
         assertEquals("forbidden", plan.getJSONObject(1).getString("recognized_operation"))
+    }
+
+    @Test fun keepsInvalidProgressOutOfTheActionPlan() {
+        assertEquals(0, DailyQuestPlanner.parseQuestRows("Соберите Еду (10/5)").size)
+    }
+
+    @Test fun assignsDifferentIdsToDuplicateQuestRows() {
+        val rows = DailyQuestPlanner.parseQuestRows("Соберите Еду x30000 (0/30000)\nСоберите Еду x30000 (0/30000)")
+        val observations = DailyQuestPlanner.toOrchestratorObservations(rows)
+        assertEquals(2, observations.length())
+        assertNotEquals(observations.getJSONObject(0).getString("quest_id"), observations.getJSONObject(1).getString("quest_id"))
     }
 
     @Test fun leavesUnrecognizedQuestOperationNonExecutable() {
