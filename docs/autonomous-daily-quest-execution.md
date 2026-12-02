@@ -1,0 +1,45 @@
+# Autonomous daily-quest execution — implementation contract
+
+Status: engineering work in progress; this document does not claim gameplay execution is complete.
+
+## Required control flow
+
+1. Orchestrator observes the quest catalogue and current quest progress.
+2. Orchestrator sends a declarative plan of intents, not Android coordinates or a fixed click macro.
+3. Worker captures a fresh game state and independently classifies the screen and target.
+4. Worker maps the intent to a reviewed operation adapter.
+5. Worker checks the action's exact ordinary-resource cost against a fresh, verified balance.
+6. Worker blocks purchases, premium currency, rare resources, speedups, healing/teleport consumables, unknown costs, ambiguous targets and unknown screens.
+7. Worker executes one bounded action, captures the resulting state and verifies the expected quest-progress delta.
+8. Worker reports each intent as completed, skipped or blocked with reason and evidence.
+9. Orchestrator decides the next intent from the updated state. Worker never invents the next task.
+
+## Declarative operation vocabulary
+
+Initial allowlist:
+- `start_building`
+- `upgrade_building`
+- `train_troops`
+- `gather_resources`
+- `alliance_help`
+- `claim_free_reward`
+- `collect_production`
+
+An allowlisted operation is not automatically executable. It still requires a verified adapter for the current game UI, unique target, known cost, fresh resource balance, allowed screen and post-action verification. Unsupported or ambiguous intents are reported blocked; no fallback coordinate taps.
+
+## Independent worker safety gate
+
+`DailyQuestActionPolicy` is the first implementation slice. It is deliberately a policy gate only, not a UI executor. It rejects unknown operations, purchases, premium/rare resource use, consumables, unverified costs/balances, insufficient resources, ambiguous targets and unknown screens. Passing the gate only authorizes a reviewed UI adapter to consider the action; it does not assert that the action occurred.
+
+## Completion criteria
+
+The product goal is not met until each listed operation has:
+- live UI recognition on Redmi 10C;
+- exact target selector and bounded interaction;
+- pre-action resource verification;
+- post-action state and quest-progress verification;
+- idempotent action receipt so uncertainty never causes duplicate dispatch;
+- completed/skipped/blocked report to Orchestrator;
+- tests for positive, ambiguous, insufficient-resource, purchase and premium-resource cases.
+
+A successful reward-claim-only run is not evidence that gameplay execution works.
