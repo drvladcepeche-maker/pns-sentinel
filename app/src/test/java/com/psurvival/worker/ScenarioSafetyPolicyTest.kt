@@ -30,12 +30,15 @@ class ScenarioSafetyPolicyTest {
         .put(step("tap_ocr_word", mapOf("text" to "Квесты")))
         .put(step("wait", mapOf("duration_ms" to 1_200)))
         .put(step("assert_screen", mapOf("category" to "quests")))
+        .put(step("tap_ocr_word", mapOf("text" to "Суточный")))
+        .put(step("wait", mapOf("duration_ms" to 1_200)))
+        .put(step("assert_screen", mapOf("category" to "quests")))
         .put(step("daily_quest_claims", mapOf("max_claims" to 5)))
         .put(step("capture_ui"))
 
     @Test fun acceptsOnlyThePinnedDailyQuestClaimSequence() {
         assertNull(ScenarioSafetyPolicy.validate("daily_quests", dailyQuests(), "com.global.ztmslg"))
-        val altered = dailyQuests().put(6, step("daily_quest_claims", mapOf("max_claims" to 50)))
+        val altered = dailyQuests().put(9, step("daily_quest_claims", mapOf("max_claims" to 50)))
         assertNotNull(ScenarioSafetyPolicy.validate("daily_quests", altered, "com.global.ztmslg"))
     }
 
