@@ -80,6 +80,18 @@ class DailyQuestActionPolicyTest {
         )
     }
 
+
+    @Test fun acceptsAnExplicitZeroCostOnlyWhenAllBalancesAreVerified() {
+        assertEquals(
+            DailyQuestActionPolicy.DecisionKind.ALLOW_TO_ADAPTER,
+            evaluate(costs = JSONObject().put("wood", 0)).kind
+        )
+        assertEquals(
+            DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
+            evaluate(costs = JSONObject()).kind
+        )
+    }
+
     @Test fun blocksMonetizationContextEvenIfIntentClaimsSafe() {
         assertEquals(DailyQuestActionPolicy.DecisionKind.BLOCKED,
             evaluate(text = "Казармы Специальный набор купить за алмазы").kind)
