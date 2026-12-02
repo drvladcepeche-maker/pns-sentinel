@@ -59,8 +59,8 @@ The static page uses a restrictive Content Security Policy, a same-origin app.js
 
 - Explicit button click only; no task is created on page load or login.
 - The browser submits the exact `daily_quests` preset sequence accepted by the deployed Orchestrator: launch game, normalize current screen to city (if already on quests, one Back and fresh city guard), open `Квесты`, select `Суточный`, assert the quest screen, run bounded free daily-point claims (max five), and capture final UI.
-- The per-local-date idempotency key and created task ID are stored in localStorage. A page reload does not create a duplicate task. An ambiguous request result is not retried automatically.
-- The UI can query the stored task ID and display the server-side status/result. It does not run a scheduler; the Android Worker polls the PnS queue.
+- The Europe/Moscow calendar-date idempotency key and created task ID are stored in localStorage. The key is deterministic and shared with the automatic daily scheduler, so a manual click cannot duplicate the scheduled task. A page reload does not create a duplicate task. An ambiguous request result is not retried automatically.
+- The UI can query the stored task ID and display the server-side status/result. The PnS database scheduler creates the daily task at 03:15 Europe/Moscow, after the observed daily reset; the Android Worker polls the PnS queue.
 - The Worker and Orchestrator independently enforce the named scenario and safety class; the browser cannot submit arbitrary steps.
 
 The UI does not bypass pns-orchestrator, directly access psurvival, or alter legacy Telegram state.
