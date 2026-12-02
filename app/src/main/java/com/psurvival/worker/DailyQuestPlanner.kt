@@ -118,6 +118,34 @@ internal object DailyQuestPlanner {
         }.toList()
     }
 
+    fun toOrchestratorObservations(rows: List<QuestRow>): org.json.JSONArray {
+        val observations = org.json.JSONArray()
+        rows.forEach { row ->
+            val operation = when (row.operation) {
+                QuestOperation.BUILD -> "build"
+                QuestOperation.UPGRADE -> "upgrade"
+                QuestOperation.RESEARCH_TECHNOLOGY -> "research"
+                QuestOperation.TRAIN -> "train"
+                QuestOperation.GATHER -> "gather"
+                QuestOperation.ALLIANCE_HELP -> "alliance_help"
+                QuestOperation.UNKNOWN -> "unknown"
+            }
+            val normalizedTitle = normalize(row.title)
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(normalizedTitle.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            observations.put(
+                org.json.JSONObject()
+                    .put("quest_id", "ocr_${digest.take(24)}")
+                    .put("title", row.title.take(200))
+                    .put("current", row.current)
+                    .put("required", row.required)
+                    .put("recognized_operation", operation)
+            )
+        }
+        return observations
+    }
+
     fun isCompletedDailyPointReward(progressText: String, rewardLineText: String): Boolean {
         val progress = Regex("""([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)""")
             .find(progressText) ?: return false
