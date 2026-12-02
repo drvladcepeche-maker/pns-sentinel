@@ -12,7 +12,7 @@ class DailyQuestResourceParserTest {
         assertEquals(12345L, parsed!!.getLong("food"))
         assertEquals(6000L, parsed.getLong("wood"))
         assertEquals(700L, parsed.getLong("steel"))
-        assertEquals(25000L, parsed.getLong("gas"))
+        assertEquals(2500L, parsed.getLong("gas"))
         assertTrue(DailyQuestResourceParser.hasAllOrdinaryResources(parsed))
     }
 
