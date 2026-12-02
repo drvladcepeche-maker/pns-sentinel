@@ -391,7 +391,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
             }
 
-            val metrics = resources.displayMetrics
+            val displaySize = realDisplaySize()
             val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
                 val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
                 val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
@@ -404,10 +404,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (left < 0 || top < 0 || right <= left || bottom <= top) return@mapNotNull null
                 OcrWord(
                     item.optString("text"),
-                    left * metrics.widthPixels / 10000f,
-                    top * metrics.heightPixels / 10000f,
-                    right * metrics.widthPixels / 10000f,
-                    bottom * metrics.heightPixels / 10000f,
+                    left * displaySize.x / 10000f,
+                    top * displaySize.y / 10000f,
+                    right * displaySize.x / 10000f,
+                    bottom * displaySize.y / 10000f,
                     confidence,
                 )
             }.sortedBy { it.centerY }
@@ -430,15 +430,15 @@ class WorkerAccessibilityService : AccessibilityService() {
                 } ?: continue
                 if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
                 val anchor = line.items.minByOrNull { it.left } ?: continue
-                if (anchor.left > metrics.widthPixels * 0.35f) continue
+                if (anchor.left > displaySize.x * 0.35f) continue
 
                 // On the observed 720x1650 PnS layout, the gold "Получить" button
                 // is right-aligned in each daily-task row, 22 px below the title line.
                 // Its caption is visually legible to a human but omitted by Tesseract;
                 // we therefore require the completed fraction + adjacent +5 Pkt reward
                 // and use the verified row geometry, never the red "Перейти" button.
-                targetY = (line.centerY + 22f * metrics.heightPixels / 1650f)
-                    .coerceIn(0f, (metrics.heightPixels - 1).toFloat())
+                targetY = (line.centerY + 22f * displaySize.y / 1650f)
+                    .coerceIn(0f, (displaySize.y - 1).toFloat())
                 break
             }
 
@@ -447,7 +447,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 dailyQuestStopReason = "no_verified_completed_daily_point_reward"
                 return
             }
-            val x = (metrics.widthPixels * 0.84f).coerceIn(0f, (metrics.widthPixels - 1).toFloat())
+            val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
             if (!tapCoordinates(x, y)) {
                 throw IllegalStateException("Daily quest reward tap was not completed by Android")
             }
@@ -508,7 +508,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 }
                 val bounds = match.optJSONObject("bounds")
                     ?: throw IllegalStateException("OCR word has no bounding box: $needle")
-                val metrics = resources.displayMetrics
+                val displaySize = realDisplaySize()
                 val left = bounds.optInt("left", -1)
                 val top = bounds.optInt("top", -1)
                 val right = bounds.optInt("right", -1)
@@ -518,10 +518,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                 }
                 val offsetX = step.optInt("offset_x_px", 0)
                 val offsetY = step.optInt("offset_y_px", 0)
-                val x = ((left + right) / 2f * metrics.widthPixels / 10000f + offsetX)
-                    .coerceIn(0f, (metrics.widthPixels - 1).toFloat())
-                val y = ((top + bottom) / 2f * metrics.heightPixels / 10000f + offsetY)
-                    .coerceIn(0f, (metrics.heightPixels - 1).toFloat())
+                val x = ((left + right) / 2f * displaySize.x / 10000f + offsetX)
+                    .coerceIn(0f, (displaySize.x - 1).toFloat())
+                val y = ((top + bottom) / 2f * displaySize.y / 10000f + offsetY)
+                    .coerceIn(0f, (displaySize.y - 1).toFloat())
                 val windowBounds = snapshot.optJSONObject("window_bounds")
                     ?: throw IllegalStateException("Active game window bounds are unavailable")
                 val windowLeft = windowBounds.optInt("left", 0)
@@ -879,6 +879,14 @@ class WorkerAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun realDisplaySize(): android.graphics.Point {
+        val size = android.graphics.Point()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as android.view.WindowManager)
+            .defaultDisplay.getRealSize(size)
+        return size
+    }
+
     private fun tapCoordinates(x: Float, y: Float): Boolean {
         requireSelectedGameForeground()
         if (android.os.Build.VERSION.SDK_INT < 24) return false
@@ -950,3 +958,5 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 }
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
