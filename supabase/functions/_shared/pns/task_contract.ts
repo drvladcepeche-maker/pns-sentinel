@@ -11,7 +11,6 @@ export const PNS_TASK_TYPE_BY_SCENARIO = {
   events_overview: "inspect_events",
   heroes_overview: "inspect_heroes",
   world_map_overview: "inspect_world_map",
-  shooter_camp_roundtrip: "inspect_building",
 } as const;
 
 export type PnsScenarioName = keyof typeof PNS_TASK_TYPE_BY_SCENARIO;
