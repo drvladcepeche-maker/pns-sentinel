@@ -74,7 +74,7 @@ class ScenarioSafetyPolicyTest {
     @Test fun rejectsUnknownPresetAndInvalidStepCount() {
         assertNotNull(ScenarioSafetyPolicy.validate("upgrade_everything", cityCheck(), "com.global.ztmslg"))
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", JSONArray(), "com.global.ztmslg"))
-        assertNull(ScenarioSafetyPolicy.validate("custom", JSONArray().put(step("wait")), "com.global.ztmslg"))
+        assertNotNull(ScenarioSafetyPolicy.validate("custom", JSONArray().put(step("wait")), "com.global.ztmslg"))
     }
 
     @Test fun rejectsExtraStepsAndChangedTapCoordinates() {
