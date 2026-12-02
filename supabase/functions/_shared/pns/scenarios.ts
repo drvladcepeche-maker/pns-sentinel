@@ -55,13 +55,16 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
   },
   daily_quests: {
     title: "Ежедневные задания",
-    description: "Открывает раздел квестов и забирает только однозначно распознанные бесплатные награды; покупки и неоднозначные цели блокируются.",
+    description: "Открывает раздел квестов, выбирает вкладку «Суточный квест» и забирает только однозначно распознанные бесплатные награды; покупки и неоднозначные цели блокируются.",
     safety: "bounded_claims",
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
       { type: "wait", duration_ms: 8000 },
       { type: "assert_screen", category: "city" },
       { type: "tap_ocr_word", text: "Квесты" },
+      { type: "wait", duration_ms: 1200 },
+      { type: "assert_screen", category: "quests" },
+      { type: "tap_ocr_word", text: "Суточный" },
       { type: "wait", duration_ms: 1200 },
       { type: "assert_screen", category: "quests" },
       { type: "daily_quest_claims", max_claims: 5 },
