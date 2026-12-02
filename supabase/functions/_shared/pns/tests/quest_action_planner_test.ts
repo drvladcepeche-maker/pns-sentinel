@@ -12,6 +12,17 @@ Deno.test("maps recognized daily quests to declarative gameplay intents", () => 
   assertEquals(["proposed", "proposed", "proposed"], plan.map((x) => x.disposition));
 });
 
+Deno.test("blocks explicitly forbidden purchase and speedup quests", () => {
+  const plan = planDailyQuestActions([
+    { quest_id: "q1", title: "Купите Ящик x1", current: 0, required: 1, recognized_operation: "forbidden" },
+    { quest_id: "q2", title: "Ускорьте предметами на 180 мин.", current: 0, required: 180, recognized_operation: "forbidden" },
+    { quest_id: "q3", title: "Стимулируйте Производство", current: 0, required: 1, recognized_operation: "collect" },
+  ]);
+  assertEquals(["blocked", "blocked", "proposed"], plan.map((x) => x.disposition));
+  assertEquals("quest_action_forbidden_by_user_policy", plan[0].reason);
+  assertEquals("collect_production", plan[2].operation);
+});
+
 Deno.test("marks complete quests and blocks unknown operations", () => {
   const plan = planDailyQuestActions([
     { quest_id: "q1", title: "Помогите Союзникам", current: 10, required: 10, recognized_operation: "alliance_help" },
