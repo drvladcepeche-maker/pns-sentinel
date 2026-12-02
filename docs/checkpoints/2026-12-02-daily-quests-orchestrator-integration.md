@@ -230,3 +230,11 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - This confirms current OCR/parser coverage is incomplete: Hero Duel, resource-item use and Tavern recruitment remain UNKNOWN; training subclasses are collapsed to generic train. The server planner still only returns declarative intents; no gameplay adapter is wired.
 - ADB/Remote Desktop Commander access to Redmi 10C is available through Desktop Commander link `link_6b0ba5e7036081919e01454e7489b77e`, device `eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc`, ADB serial `b1c59069`, port 5039. Earlier connection errors were caused by omitting the eligible link_id, now corrected.
 - Installed app remains version 1.0.9; feature-branch APK not installed. Production remains unchanged.
+
+
+### Live navigation evidence for troop-training quest
+
+- From the Daily Quest board, the visible `Обучите Боец x250 (0/250)` row's `Перейти` button navigated to the recruitment-base area. The destination map showed multiple `База Рекрутов` buildings; one level-6 base was highlighted with an arrow.
+- Selecting the highlighted base exposed only the non-mutating `Детали` / `Улучшить` popup. Opening `Детали` showed the building description: `Постройте и улучшите Базу Рекрутов, чтобы обучать юнитов быстрее и с большей эффективностью`, and its level-to-training-volume/speed table. No troop training or building upgrade was started.
+- This establishes that `Перейти` can lead to a map waypoint, not directly to a training queue. The executor must handle the additional map selection and then identify a separate training control. Do not assume the highlighted building is always the correct one or use fixed coordinates without fresh OCR/uniqueness checks.
+- The game currently displays resource counters in icon-only HUD form (food 26.2K, wood 632K, steel 450K, gas 176K, diamonds 3,242). The strict resource parser intentionally rejects icon-only counters; an action adapter must reach a cost/confirmation panel with explicitly labelled costs and compare fresh balances before dispatch.
