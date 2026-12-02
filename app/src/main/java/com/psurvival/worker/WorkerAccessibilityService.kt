@@ -753,7 +753,11 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         }
         val screenClassification = GameScreenClassifier.classify(classifierText)
-        val resourceAmounts = if (ocr.optString("status") == "ok") DailyQuestResourceParser.parseExplicitAmounts(ocr.optString("text")) else null
+        val resourceAmounts = if (ocr.optString("status") == "ok") {
+            val labelled = DailyQuestResourceParser.parseExplicitAmounts(ocr.optString("text"))
+            if (DailyQuestResourceParser.hasAllOrdinaryResources(labelled)) labelled
+            else DailyQuestResourceParser.parseHudAmounts(ocr.optJSONArray("words")) ?: labelled
+        } else null
 
         return JSONObject()
             .put("package_name", activePackage)
