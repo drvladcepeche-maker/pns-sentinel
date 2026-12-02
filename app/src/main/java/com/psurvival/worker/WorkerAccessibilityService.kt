@@ -375,7 +375,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 return
             }
 
-            val words = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
+            val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
             data class OcrWord(
                 val text: String,
                 val left: Float,
@@ -386,14 +386,14 @@ class WorkerAccessibilityService : AccessibilityService() {
             ) {
                 val centerY: Float get() = (top + bottom) / 2f
             }
-            data class OcrLine(val words: MutableList<OcrWord>) {
-                val centerY: Float get() = words.map { it.centerY }.average().toFloat()
-                val text: String get() = words.sortedBy { it.left }.joinToString(" ") { it.text }
+            data class OcrLine(val items: MutableList<OcrWord>) {
+                val centerY: Float get() = items.map { it.centerY }.average().toFloat()
+                val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
             }
 
             val metrics = resources.displayMetrics
-            val parsedWords = (0 until words.length()).mapNotNull { index ->
-                val item = words.optJSONObject(index) ?: return@mapNotNull null
+            val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
+                val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
                 val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
                 val confidence = item.optDouble("confidence", -1.0)
                 if (confidence < 70.0) return@mapNotNull null
@@ -415,12 +415,12 @@ class WorkerAccessibilityService : AccessibilityService() {
             val lines = mutableListOf<OcrLine>()
             for (word in parsedWords) {
                 val line = lines.firstOrNull { kotlin.math.abs(it.centerY - word.centerY) <= 12f }
-                if (line != null) line.words.add(word) else lines.add(OcrLine(mutableListOf(word)))
+                if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
             }
 
             var targetY: Float? = null
             for (line in lines.sortedBy { it.centerY }) {
-                val progressWord = line.words.firstOrNull { it.text.contains('/') } ?: continue
+                val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
                 val rewardLine = lines.firstOrNull { candidate ->
                     candidate.centerY > line.centerY + 20f &&
                         candidate.centerY < line.centerY + 65f &&
@@ -429,7 +429,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                         candidate.text.contains("Пкт", ignoreCase = true)
                 } ?: continue
                 if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
-                val anchor = line.words.minByOrNull { it.left } ?: continue
+                val anchor = line.items.minByOrNull { it.left } ?: continue
                 if (anchor.left > metrics.widthPixels * 0.35f) continue
 
                 // On the observed 720x1650 PnS layout, the gold "Получить" button
