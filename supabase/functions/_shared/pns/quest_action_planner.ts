@@ -102,6 +102,17 @@ export function planDailyQuestActions(
         reason: "quest_action_forbidden_by_user_policy",
       };
     }
+    if (normalizedTitle.includes("стимулируйте производство ресурсного здания")) {
+      return {
+        quest_id: id,
+        operation: null,
+        target: quest.title.slice(0, 120),
+        expected_progress: { current: quest.current, required: quest.required },
+        disposition: "blocked",
+        reason: "production_stimulation_cost_not_reviewed",
+      };
+    }
+    const operation = OPERATION_MAP[quest.recognized_operation];
     if (!operation) {
       return {
         quest_id: id,
