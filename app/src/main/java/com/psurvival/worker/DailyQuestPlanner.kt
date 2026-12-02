@@ -69,7 +69,7 @@ internal object DailyQuestPlanner {
         val required = progress.groupValues[2].replace(",", "").toLongOrNull() ?: return false
         if (required <= 0L || current < required) return false
         val reward = normalize(rewardLineText)
-        return Regex("""награда\\s+5\\s+пкт""").containsMatchIn(reward) &&
+        return Regex("""награда\s+5\s+пкт""").containsMatchIn(reward) &&
             !purchaseSignals.any { normalize(rewardLineText).contains(normalize(it)) } &&
             !premiumSignals.any { normalize(rewardLineText).contains(normalize(it)) }
     }
