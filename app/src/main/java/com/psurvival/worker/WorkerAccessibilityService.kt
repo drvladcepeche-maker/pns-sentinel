@@ -628,9 +628,15 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         }
 
-        val screenClassification = GameScreenClassifier.classify(
-            if (ocr.optString("status") == "ok") ocr.optString("text") else ""
-        )
+        val classifierText = buildString {
+            if (ocr.optString("status") == "ok") append(ocr.optString("text")).append(' ')
+            for (index in 0 until labels.length()) {
+                val item = labels.optJSONObject(index) ?: continue
+                append(item.optString("text")).append(' ')
+                append(item.optString("description")).append(' ')
+            }
+        }
+        val screenClassification = GameScreenClassifier.classify(classifierText)
 
         return JSONObject()
             .put("package_name", activePackage)
