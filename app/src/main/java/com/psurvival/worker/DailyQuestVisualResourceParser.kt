@@ -64,6 +64,43 @@ internal object DailyQuestVisualResourceParser {
         return costs.takeIf { amountCount > 0 }
     }
 
+
+    /**
+     * Parses training/research-style resource rows displayed as current/required.
+     * The amount to spend is the right side of each ratio. Any unknown icon,
+     * duplicate resource, split OCR token or missing row makes the whole result unknown.
+     */
+    fun parseRatioCosts(bitmap: Bitmap, ocr: JSONObject): JSONObject? {
+        val words = ocr.optJSONArray("words") ?: return null
+        val text = normalize(ocr.optString("text"))
+        if (!text.contains("обуч") && !text.contains("исслед") && !text.contains("наук")) return null
+        val templates = linkedMapOf<String, IntArray>()
+        for ((resource, centerX) in hudCenters) {
+            templates[resource] = sample(bitmap, centerX, HUD_CENTER_Y) ?: return null
+        }
+        val costs = JSONObject()
+        var count = 0
+        for (index in 0 until words.length()) {
+            val word = words.optJSONObject(index) ?: continue
+            val bounds = word.optJSONObject("bounds") ?: continue
+            if (word.optDouble("confidence", -1.0) < 70.0) continue
+            val left = bounds.optInt("left", -1)
+            val top = bounds.optInt("top", -1)
+            val right = bounds.optInt("right", -1)
+            val bottom = bounds.optInt("bottom", -1)
+            if (left < 0 || top !in 1800..9000 || right <= left || bottom <= top || left > 5000) continue
+            val ratio = Regex("""^([0-9][0-9,.]*[kKmMbBкКмМ]?)/([0-9][0-9,.]*[kKmMbBкКмМ]?)$""")
+                .matchEntire(word.optString("text").trim()) ?: continue
+            val cost = parseAmount(ratio.groupValues[2]) ?: return null
+            val icon = sample(bitmap, (left + right) / 2 - COST_ICON_OFFSET_X, (top + bottom) / 2) ?: return null
+            val resource = classify(icon, templates) ?: return null
+            if (costs.has(resource)) return null
+            costs.put(resource, cost)
+            count++
+        }
+        return costs.takeIf { count > 0 }
+    }
+
     internal fun classify(sample: IntArray, templates: Map<String, IntArray>): String? {
         if (sample.isEmpty() || templates.isEmpty()) return null
         val ranked = templates.map { (name, template) ->
