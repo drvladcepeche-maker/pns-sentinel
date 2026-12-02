@@ -15,8 +15,7 @@ async function db<T>(path: string, method = "GET", body?: unknown): Promise<T> {
     headers: {
       apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}`,
       "content-type": "application/json",
-      "accept-profile": "psurvival",
-      "content-profile": "psurvival",
+      ...(method === "GET" ? { "accept-profile": "psurvival" } : { "content-profile": "psurvival" }),
       prefer: method === "POST" ? "return=representation" : "return=representation",
     },
     body: body === undefined ? undefined : JSON.stringify(body),
