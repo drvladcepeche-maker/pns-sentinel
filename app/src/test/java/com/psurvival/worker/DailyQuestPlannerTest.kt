@@ -77,7 +77,7 @@ class DailyQuestPlannerTest {
 
     @Test fun parsesRecognizedQuestRowsAndCurrentProgress() {
         val rows = DailyQuestPlanner.parseQuestRows(
-            "Помогите Союзникам 10 раз(а) (3/10)\\nСоберите Сталь x6000 (1200/6000)\\nУлучшите Здание 1 раз(а) (0/1)\\nУлучшите Технологию 1 раз(а) (0/1)"
+            "Помогите Союзникам 10 раз(а) (3/10)\nСоберите Сталь x6000 (1200/6000)\nУлучшите Здание 1 раз(а) (0/1)\nУлучшите Технологию 1 раз(а) (0/1)"
         )
         assertEquals(4, rows.size)
         assertEquals(DailyQuestPlanner.QuestOperation.ALLIANCE_HELP, rows[0].operation)
@@ -85,7 +85,8 @@ class DailyQuestPlannerTest {
         assertEquals(DailyQuestPlanner.ProgressState.IN_PROGRESS, rows[0].state)
         assertEquals(DailyQuestPlanner.QuestOperation.GATHER, rows[1].operation)
         assertEquals(DailyQuestPlanner.QuestOperation.UPGRADE, rows[2].operation)
-        assertEquals(DailyQuestPlanner.ProgressState.COMPLETE, rows[2].state)
+        assertEquals(DailyQuestPlanner.ProgressState.IN_PROGRESS, rows[2].state)
+        assertEquals(DailyQuestPlanner.QuestOperation.RESEARCH_TECHNOLOGY, rows[3].operation)
     }
 
     @Test fun leavesUnrecognizedQuestOperationNonExecutable() {
