@@ -41,6 +41,23 @@ class ScenarioSafetyPolicyTest {
         .put(step("assert_screen", mapOf("category" to "city")))
         .put(step("capture_ui"))
 
+
+    private fun dailyQuests(packageName: String = "com.global.ztmslg") = JSONArray()
+        .put(step("launch_app", mapOf("package_name" to packageName)))
+        .put(step("wait", mapOf("duration_ms" to 8_000)))
+        .put(step("assert_screen", mapOf("category" to "city")))
+        .put(step("tap_ocr_word", mapOf("text" to "Квесты")))
+        .put(step("wait", mapOf("duration_ms" to 1_200)))
+        .put(step("assert_screen", mapOf("category" to "quests")))
+        .put(step("daily_quest_claims", mapOf("max_claims" to 5)))
+        .put(step("capture_ui"))
+
+    @Test fun acceptsOnlyThePinnedDailyQuestClaimSequence() {
+        assertNull(ScenarioSafetyPolicy.validate("daily_quests", dailyQuests(), "com.global.ztmslg"))
+        val altered = dailyQuests().put(6, step("daily_quest_claims", mapOf("max_claims" to 50)))
+        assertNotNull(ScenarioSafetyPolicy.validate("daily_quests", altered, "com.global.ztmslg"))
+    }
+
     @Test fun acceptsReviewedBuiltInPresets() {
         assertNull(ScenarioSafetyPolicy.validate("city_check", cityCheck(), "com.global.ztmslg"))
         assertNull(ScenarioSafetyPolicy.validate("screen_snapshot", snapshot(), "com.global.ztmslg"))
