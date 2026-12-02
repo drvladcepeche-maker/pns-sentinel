@@ -91,8 +91,14 @@ export function planDailyQuestActions(
         reason: "quest_already_complete",
       };
     }
-    const operation = OPERATION_MAP[quest.recognized_operation];
-    if (quest.recognized_operation === "forbidden") {
+    const normalizedTitle = quest.title.toLocaleLowerCase("ru-RU").replaceAll("ё", "е");
+    const forbiddenTitle = [
+      "купите ящик", "совершите покупку", "покупка в руинном магазине",
+      "покупка в редкоземельном магазине", "покупка в магазине альянса",
+      "ускорьте предметами", "используйте ресурсный предмет",
+      "используйте выносливость", "используйте очки действия",
+    ].some((marker) => normalizedTitle.includes(marker));
+    if (forbiddenTitle || quest.recognized_operation === "forbidden") {
       return {
         quest_id: id,
         operation: null,
