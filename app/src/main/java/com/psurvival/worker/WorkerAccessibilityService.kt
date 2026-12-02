@@ -31,6 +31,8 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var activeJobId: String? = null
     @Volatile private var activePnsTaskId: String? = null
     @Volatile private var lastPnsHeartbeatAt = 0L
+    private var dailyQuestClaimsCompleted = 0
+    private var dailyQuestStopReason = "not_run"
     @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
