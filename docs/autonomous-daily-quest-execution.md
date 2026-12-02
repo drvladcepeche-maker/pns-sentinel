@@ -58,3 +58,9 @@ The currently installed game build was inspected without executing any quest act
 The Android OCR parser now distinguishes building upgrades, technology research and troop training, and recognizes gathering and alliance-help language. Hero duel, resource-item use and tavern recruitment remain unsupported/blocked until a reviewed safe adapter and cost policy exist. In particular, the resource-item quest is not permission to consume an item, and tavern recruitment is not permission to spend currency.
 
 A read-only inspection opened the research/building detail screen and returned to the city. No upgrade, research, training, item use, recruitment, purchase or reward claim was triggered during this inspection.
+
+## Orchestrator planner endpoint
+
+The development branch now exposes owner-authenticated `action: "plan_daily_quests"` in `pns-orchestrator`. It accepts a bounded array of exact-schema quest observations, validates operation labels and progress fields, and returns declarative intents from the Orchestrator planner. It does not accept UI coordinates or arbitrary worker steps.
+
+This is the first server-side planning interface, not yet the complete autonomous loop. The Android Worker is not yet submitting its observations to this endpoint, and the returned plan is not yet being dispatched as executable task commands. That integration remains a release blocker.
