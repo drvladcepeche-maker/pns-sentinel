@@ -27,8 +27,7 @@ internal object DailyQuestResourceParser {
             val amountMatches = Regex("(?<![\\p{L}\\d])([0-9][0-9\\s,.]*)([kKmMbB])?(?![\\p{L}])")
                 .findAll(normalized).toList()
             if (amountMatches.size != 1) continue
-            val raw = amountMatches.single().groupValues[1].replace(" ", "").replace(",", "").replace(".", "")
-            val base = raw.toLongOrNull() ?: continue
+            val raw = amountMatches.single().groupValues[1].replace(" ", "")
             val suffix = amountMatches.single().groupValues[2].lowercase(Locale.ROOT)
             val multiplier = when (suffix) {
                 "k" -> 1_000L
@@ -36,7 +35,16 @@ internal object DailyQuestResourceParser {
                 "b" -> 1_000_000_000L
                 else -> 1L
             }
-            val amount = runCatching { Math.multiplyExact(base, multiplier) }.getOrNull() ?: continue
+            val numeric = if (suffix.isNotEmpty()) {
+                raw.replace(',', '.')
+            } else {
+                raw.replace(",", "").replace(".", "")
+            }
+            val amount = runCatching {
+                java.math.BigDecimal(numeric)
+                    .multiply(java.math.BigDecimal.valueOf(multiplier))
+                    .longValueExact()
+            }.getOrNull() ?: continue
             found.put(matched.single(), amount)
         }
         if (found.length() == 0) return null
