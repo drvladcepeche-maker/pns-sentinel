@@ -91,7 +91,8 @@ internal object DailyQuestResourceParser {
     }
 
     private fun parseCompactAmount(value: String): Long? {
-        val match = Regex("""^([0-9][0-9,.]*)([kKmMbB])?$""").matchEntire(value.trim())
+        val normalized = value.trim().replace('к', 'k').replace('К', 'K').replace('м', 'm').replace('М', 'M')
+        val match = Regex("""^([0-9][0-9,.]*)([kKmMbB])?$""").matchEntire(normalized)
             ?: return null
         val raw = match.groupValues[1]
         val suffix = match.groupValues[2].lowercase(Locale.ROOT)
