@@ -39,12 +39,12 @@ internal object ScenarioSafetyPolicy {
         ),
         "daily_quests" to Preset(
             stepTypes = listOf(
-                "launch_app", "wait", "assert_screen", "tap_ocr_word",
+                "launch_app", "wait", "ensure_city", "tap_ocr_word",
                 "wait", "assert_screen", "tap_ocr_word", "wait",
                 "assert_screen", "daily_quest_claims", "capture_ui",
             ),
             ocrTaps = mapOf(3 to "Квесты", 6 to "Суточный"),
-            screenAssertions = mapOf(2 to "city", 5 to "quests", 8 to "quests"),
+            screenAssertions = mapOf(5 to "quests", 8 to "quests"),
             waits = mapOf(1 to 8_000L, 4 to 1_200L, 7 to 1_200L),
             dailyClaimMax = 5,
         ),
