@@ -361,11 +361,19 @@ class WorkerAccessibilityService : AccessibilityService() {
                 return
             }
             val labelsJson = snapshot.optJSONArray("labels") ?: JSONArray()
-            val labels = (0 until labelsJson.length()).mapNotNull { index ->
-                labelsJson.optJSONObject(index)?.let { item ->
-                    item.optString("text").takeIf { it.isNotBlank() }
-                        ?: item.optString("description").takeIf { it.isNotBlank() }
-                }
+            val labels = mutableListOf<String>()
+            for (index in 0 until labelsJson.length()) {
+                val item = labelsJson.optJSONObject(index) ?: continue
+                item.optString("text").takeIf { it.isNotBlank() }?.let(labels::add)
+                item.optString("description").takeIf { it.isNotBlank() }?.let(labels::add)
+            }
+            // Unity renders most quest controls into the game canvas, so AccessibilityNodeInfo
+            // often has no labels. Merge Tesseract word detections with semantic labels;
+            // the planner still requires exactly one exact claim label before any tap.
+            val ocrWords = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
+            for (index in 0 until ocrWords.length()) {
+                val word = ocrWords.optJSONObject(index)?.optString("text").orEmpty().trim()
+                if (word.isNotEmpty()) labels.add(word)
             }
             val decision = DailyQuestPlanner.decide(category, ocr, labels)
             if (decision.kind != DailyQuestPlanner.DecisionKind.FREE_CLAIM_CANDIDATE) {
