@@ -175,3 +175,16 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Operator UI latest branch commit: `18656ac316bf1209dffe4ec245dd78b8a4f5a1c9`.
 - Live GitHub Pages `operator/index.html` was fetched with cache bypass and verified to display the automatic 03:15 Europe/Moscow schedule, manual same-key launch, and fail-closed behavior. Live asset Last-Modified: `2026-12-02 04:30:42 GMT`.
 - Live `operator/app.js` was fetched and `node --check` passed. It uses deterministic Europe/Moscow date keys and the pinned `ensure_city` scenario.
+
+
+## 2026-12-02 autonomous quest engine work — development branch
+
+- New branch: `feat/pns-autonomous-daily-quest-engine-0.1`, based on the verified repeat-safe integration branch. Current branch head at checkpoint update: `6c3c5a25e31a513e1e83b7d921f3b4d13a99bff5`.
+- Added `DailyQuestPlanner.parseQuestRows`: extracts numeric current/required progress from OCR rows and conservatively classifies building upgrade, technology research, troop training, gathering and alliance-help intents. Unrecognized quest types remain `UNKNOWN`; this is recognition only, not execution.
+- Added `DailyQuestActionPolicy`: independent worker-side gate for a bounded operation allowlist. It requires a supported operation, allowed current screen, unique visible target, worker-observed ordinary-resource costs and balances. It blocks purchases, premium/rare resources, speedups, consumables, unknown operations, insufficient resources and ambiguous state. Passing this gate only permits a reviewed adapter to consider execution; no adapter is wired yet.
+- Added `quest_action_planner.ts` and owner-authenticated `plan_daily_quests` Orchestrator action. The endpoint validates a bounded exact-schema observation array and returns declarative intents. It does not yet persist/dispatch the plan or receive observations from the Android Worker.
+- Added unit tests for quest-row parsing, action safety and Orchestrator planning/observation validation.
+- Live Redmi 10C OCR inspection found current daily rows: building upgrade 0/1, technology upgrade 0/1, four troop categories 0/250, hero duel 0/3, resource-item use 0/1 and tavern recruitment 0/5. No gameplay action, reward claim, item consumption, purchase or resource spend was triggered during this inspection.
+- GitHub Actions: Android unit tests passed on commit `787a7e5c29c641df40837ecf5dd8102df5f4aec0`; Deno/type/unit validation passed on commit `1d4c9b896f72a9521eaefb705d5c6426dfb75f97`. A later combined validation/build run for the current branch head is in progress at the time of this checkpoint.
+- Production Orchestrator and installed Redmi 10C APK have NOT been changed by this development branch.
+- Remaining blocking work: Worker must submit live quest observations to Orchestrator, receive the declarative plan, resolve each operation to a verified UI adapter, parse current resource balances and exact costs from the live game screen, execute one action at a time, verify progress deltas, report per-quest outcomes and continue the plan. Real device tests are required before any release.
