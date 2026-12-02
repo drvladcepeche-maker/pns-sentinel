@@ -86,7 +86,7 @@ class DailyQuestPlannerTest {
 
     @Test fun recognizesOverTargetProgressAsComplete() {
         val rows = DailyQuestPlanner.parseQuestRows(
-            "Обучите Боец х250 (810/250)\\nПолучите припасы со Склада Снабжения 5 раз(а) (5/5)\\nПомогите Союзникам 10 раз(а) (12/10)"
+            "Обучите Боец х250 (810/250)\nПолучите припасы со Склада Снабжения 5 раз(а) (5/5)\nПомогите Союзникам 10 раз(а) (12/10)"
         )
         assertEquals(3, rows.size)
         assertEquals(DailyQuestPlanner.ProgressState.COMPLETE, rows[0].state)
@@ -97,7 +97,7 @@ class DailyQuestPlannerTest {
 
     @Test fun blocksConsumableAndActionPointQuests() {
         val rows = DailyQuestPlanner.parseQuestRows(
-            "Используйте ресурсный предмет x1 (0/1)\\nИспользуйте Выносливость х20 (0/20)\\nИспользуйте Очки Действия x20 (0/20)"
+            "Используйте ресурсный предмет x1 (0/1)\nИспользуйте Выносливость х20 (0/20)\nИспользуйте Очки Действия x20 (0/20)"
         )
         assertEquals(3, rows.size)
         rows.forEach { assertEquals(DailyQuestPlanner.QuestOperation.FORBIDDEN, it.operation) }
