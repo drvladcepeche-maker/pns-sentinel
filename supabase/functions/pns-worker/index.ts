@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { planDailyQuestActions, validateQuestObservations } from "../_shared/pns/quest_action_planner.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -83,6 +84,16 @@ Deno.serve(async (req: Request) => {
     const worker = await workerFromRequest(req);
     if (!worker) return fail("unauthorized", 401);
     const action = body.action;
+    if (action === "plan_daily_quests") {
+      if (!validateQuestObservations(body.observations)) {
+        return fail("invalid_quest_observations", 400);
+      }
+      return json({
+        ok: true,
+        planner: "pns_daily_quest_intents_v1",
+        plan: planDailyQuestActions(body.observations),
+      });
+    }
     if (action === "heartbeat") {
       const alive = await db<boolean>("rpc/pns_heartbeat_worker", "POST", { p_worker_id: worker.worker_id });
       if (!alive) return fail("worker_disabled", 403);
