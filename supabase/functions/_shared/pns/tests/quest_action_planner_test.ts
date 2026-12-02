@@ -1,0 +1,34 @@
+import { assertEquals } from "jsr:@std/assert";
+import { planDailyQuestActions, type QuestObservation } from "./quest_action_planner.ts";
+
+Deno.test("maps recognized daily quests to declarative gameplay intents", () => {
+  const observations: QuestObservation[] = [
+    { quest_id: "q1", title: "Улучшите Здание 1 раз(а)", current: 0, required: 1, recognized_operation: "upgrade" },
+    { quest_id: "q2", title: "Улучшите Технологию 1 раз(а)", current: 0, required: 1, recognized_operation: "research" },
+    { quest_id: "q3", title: "Обучите Боец x250", current: 0, required: 250, recognized_operation: "train" },
+  ];
+  const plan = planDailyQuestActions(observations);
+  assertEquals(["upgrade_building", "research_technology", "train_troops"], plan.map((x) => x.operation));
+  assertEquals(["proposed", "proposed", "proposed"], plan.map((x) => x.disposition));
+});
+
+Deno.test("marks complete quests and blocks unknown operations", () => {
+  const plan = planDailyQuestActions([
+    { quest_id: "q1", title: "Помогите Союзникам", current: 10, required: 10, recognized_operation: "alliance_help" },
+    { quest_id: "q2", title: "Дуэль Героев", current: 0, required: 3, recognized_operation: "unknown" },
+  ]);
+  assertEquals("already_complete", plan[0].disposition);
+  assertEquals("blocked", plan[1].disposition);
+  assertEquals("quest_operation_not_supported", plan[1].reason);
+});
+
+Deno.test("blocks duplicate IDs and invalid progress", () => {
+  const plan = planDailyQuestActions([
+    { quest_id: "q1", title: "A", current: 0, required: 1, recognized_operation: "upgrade" },
+    { quest_id: "q1", title: "B", current: 0, required: 1, recognized_operation: "train" },
+    { quest_id: "q3", title: "C", current: 2, required: 1, recognized_operation: "gather" },
+  ]);
+  assertEquals("proposed", plan[0].disposition);
+  assertEquals("blocked", plan[1].disposition);
+  assertEquals("blocked", plan[2].disposition);
+});
