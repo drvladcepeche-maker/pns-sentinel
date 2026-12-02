@@ -22,10 +22,20 @@ let snapshotBusy = false;
 let snapshotSubmitted = false;
 let taskStatusBusy = false;
 const EXISTING_TASK_ID = "01d75c93-792a-4b06-b0e1-9422d1904cf5";
-let currentTaskId = EXISTING_TASK_ID;
+const DAILY_QUEST_DATE = (() => {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+})();
+const DAILY_QUEST_STORAGE_KEY = "pns_daily_quests_redmi10c_" + DAILY_QUEST_DATE;
+const DAILY_QUEST_IDEMPOTENCY_KEY = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_idempotency") ||
+  (() => {
+    const key = "pns-daily-quests-redmi10c-" + DAILY_QUEST_DATE + "-" + crypto.randomUUID();
+    localStorage.setItem(DAILY_QUEST_STORAGE_KEY + "_idempotency", key);
+    return key;
+  })();
+let currentTaskId = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_task_id") || EXISTING_TASK_ID;
 let dailyQuestBusy = false;
-let dailyQuestSubmitted = false;
-const DAILY_QUEST_IDEMPOTENCY_KEY = "pns-daily-quests-redmi10c-" + crypto.randomUUID();
+let dailyQuestSubmitted = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_submitted") === "true";
 
 function setStatus(id, message) {
   $(id).textContent = message;
@@ -584,6 +594,8 @@ $("copy-button").addEventListener("click", async () => {
 $("daily-quests-button").addEventListener("click", async () => {
   if (!session || dailyQuestBusy || dailyQuestSubmitted) return;
   dailyQuestBusy = true;
+  dailyQuestSubmitted = true;
+  localStorage.setItem(DAILY_QUEST_STORAGE_KEY + "_submitted", "true");
   $("daily-quests-button").disabled = true;
   setStatus("daily-quests-status", "Передаю PnS-сценарий Worker…");
   try {
@@ -611,6 +623,8 @@ $("daily-quests-button").addEventListener("click", async () => {
       },
     });
     if (response.status === 401) {
+      dailyQuestSubmitted = false;
+      localStorage.removeItem(DAILY_QUEST_STORAGE_KEY + "_submitted");
       showLogin("Сессия недействительна или права владельца отозваны. Войдите снова.");
       return;
     }
@@ -620,11 +634,18 @@ $("daily-quests-button").addEventListener("click", async () => {
       return;
     }
     if (!response.ok || payload.ok !== true || !payload.task) {
+      if (response.status >= 400 && response.status < 500 && response.status !== 409) {
+        dailyQuestSubmitted = false;
+        localStorage.removeItem(DAILY_QUEST_STORAGE_KEY + "_submitted");
+      }
       setStatus("daily-quests-status", "Сервер не подтвердил создание задачи. Повтор не выполняю, чтобы исключить дублирование.");
       return;
     }
     const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
-    if (taskId) currentTaskId = taskId;
+    if (taskId) {
+      currentTaskId = taskId;
+      localStorage.setItem(DAILY_QUEST_STORAGE_KEY + "_task_id", taskId);
+    }
     setStatus("daily-quests-status", "Сценарий ежедневных квестов поставлен в очередь" +
       (taskId ? " (ID: " + taskId + ")" : "") + ". Worker выполнит его и отправит отчёт.");
   } catch {
