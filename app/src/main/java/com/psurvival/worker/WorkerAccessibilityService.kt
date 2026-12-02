@@ -737,7 +737,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 try {
                     requireSelectedGameForeground()
                     val recognized = recognizeScreenshot(bitmap)
-                    ordinaryResourceCosts = DailyQuestVisualResourceParser.parseBuildingCosts(bitmap, recognized)
+                    ordinaryResourceCosts = DailyQuestVisualResourceParser.parseBuildingCosts(bitmap, recognized)\n                        ?: DailyQuestVisualResourceParser.parseRatioCosts(bitmap, recognized)
                     recognized
                 } finally {
                     bitmap.recycle()
