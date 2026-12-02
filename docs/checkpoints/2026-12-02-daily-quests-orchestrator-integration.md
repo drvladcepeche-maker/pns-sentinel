@@ -55,3 +55,17 @@ The Android worker must receive a reviewed daily-quests scenario from the PnS Or
 - Retrieved the deployed function after deployment. The deployed `_shared/pns/task_contract.ts` and `_shared/pns/scenarios.ts` both contain the daily-quests scenario and `bounded_claims` safety class. The entrypoint remains authenticated and retains the existing owner validation and task RPC flow.
 - Compared the integration-branch `pns-worker` with the live worker: its generic endpoints already claim tasks, maintain leases/heartbeats, accept progress, evidence, and completion/failure reports. No worker-function redeployment was needed for this scenario.
 - No daily task has yet been created or executed. Full completion remains gated on authenticated task submission and live Redmi 10C execution.
+
+## 2026-12-02 live failure analysis and UI mapping
+
+- First operator-triggered task `d7e0011f-d784-454e-a4fe-c212679ab67a` reached the Redmi 10C and launched PnS, but failed closed at `assert_screen`: expected `quests`, classified `city`. No reward was claimed and no purchase/resource spend occurred.
+- Evidence OCR showed the persistent bottom navigation label `Квесты` while city-building labels remained visible. The old keyword classifier over-weighted city labels; the first task therefore did not prove successful navigation.
+- Captured the actual Redmi 10C screen at 720×1650 and verified the bottom `Квесты` tab with independent host OCR. The live game tap at the OCR-derived tab center opened the quest screen.
+- The opened screen contains three tabs: `Основной Квест`, `Суточный Квест`, and `Активность Альянса`. The original scenario stopped at the parent quest menu and never selected `Суточный Квест`.
+- Inspected the installed game package: base APK is 47 MB; `split_abPack1.apk` is a 464 MB Unity asset pack containing hash-named `assets/ABAsset/*.assetbundles`. The base APK has no readable quest UI strings; asset pack listing exposes hashed Unity bundles and audio metadata. Used the real in-game screenshot and OCR word boxes as the reliable UI map rather than inventing asset-to-screen mappings.
+- On the daily tab, live OCR identified completed rows such as `(10/10)` and `(318744/6000)` with adjacent `Награда: +5 Пкт`. Tesseract does not recognize the gold `Получить` caption even though it is visually clear. Incomplete rows show red `Перейти`; they must never be tapped.
+- Updated the reviewed Orchestrator scenario to tap the exact OCR word `Суточный`, wait, and assert the daily quest screen before any claim step. Updated Android pinned-step validation and contract tests.
+- Changed Tesseract page segmentation from `PSM_SINGLE_BLOCK` to `PSM_SPARSE_TEXT` because the Unity screen contains spatially scattered labels; host OCR confirmed improved word boxes for `Квесты` and `Суточный`.
+- Added a conservative daily reward-row detector: it requires the `Суточный` tab and `Пункты за Суточные Квесты` context, a completed numeric progress fraction, and the adjacent exact `Награда: +5 Пкт` line. The verified row geometry targets the right-aligned gold claim button; it does not target red `Перейти` buttons. Every tap is followed by a fresh capture; unchanged OCR stops the loop.
+- Source changes are on this integration branch; no production Orchestrator redeployment or new signed APK has been installed for these changes yet. GitHub Actions validation and signed build are running for the current branch head.
+- The manually opened daily tab is currently displayed on the Redmi 10C. No claim button has been tapped during this analysis.
