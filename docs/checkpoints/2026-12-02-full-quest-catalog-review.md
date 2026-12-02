@@ -74,3 +74,42 @@ Status: source review completed; scenario matrix committed; parser correction CI
 ## Safety / change boundary
 
 No purchases, premium spending, rare-resource use, speedups, consumable use, combat, production deployment, PR merge, credential change, or live gameplay mutation occurred during this review. The only GitHub changes were commits to the existing feature branch.
+
+## Follow-up implementation pass (after initial review)
+
+Latest code/test head at the end of this pass: `0f8c1b77627d043b55600d4b3d86b00f4cbb2344`.  
+CI run `46821849778`: validation SUCCESS; Android unit tests/build SUCCESS; deployed smoke SKIPPED.
+
+### Changes committed
+
+- Android quest parser now accepts legitimate over-target progress (e.g. 810/250 and 12/10) as COMPLETE rather than dropping the row.
+- Android parser explicitly blocks resource-item use, stamina/action-point use, purchases and speedups; production stimulation remains UNKNOWN.
+- Server planner accepts over-target progress and independently blocks production-stimulation titles even if a client incorrectly labels them as `collect`.
+- Android action policy now has a separate explicit worker-observed proof gate for genuinely free actions. An empty cost object is never treated as proof of free action.
+- Added an OCR row-target resolver that associates one unique `Перейти` word with the exact quest title and progress row. Ambiguous rows/buttons, low OCR confidence and off-row buttons fail closed.
+- Added a serializable one-action dispatch ledger. It rejects duplicate dispatch for the same quest/operation/progress tuple and prevents replay after an uncertain outcome.
+- Added Redmi 10C HUD resource parsing for the four ordinary resources using the verified fixed top-bar slots on the 720x1650 layout. Premium currency is deliberately excluded. The parser rejects incomplete, ambiguous or low-confidence slots and normalizes Cyrillic K/M suffix OCR.
+- The service now attaches the HUD-derived complete ordinary-resource snapshot to UI evidence when all four slots are read successfully.
+- Scenario matrix expanded with source-confirmed client UI details for normal versus instant building upgrades, normal versus instant technology research, troop-training quantity defaults, troop-type mapping and resource type mapping.
+
+### Additional live Redmi 10C observation
+
+- The building quest's `Перейти` navigation opened the map and highlighted a Recruitment Base at level 6.
+- Selecting the highlighted building opened a popup with Details and Upgrade. The subsequent normal-upgrade panel showed level 6 → 7, a required-materials section with a wood icon and value 0, and a separate immediate-upgrade control marked with a diamond icon.
+- The bottom quest tracker described upgrading the Shooter Camp to level 16, so the selected building/level did not match the quest target strongly enough to dispatch. No final upgrade confirmation was pressed; no resource spending was intended.
+- The game remained on the building UI while the remote screenshot call began timing out. Debian and ADB device enumeration remained online, but a later screenshot process did not complete. No APK was installed and no gameplay action was intentionally dispatched.
+
+### Remaining critical gaps
+
+- The new row resolver is not yet wired into a live action adapter.
+- The dispatch ledger is serializable but not yet wired into the Android task execution loop / SharedPreferences.
+- `DailyQuestActionPolicy` is not yet called by a live gameplay dispatcher.
+- The HUD balance parser is integrated; exact per-action cost parsing is still missing. In particular, building-cost icons and troop-training resource/item rows must be resolved without assuming a cost from icon order.
+- No live adapters yet dispatch build/upgrade, research, training, gathering, alliance help or free production collection.
+- No post-action progress verification/replan loop or per-quest execution result is connected to the Orchestrator.
+- The production Orchestrator v8 and Worker v2 remain unchanged; the current branch is still research/feature work only.
+- The successful CI run proves source validation, Android unit tests and APK build only. It does not prove device execution.
+
+### Safety boundary preserved
+
+No production deploy, merge, release APK installation, purchase, premium-currency spend, rare-resource use, speedup, consumable use, combat or troop dispatch occurred in this pass. The game UI exploration was limited to quest navigation, selecting the highlighted building and opening its details/normal-upgrade information panel; the final action button was not pressed.
