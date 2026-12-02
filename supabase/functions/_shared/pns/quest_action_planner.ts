@@ -69,8 +69,7 @@ export function planDailyQuestActions(
       !Number.isSafeInteger(quest.current) ||
       !Number.isSafeInteger(quest.required) ||
       quest.current < 0 ||
-      quest.required <= 0 ||
-
+      quest.required <= 0
     ) {
       return {
         quest_id: id,
