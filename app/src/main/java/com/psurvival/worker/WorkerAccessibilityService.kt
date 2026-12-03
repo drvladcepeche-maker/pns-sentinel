@@ -335,7 +335,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val jobId = job.optString("id")
         try {
             capturedUiSnapshots.clear()
-            buildingTargetObservations.clear()
+            buildingTargetObservations = JSONArray()
             val payload = job.optJSONObject("payload") ?: JSONObject()
             val steps = payload.optJSONArray("steps") ?: JSONArray()
             val scenarioName = payload.optString("scenario", "custom").ifBlank { "custom" }
