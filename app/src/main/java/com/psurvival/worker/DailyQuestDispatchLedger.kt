@@ -4,6 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
+private fun isValidReceiptToken(value: String, maxLength: Int): Boolean =
+    value.length in 1..maxLength && value.all { it.isLetterOrDigit() || it in "._:-" }
+
 /**
  * Idempotency ledger for one-action-at-a-time gameplay dispatch.
  *
@@ -30,7 +33,7 @@ internal class DailyQuestDispatchLedger private constructor(
 
     @Synchronized
     fun prepare(scopeId: String, questId: String, operation: String, before: Long, required: Long): Receipt? {
-        if (!validToken(scopeId, 160) || !validToken(questId, 160) || !validToken(operation, 80) || before < 0L || required <= 0L || before >= required) {
+        if (!isValidReceiptToken(scopeId, 160) || !isValidReceiptToken(questId, 160) || !isValidReceiptToken(operation, 80) || before < 0L || required <= 0L || before >= required) {
             return null
         }
         val id = digest("$scopeId|$questId|$operation|$before")
@@ -77,7 +80,7 @@ internal class DailyQuestDispatchLedger private constructor(
 
     @Synchronized
     fun retryAllowed(scopeId: String, questId: String, operation: String, before: Long): Boolean =
-        validToken(scopeId, 160) && validToken(questId, 160) && validToken(operation, 80) && before >= 0L && digest("$scopeId|$questId|$operation|$before") !in receipts
+        isValidReceiptToken(scopeId, 160) && isValidReceiptToken(questId, 160) && isValidReceiptToken(operation, 80) && before >= 0L && digest("$scopeId|$questId|$operation|$before") !in receipts
 
     @Synchronized
     fun all(): List<Receipt> = receipts.values.toList()
@@ -121,9 +124,9 @@ internal class DailyQuestDispatchLedger private constructor(
             val restored = linkedMapOf<String, Receipt>()
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: return null
-                val scopeId = item.optString("scope_id").takeIf { validToken(it, 160) } ?: return null
-                val questId = item.optString("quest_id").takeIf { validToken(it, 160) } ?: return null
-                val operation = item.optString("operation").takeIf { validToken(it, 80) } ?: return null
+                val scopeId = item.optString("scope_id").takeIf { isValidReceiptToken(it, 160) } ?: return null
+                val questId = item.optString("quest_id").takeIf { isValidReceiptToken(it, 160) } ?: return null
+                val operation = item.optString("operation").takeIf { isValidReceiptToken(it, 80) } ?: return null
                 val before = item.optLong("before", -1L)
                 val required = item.optLong("required", -1L)
                 val state = runCatching { State.valueOf(item.optString("state")) }.getOrNull() ?: return null
