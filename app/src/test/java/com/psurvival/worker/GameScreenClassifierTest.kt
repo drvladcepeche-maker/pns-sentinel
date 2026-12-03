@@ -125,8 +125,6 @@ class GameScreenClassifierTest {
         assertEquals("unknown", result.getString("category"))
         assertEquals("empty_ocr_text", result.getString("reason"))
     }
-}
-
 
     @Test fun recognizesObservedShooterCampDetailsScreen() {
         val result = GameScreenClassifier.classify(
