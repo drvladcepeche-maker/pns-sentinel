@@ -47,7 +47,7 @@ internal object ScenarioSafetyPolicy {
             ocrTaps = mapOf(3 to "Квесты", 6 to "Суточный"),
             screenAssertions = mapOf(5 to "quests", 8 to "quests"),
             waits = mapOf(1 to 8_000L, 4 to 1_200L, 7 to 1_200L),
-            dailyClaimMax = 5,
+            dailyClaimMax = 1,
         ),
         "daily_quests_autonomous" to Preset(
             stepTypes = listOf(
