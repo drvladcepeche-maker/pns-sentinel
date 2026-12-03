@@ -274,3 +274,34 @@ changes remain local and uncommitted.
 - The current Worker row is already active and has recent heartbeats. Keep it
   intact until the new client is successfully paired and verified; only then
   consider retiring the legacy registration.
+
+## Addendum — live Supabase deployment and Android protocol migration (2026-12-03)
+
+- Isolated schema alignment CI run **#798** passed: type-check, unit/contract
+  tests, Android build, local Supabase migrations, seven pgTAP checks and live
+  HTTP integration all succeeded.
+- Applied the incremental `pns_pairing_rate_limits` migration to the existing
+  `moi-kontakty` project (`xevqbgjtxuveeqaiacvm`), schema `psurvival`. Supabase
+  recorded migration version `20261203184030`, name `pns_pairing_rate_limits`.
+  The new table has RLS enabled; `anon` and `authenticated` have no table SELECT
+  and no execute permission on the RPC; `service_role` has the required
+  permissions. The RPC is `SECURITY INVOKER`.
+- Deployed `pns-orchestrator` **v9** (`verify_jwt=true`) and `pns-worker` **v3**
+  (`verify_jwt=false`). Both use the `psurvival` PostgREST profile. The legacy
+  `psurvival-worker` function was not modified.
+- The existing enabled Worker row `Redmi 10C Worker` remains active and
+  unchanged. It is still associated with the legacy `psw_` client protocol; do
+  not revoke it until the new client has enrolled and sent a successful
+  heartbeat.
+- Android client migration is in progress: target package remains
+  `com.psurvival.worker.migrated`, version code 8 / `1.0.7-pns-orchestrator`.
+  The client now enrolls with a one-time `pnsp_` code, stores the returned
+  `pnsw_` token locally, and uses the new task/heartbeat/report contract. Only
+  the public Supabase publishable key is embedded; no service-role secret is
+  included.
+- Device pairing has not yet been performed. The one-time code must be generated
+  only after the updated APK is installed and ready, because it expires after
+  five minutes. The existing registration will be revoked only after the new
+  registration is verified.
+- Supabase has no separate development branch in this free-tier setup. No paid
+  branch was created; deployment isolation is the `psurvival` schema.

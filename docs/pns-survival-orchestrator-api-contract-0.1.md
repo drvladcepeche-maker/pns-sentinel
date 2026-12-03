@@ -299,3 +299,8 @@ Deployment alignment: the current GitHub feature branch targets `psurvival`, not
 `public`. The live project already contains the seven base tables and existing
 owner/Worker data. The rate-limit table and RPC are the only missing database
 objects identified in the read-only inspection.
+
+Live deployment status (2026-12-03): CI run #798 passed; incremental
+`pns_pairing_rate_limits` migration is applied in `psurvival`; Edge Functions
+`pns-orchestrator` v9 and `pns-worker` v3 are active. Android client update and
+device re-pairing remain in progress.

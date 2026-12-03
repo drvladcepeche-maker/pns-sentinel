@@ -28,7 +28,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ocrLock = Any()
     @Volatile private var tesseractApi: TessBaseAPI? = null
-    @Volatile private var activeJobId: String? = null
+    @Volatile private var activeTaskId: String? = null
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
 
@@ -109,70 +109,93 @@ class WorkerAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun settings(): Pair<String, String>? {
-        val prefs = getSharedPreferences("worker", MODE_PRIVATE)
-        val id = prefs.getString("worker_id", "").orEmpty().trim()
-        val token = prefs.getString("token", "").orEmpty().trim()
-        return if (id.isNotEmpty() && token.startsWith("psw_")) id to token else null
+    private fun settings(): String? {
+        val token = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("token", "").orEmpty().trim()
+        return token.takeIf { Regex("^pnsw_[0-9a-f]{64}$").matches(it) }
     }
 
     @Synchronized
     private fun pollOrHeartbeat() {
-        val config = settings() ?: return
-        val current = activeJobId
+        val token = settings() ?: return
+        val current = activeTaskId
         if (current != null) {
             if (System.currentTimeMillis() - lastHeartbeatAt > 25_000) {
-                runCatching { api(config.second, JSONObject().put("action", "heartbeat").put("job_id", current)) }
+                runCatching {
+                    api(token, JSONObject().put("action", "heartbeat_task").put("task_id", current))
+                }
                 lastHeartbeatAt = System.currentTimeMillis()
             }
             return
         }
+        val now = System.currentTimeMillis()
+        if (now - lastHeartbeatAt > 25_000) {
+            if (runCatching { api(token, JSONObject().put("action", "heartbeat")) }.isSuccess) {
+                lastHeartbeatAt = now
+            }
+        }
         val response = runCatching {
-            api(config.second, JSONObject().put("action", "claim"))
+            api(token, JSONObject().put("action", "claim"))
         }.getOrNull() ?: return
         if (!response.optBoolean("ok")) return
-        val job = response.optJSONObject("job") ?: return
-        val jobId = job.optString("id")
-        if (jobId.isBlank()) return
-        activeJobId = jobId
+        val task = response.optJSONObject("task") ?: return
+        val taskId = task.optString("id")
+        if (taskId.isBlank()) return
+        activeTaskId = taskId
         lastHeartbeatAt = System.currentTimeMillis()
-        executor.execute { executeJob(config.second, job) }
+        executor.execute { executeTask(token, task) }
     }
 
-    private fun executeJob(token: String, job: JSONObject) {
-        val jobId = job.optString("id")
+    private fun executeTask(token: String, task: JSONObject) {
+        val taskId = task.optString("id")
         try {
             capturedUiSnapshots.clear()
-            val payload = job.optJSONObject("payload") ?: JSONObject()
-            val steps = payload.optJSONArray("steps") ?: JSONArray()
-            val scenarioName = payload.optString("scenario", "custom").ifBlank { "custom" }
+            val steps = task.optJSONArray("steps") ?: JSONArray()
+            val scenarioName = task.optString("scenario_name").ifBlank { "unknown" }
+            val taskPackage = task.optString("game_package").trim()
             val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
                 .getString("selected_game_package", "com.global.ztmslg")
                 .orEmpty().trim().ifBlank { "com.global.ztmslg" }
-            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage)
+            if (taskPackage.isBlank() || taskPackage != selectedPackage) {
+                throw IllegalArgumentException("Задание предназначено для другого экземпляра игры: $taskPackage")
+            }
+            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, taskPackage)
             if (safetyError != null) throw IllegalArgumentException(safetyError)
-            val result = JSONObject().put("executed_steps", steps.length()).put("task_type", job.optString("task_type"))
-                .put("scenario", scenarioName)
+            val result = JSONObject()
+                .put("executed_steps", steps.length())
+                .put("task_type", task.optString("task_type"))
+                .put("scenario_name", scenarioName)
+                .put("game_package", taskPackage)
             for (i in 0 until steps.length()) {
                 val step = steps.optJSONObject(i) ?: throw IllegalArgumentException("Некорректный шаг #$i")
                 executeStep(step)
             }
-            if (capturedUiSnapshots.isNotEmpty()) {
-                val snapshots = JSONArray()
-                capturedUiSnapshots.forEach { snapshots.put(it) }
-                result.put("ui_snapshots", snapshots)
+            val evidence = JSONArray()
+            capturedUiSnapshots.take(5).forEach { snapshot ->
+                evidence.put(
+                    JSONObject()
+                        .put("evidence_type", "ui_snapshot")
+                        .put("payload", snapshot),
+                )
             }
-            api(token, JSONObject().put("action", "complete").put("job_id", jobId).put("result", result))
+            api(
+                token,
+                JSONObject()
+                    .put("action", "complete")
+                    .put("task_id", taskId)
+                    .put("result", result)
+                    .put("evidence", evidence),
+            )
         } catch (error: Throwable) {
             runCatching {
                 api(token, JSONObject()
                     .put("action", "fail")
-                    .put("job_id", jobId)
+                    .put("task_id", taskId)
                     .put("error", (error.message ?: "Executor error").take(500))
                     .put("retryable", error !is IllegalArgumentException))
             }
         } finally {
-            activeJobId = null
+            activeTaskId = null
             lastHeartbeatAt = 0L
         }
     }
@@ -622,22 +645,14 @@ class WorkerAccessibilityService : AccessibilityService() {
     }
 
     private fun api(token: String, body: JSONObject): JSONObject {
-        val configuredWorkerId = getSharedPreferences("worker", MODE_PRIVATE)
-            .getString("worker_id", "").orEmpty().trim()
-        if (configuredWorkerId.isNotEmpty()) body.put("worker_id", configuredWorkerId)
-        val packageName = applicationContext.packageName
-        val packageInfo = packageManager.getPackageInfo(packageName, 0)
-        body.put("client_package", packageName)
-        body.put("client_version", packageInfo.versionName ?: "unknown")
-        @Suppress("DEPRECATION")
-        body.put("client_version_code", packageInfo.versionCode)
-        val connection = URL("https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/psurvival-worker")
+        val connection = URL("${BuildConfig.SUPABASE_URL}/functions/v1/pns-worker")
             .openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10_000
             connection.readTimeout = 20_000
             connection.doOutput = true
+            connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             connection.setRequestProperty("Authorization", "Bearer $token")
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
