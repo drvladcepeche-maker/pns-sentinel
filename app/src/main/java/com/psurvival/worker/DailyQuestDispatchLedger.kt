@@ -17,6 +17,7 @@ internal class DailyQuestDispatchLedger private constructor(
 
     data class Receipt(
         val id: String,
+        val scopeId: String,
         val questId: String,
         val operation: String,
         val before: Long,
@@ -28,13 +29,13 @@ internal class DailyQuestDispatchLedger private constructor(
     constructor() : this(linkedMapOf())
 
     @Synchronized
-    fun prepare(questId: String, operation: String, before: Long, required: Long): Receipt? {
-        if (questId.isBlank() || operation.isBlank() || before < 0L || required <= 0L || before >= required) {
+    fun prepare(scopeId: String, questId: String, operation: String, before: Long, required: Long): Receipt? {
+        if (scopeId.isBlank() || scopeId.length > 160 || questId.isBlank() || operation.isBlank() || before < 0L || required <= 0L || before >= required) {
             return null
         }
-        val id = digest("$questId|$operation|$before")
+        val id = digest("$scopeId|$questId|$operation|$before")
         if (receipts.containsKey(id)) return null
-        val receipt = Receipt(id, questId, operation, before, required, State.PREPARED)
+        val receipt = Receipt(id, scopeId, questId, operation, before, required, State.PREPARED)
         receipts[id] = receipt
         return receipt
     }
@@ -71,8 +72,8 @@ internal class DailyQuestDispatchLedger private constructor(
         }
 
     @Synchronized
-    fun retryAllowed(questId: String, operation: String, before: Long): Boolean =
-        digest("$questId|$operation|$before") !in receipts
+    fun retryAllowed(scopeId: String, questId: String, operation: String, before: Long): Boolean =
+        scopeId.isNotBlank() && digest("$scopeId|$questId|$operation|$before") !in receipts
 
     @Synchronized
     fun all(): List<Receipt> = receipts.values.toList()
@@ -83,6 +84,7 @@ internal class DailyQuestDispatchLedger private constructor(
         receipts.values.forEach { receipt ->
             val item = JSONObject()
                 .put("id", receipt.id)
+                .put("scope_id", receipt.scopeId)
                 .put("quest_id", receipt.questId)
                 .put("operation", receipt.operation)
                 .put("before", receipt.before)
@@ -115,6 +117,7 @@ internal class DailyQuestDispatchLedger private constructor(
             val restored = linkedMapOf<String, Receipt>()
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: return null
+                val scopeId = item.optString("scope_id").takeIf { it.isNotBlank() && it.length <= 160 } ?: return null
                 val questId = item.optString("quest_id").takeIf { it.isNotBlank() } ?: return null
                 val operation = item.optString("operation").takeIf { it.isNotBlank() } ?: return null
                 val before = item.optLong("before", -1L)
@@ -122,13 +125,13 @@ internal class DailyQuestDispatchLedger private constructor(
                 val state = runCatching { State.valueOf(item.optString("state")) }.getOrNull() ?: return null
                 val id = item.optString("id")
                 if (before < 0L || required <= 0L ||
-                    id != digest("$questId|$operation|$before") || restored.containsKey(id)
+                    id != digest("$scopeId|$questId|$operation|$before") || restored.containsKey(id)
                 ) return null
                 val after = if (item.has("after")) item.optLong("after", -1L) else null
                 if (after != null && after < 0L) return null
                 if (state == State.VERIFIED && (after == null || after <= before)) return null
                 if (state == State.UNCERTAIN && after != null && after < 0L) return null
-                restored[id] = Receipt(id, questId, operation, before, required, state, after)
+                restored[id] = Receipt(id, scopeId, questId, operation, before, required, state, after)
             }
             return DailyQuestDispatchLedger(restored)
         }
@@ -139,15 +142,16 @@ internal class DailyQuestDispatchLedger private constructor(
                 ?: return DailyQuestDispatchLedger(restored)
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
+                val scopeId = item.optString("scope_id").takeIf { it.isNotBlank() && it.length <= 160 } ?: continue
                 val questId = item.optString("quest_id").takeIf { it.isNotBlank() } ?: continue
                 val operation = item.optString("operation").takeIf { it.isNotBlank() } ?: continue
                 val before = item.optLong("before", -1L)
                 val required = item.optLong("required", -1L)
                 val state = runCatching { State.valueOf(item.optString("state")) }.getOrNull() ?: continue
                 val id = item.optString("id")
-                if (before < 0L || required <= 0L || id != digest("$questId|$operation|$before")) continue
+                if (before < 0L || required <= 0L || id != digest("$scopeId|$questId|$operation|$before")) continue
                 restored[id] = Receipt(
-                    id, questId, operation, before, required, state,
+                    id, scopeId, questId, operation, before, required, state,
                     if (item.has("after")) item.optLong("after") else null
                 )
             }
