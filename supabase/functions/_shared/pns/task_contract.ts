@@ -1,4 +1,4 @@
-import { buildScenario, SCENARIOS, type ScenarioStep } from "./scenarios.ts";
+import { buildPnsScenario, PNS_PNS_SCENARIOS, type ScenarioStep } from "./scenarios.ts";
 
 export const PNS_TASK_SCHEMA_VERSION = 1 as const;
 export const PNS_TASK_PAYLOAD_MAX_BYTES = 32 * 1024;
@@ -175,8 +175,8 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   // Safety is derived from the reviewed preset, never trusted from caller input.
   const expectedSafety =
     typeof payload.scenario_name === "string" &&
-      Object.hasOwn(SCENARIOS, payload.scenario_name)
-      ? SCENARIOS[payload.scenario_name].safety
+      Object.hasOwn(PNS_SCENARIOS, payload.scenario_name)
+      ? PNS_SCENARIOS[payload.scenario_name].safety
       : "read_only";
   if (payload.safety_class !== expectedSafety) {
     fail(
@@ -187,7 +187,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
 
   const scenarioName = payload.scenario_name;
   if (
-    typeof scenarioName !== "string" || !Object.hasOwn(SCENARIOS, scenarioName)
+    typeof scenarioName !== "string" || !Object.hasOwn(PNS_SCENARIOS, scenarioName)
   ) {
     fail(
       "unknown_scenario",
@@ -206,7 +206,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       typeof payload.game_package === "string" &&
       PACKAGE_PATTERN.test(payload.game_package)
     ) {
-      const expectedSteps = buildScenario(scenarioName, payload.game_package);
+      const expectedSteps = buildPnsScenario(scenarioName, payload.game_package);
       if (
         !expectedSteps || !Array.isArray(payload.steps) ||
         !jsonEqual(payload.steps, expectedSteps)
