@@ -62,7 +62,7 @@ internal object DailyQuestPlanner {
                 34 to QuestOperation.FORBIDDEN
             has("покупка в редкоземельном магазине", "купить в редкоземельном магазине") ->
                 null to QuestOperation.FORBIDDEN
-            has("покупка", "купите", "купить", "purchase", "buy") ->
+            has("покупка", "совершите покупку", "купите", "купить", "purchase", "buy") ->
                 null to QuestOperation.FORBIDDEN
             has("ускорьте предметами", "используйте ускорители", "используйте ускорение", "use speedups") ->
                 8 to QuestOperation.FORBIDDEN
@@ -169,7 +169,7 @@ internal object DailyQuestPlanner {
                 QuestOperation.FORBIDDEN -> "forbidden"
                 QuestOperation.UNKNOWN -> "unknown"
             }
-            val questId = row.catalogId?.let { "apk_$it" } ?: run {
+            val questId = row.catalogId?.let { "apk_${it}_$index" } ?: run {
                 val identityMaterial = normalize(row.title) + "|" + row.required + "|" + index
                 val digest = java.security.MessageDigest.getInstance("SHA-256")
                     .digest(identityMaterial.toByteArray(Charsets.UTF_8))
