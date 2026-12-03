@@ -208,3 +208,9 @@ The Android source now accepts the pinned daily_quests_autonomous scenario and p
 The current production pns-worker v2 does not expose plan_daily_quests; the GitHub feature-branch source does. Deployment remains deferred until the Worker executor and all required scenario adapters are ready. The current live Worker must not be sent this scenario.
 
 The Android Worker task-type guard for shooter_camp_roundtrip now matches the canonical inspect_shooter_camp type. The scenario remains read-only and has not been run as part of this source change. No tests were run and no production or device changes were made.
+
+## Resource evidence and preflight guard update — 2026-12-03
+
+The cost OCR path was hardened against partial recognition: low-confidence numeric rows in the material panel, unknown/ambiguous resource icons and duplicate resource rows invalidate the entire cost snapshot. Training/research ratio parsing now requires explicit panel terminology instead of broad substring matches that could misclassify the building description “Тут обучаются стрелки”. Fixed-layout visual resource parsing is enabled only on the verified Redmi 10C 720×1650 display.
+
+`DailyQuestActionPolicy` now requires explicit complete-cost and complete-balance flags and positive action-capacity evidence for building, research, troop training and gathering. A missing queue/march-capacity observation is not treated as an available slot. This does not enable a gameplay adapter or authorize dispatch; live target selectors and action-specific queue/cost observations remain required.
