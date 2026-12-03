@@ -308,3 +308,21 @@ changes remain local and uncommitted.
   registration is verified.
 - Supabase has no separate development branch in this free-tier setup. No paid
   branch was created; deployment isolation is the `psurvival` schema.
+
+## Addendum — persistent APK update procedure and current installation blocker (2026-12-03)
+
+- Canonical Android update procedure is documented in
+  `docs/android-apk-installation-runbook.md`. Future Worker APK updates must
+  stage the exact artifact under `/data/local/tmp/pns-worker-install/`, verify
+  its SHA-256 on-device, run `pm install -r` through an explicitly authorized
+  ADB shell, verify package name/version, and remove the temporary staging copy.
+  Do not use the Downloads/package-installer route when the authorized ADB
+  target is available.
+- Current intended APK remains `1.0.7-pns-orchestrator` (versionCode 8), from
+  Actions run #799 / artifact `15762036571`, SHA-256
+  `acf14508c6c3184de24b3aa52680e09a0deba525412e452b3149844ea6c018e3`.
+- The paired-device inventory available in this session did not include the
+  Redmi 10C; Debian ADB exposed only an unrelated TV box in `offline` state.
+  Consequently, the temp-staging install was not executed and installation is
+  not verified. Resume only when the Redmi 10C appears as an authorized ADB
+  device; do not target the TV box or issue a pairing code prematurely.
