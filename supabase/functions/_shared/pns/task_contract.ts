@@ -172,10 +172,15 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       "game_package must be a valid Android package name.",
     );
   }
-  if (payload.safety_class !== "read_only") {
+  const expectedSafety =
+    typeof payload.scenario_name === "string" &&
+      Object.hasOwn(SCENARIOS, payload.scenario_name)
+      ? SCENARIOS[payload.scenario_name].safety
+      : "read_only";
+  if (payload.safety_class !== expectedSafety) {
     fail(
       "safety_class_not_allowed",
-      "PnS Orchestrator v1 accepts read-only tasks only.",
+      "Safety class does not match the reviewed scenario.",
     );
   }
 
