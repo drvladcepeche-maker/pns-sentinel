@@ -35,6 +35,8 @@ class WorkerAccessibilityService : AccessibilityService() {
     private var dailyQuestStopReason = "not_run"
     private var dailyQuestPlan = JSONArray()
     private var dailyQuestExecution = JSONArray()
+    private var dailyQuestBoardScopeId: String? = null
+    private var dailyQuestBoardScopeStatus = "not_observed"
     @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
@@ -200,6 +202,8 @@ class WorkerAccessibilityService : AccessibilityService() {
             dailyQuestStopReason = "not_run"
             dailyQuestPlan = JSONArray()
             dailyQuestExecution = JSONArray()
+            dailyQuestBoardScopeId = null
+            dailyQuestBoardScopeStatus = "not_observed"
             val payload = task.optJSONObject("payload")
                 ?: throw IllegalArgumentException("PnS task payload is missing")
             val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
@@ -256,6 +260,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
                 .put("daily_quest_plan", dailyQuestPlan)
                 .put("daily_quest_execution", dailyQuestExecution)
+                .put("daily_quest_board_scope_id", dailyQuestBoardScopeId ?: JSONObject.NULL)
+                .put("daily_quest_board_scope_status", dailyQuestBoardScopeStatus)
                 .put("captured_snapshots", capturedUiSnapshots.size)
             val evidence = buildPnsEvidence()
             PnsWorkerClient.request(
@@ -517,6 +523,11 @@ class WorkerAccessibilityService : AccessibilityService() {
             dailyQuestStopReason = "quest_rows_missing_or_out_of_bounds"
             return
         }
+        val boardScope = DailyQuestBoardScopeTracker(
+            AndroidDailyQuestBoardScopeBackend(this)
+        ).observe(ocr)
+        dailyQuestBoardScopeId = boardScope.scopeId
+        dailyQuestBoardScopeStatus = boardScope.status
         val plan = PnsWorkerClient.planDailyQuests(token, DailyQuestPlanner.toOrchestratorObservations(rows))
         if (plan.length() != rows.size) {
             throw IllegalStateException("Orchestrator plan row count does not match observed quest board")
