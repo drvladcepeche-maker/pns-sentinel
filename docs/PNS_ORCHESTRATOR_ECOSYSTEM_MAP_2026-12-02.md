@@ -359,3 +359,58 @@ This is a documentation and engineering sequence, not authorization to operate t
 ---
 
 **Update rule:** any future project checkpoint must update this document or link a new dated addendum, identify the exact source branch/commit, and distinguish LIVE, GITHUB, MEMORY, HISTORICAL and UNVERIFIED facts. Never silently replace historical evidence or treat a planned feature as deployed.
+
+
+---
+
+## Continuation addendum — 2026-12-03
+
+This addendum supersedes the earlier current-status conclusions in §§4, 5.3–5.4, 7, 11–13 where they conflict with the later project decisions and live changes below. The dated 2026-12-02 observations remain preserved as historical evidence.
+
+### Authorization and operating basis
+
+Osiris Memory project `psurvival-bot` contains the recovered source record `Project_Authorization_and_Autonomous_Execution.md` (memory entry `f4cc1650-dbe6-40e4-ab64-b9b2cec5c3bd`). It records the user's statement that they contacted 37Games support, disclosed the personal research/development purpose and received permission to continue. The record explicitly accepts that statement as the project's working basis, says not to repeatedly request the lost correspondence or re-open the question during ordinary technical work, and records the user's permission to use in-game resources and diamonds as necessary for personal testing.
+
+The user reconfirmed on 2026-12-03 that the support-permission question is closed positively. Continue within the recorded personal-use and testing scope. Do not make independent-verification claims about a written support document; the source records the user's report and the accepted working assumption. Do not treat the absence of the lost correspondence as a development blocker. Real-money purchases and actions outside the project/test scope remain excluded by the authorization record.
+
+### Worker access model
+
+The user clarified on 2026-12-03 that the Android Worker requires full game-interface interaction; the completed read-only test phase is not the target runtime mode. The PnS Worker client capability declaration has been updated to `read_only=false` and `bounded_claims_only=false` in commit `01212d7758542332f2160cb3426562f0a9e2155f`.
+
+This is a Worker capability declaration, not a claim that every daily-quest adapter is already implemented. Quest/action eligibility remains governed by the APK-derived catalog and the existing daily-quest scenario matrix. The Worker must not invent targets, costs, quest types or postconditions.
+
+### Git integration completed
+
+PR [#38](https://github.com/drvladcepeche-maker/psurvival-bot/pull/38), “Integrate autonomous daily-quest engine into PnS Orchestrator”, was merged into `feat/pns-survival-orchestrator-0.1` on 2026-12-03.
+
+- Merge commit: `dcb90e778034442a95657e8e2158826d8fe4ff46`.
+- The umbrella branch now contains the autonomous daily-quest planning code, APK-catalog quest identity mapping, action-policy and dispatch-ledger components, target/resource parsers, scenario matrix, and the canonical Orchestrator README/architecture/live-baseline documents.
+- The branch also preserves the historical source map and audit files.
+- The separate PR stack #30–#37 remains distinct; do not claim that those PRs were individually merged or that this source merge deployed production functions or installed a new APK.
+
+The owner directed that the previously completed test stages not be repeated in this continuation. No new test run is claimed here.
+
+### Production scheduler reconciliation
+
+Live pg_cron read-back after the change:
+
+| Job | Schedule | State |
+|---|---|---|
+| `pns-daily-00-moscow` (job 3, legacy Telegram queue) | 00:00 Europe/Moscow | Disabled |
+| `pns-daily-quests-redmi10c-0315-moscow` (job 5, PnS queue) | 03:15 Europe/Moscow | Active |
+
+Job 3 was disabled with `cron.alter_job(3, active := false)`; its definition, queue history and records were preserved. Job 5 remains the sole active daily PnS scheduler. The `psurvival.pns_schedules` table remains empty; production scheduling is still implemented by the active pg_cron job, not by a schedule-table row.
+
+### Evidence method and daily-quest implementation status
+
+For scenario development, the user directed that the extracted game APK, on-device OCR output/bounds and existing checkpoints/evidence are sufficient in combination; a separately persisted screenshot bitmap is not a prerequisite for this work.
+
+The merged source includes the APK-derived quest catalog mapping and the existing OCR/resource/target-resolution components. The remaining engineering work is to connect the Orchestrator's declarative intents to the Worker execution path and implement the reviewed UI adapters from `docs/daily-quest-scenario-matrix.md`. The current code still does not establish that all gameplay adapters are implemented or that a quest objective was completed. Preserve the matrix's exact Candidate/Hold/Block classifications and its target, cost, queue, dispatch-ledger and postcondition requirements. Do not add scenario families from inference.
+
+### Next continuation
+
+1. Wire `daily_quests_autonomous` and the Orchestrator plan into the PnS Worker execution path.
+2. Implement the existing matrix adapters in its documented order, beginning with building upgrade, technology research and troop training; use only the APK catalog, current OCR geometry and the recorded live checkpoint.
+3. Preserve strict target identity, exact ordinary-resource cost/balance checks, queue checks, one-action dispatch receipts and post-action verification. The known Recruitment Base level 6 versus Shooter Camp level 16 mismatch remains a hard stop for that particular building target until the exact target is resolved.
+4. Keep gathering, alliance help, held quest types and blocked quest types at their existing matrix classifications; do not infer missing selectors or costs.
+5. Update the live worker registry only after the updated client is installed and its authenticated heartbeat reports the new capability declaration. Source changes alone do not change the live Worker.
