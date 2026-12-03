@@ -100,3 +100,9 @@ The live production pns-worker v2 source does not yet include plan_daily_quests;
 The same source update corrected the Android task-type guard for the existing read-only Shooter Camp route to inspect_shooter_camp, matching the canonical PnS task contract.
 
 No tests were run, no APK was built or installed, no Edge Function was deployed, and no game action was executed for this update.
+
+## Resource preflight hardening — 2026-12-03
+
+The Redmi 10C visual cost parser now fails closed when any OCR-recognized numeric cost row in the relevant panel region has confidence below 70, when a resource icon cannot be matched unambiguously to the same-screen HUD templates, or when duplicate resource rows appear. The training/research ratio parser is limited to explicit training/research panel terms; generic descriptive text such as “Тут обучаются стрелки” is not sufficient to classify a cost panel. Both visual cost parsers require the verified 720×1650 layout.
+
+The Worker now gates both ordinary-resource balance and cost parsing on that exact display layout. The independent DailyQuestActionPolicy also requires explicit `observedCostSnapshotComplete` and `observedBalanceSnapshotComplete` evidence, and requires positive queue/march-capacity evidence for building, research, training and gathering operations. Unknown capacity or incomplete snapshots remain non-executable. These are preflight safety improvements only: no gameplay UI adapter is enabled by this change.
