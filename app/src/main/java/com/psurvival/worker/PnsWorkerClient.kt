@@ -65,7 +65,7 @@ internal object PnsWorkerClient {
         .put("client", "psurvival-worker")
         .put("protocol", "pns-worker-v0.1")
         .put("read_only", false)
-        .put("bounded_claims_only", true)
+        .put("bounded_claims_only", false)
         .put("scenarios", org.json.JSONArray()
             .put("screen_snapshot")
             .put("city_check")
