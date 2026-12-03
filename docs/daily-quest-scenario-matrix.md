@@ -195,3 +195,8 @@ The building guide led to a highlighted Recruitment Base at level 6. Selecting i
 - Purchase IDs are distinct: 23 = crate, 30 = Ruins Shop, 34 = Alliance Shop. Unresolved rare-earth-shop purchase text remains blocked without a fabricated catalog ID.
 - The quest board may display purchase objectives alongside free daily-point rewards. The free-claim screen guard now checks actual visible purchase/premium controls rather than treating purchase words in unrelated quest-row titles as proof that the entire board is a shop. Each purchase quest row remains individually FORBIDDEN.
 - Source commits: parser catalog mapping `65dbfd594ba0b766e610c14d0fa4b6927a848499`; free-claim context correction `31e194d0a26a22230a920d6d30fc620bb0435f68`.
+
+
+## Existing Shooter Camp inspection route — 2026-12-03
+
+The previously existing `shooter_camp_roundtrip` route is now part of the PnS-owned scenario catalog as task type `inspect_shooter_camp`. It opens the Shooter Camp building card and returns to city without upgrading or spending resources. The exact coordinate sequence is guarded to the verified Redmi 10C display size 720×1650. This route can be used as the next source-backed inspection step to compare the actual Shooter Camp panel against the daily quest target; no device run was performed in this continuation.
