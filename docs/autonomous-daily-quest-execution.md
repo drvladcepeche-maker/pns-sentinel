@@ -115,3 +115,13 @@ The Worker now gates both ordinary-resource balance and cost parsing on that exa
 
 Added `DailyQuestTargetResolver` to attach target metadata only when the APK catalog ID and exact quest title support it. The known troop IDs resolve to Fighter/Rider/Shooter/Transport using the client type mapping (IDs 3/4/5/6); gathering IDs 24/25/26 resolve only to food/wood/steel; alliance-help ID 20 resolves to the help operation. The building-upgrade resolver accepts only the exact live title naming “Лагерь Стрелков” and the requested level; generic building titles and all other unverified targets remain unresolved. Technology target identity remains unresolved until the live quest provides a specific technology name. This metadata does not dispatch actions.
 The target resolver additionally cross-checks each resolved troop/resource/alliance identity against the exact quest-title markers before emitting metadata. A catalog ID alone is insufficient if the returned title does not match that family.
+
+## Durable dispatch-ledger implementation slice — 2026-12-03
+
+A durable persistence primitive has been added to the Android source branch:
+- `DailyQuestDispatchLedgerStore` reloads the receipt snapshot before each transition and requires a synchronous successful write before returning a receipt/state transition to its caller.
+- `AndroidDailyQuestLedgerBackend` stores the snapshot in app-private SharedPreferences and uses synchronous `commit()`, not asynchronous `apply()`.
+- Strict restore rejects malformed JSON, malformed/duplicate receipt rows, invalid states, invalid digest IDs and oversized snapshots. Read/write failures, corruption and the 256-receipt safety cap fail closed; the store never silently replaces a damaged ledger with an empty one.
+- Unit tests cover process/store recreation, write failure before prepare/dispatch, corrupted snapshots, malformed rows, bounded capacity and progress-based receipt state transitions.
+
+This is an isolated persistence primitive only. It is not yet instantiated or called by `WorkerAccessibilityService`, and no gameplay adapter calls it. The existing receipt digest is based on quest ID + operation + before-progress; before wiring it into dispatch, define a stable daily-board/run scope so the same quest can be attempted on a later daily reset without allowing task retries on the same board to replay an uncertain action. The current worker still records proposed intents as `needs_observation`; no gameplay taps or resource expenditure are enabled by this work.
