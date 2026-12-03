@@ -87,36 +87,14 @@ class ScenarioSafetyPolicyTest {
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", cityCheck("com.example.other"), "com.global.ztmslg"))
     }
 
-    @Test fun acceptsOnlyTheLiveValidatedShooterCampReadOnlySequence() {
-        assertNull(
+    @Test fun blocksShooterCampRouteUntilItsLiveSelectorIsRevalidated() {
+        assertNotNull(
             ScenarioSafetyPolicy.validate(
                 "shooter_camp_roundtrip",
                 shooterCamp(),
                 "com.global.ztmslg",
                 720,
                 1650,
-            )
-        )
-        val alteredTarget = shooterCamp().put(
-            3,
-            step("tap_coordinates", mapOf("x" to 363, "y" to 625))
-        )
-        assertNotNull(
-            ScenarioSafetyPolicy.validate(
-                "shooter_camp_roundtrip",
-                alteredTarget,
-                "com.global.ztmslg",
-                720,
-                1650,
-            )
-        )
-        assertNotNull(
-            ScenarioSafetyPolicy.validate(
-                "shooter_camp_roundtrip",
-                shooterCamp(),
-                "com.global.ztmslg",
-                1080,
-                2400,
             )
         )
     }
