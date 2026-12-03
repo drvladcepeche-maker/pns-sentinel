@@ -1,5 +1,6 @@
 package com.psurvival.worker
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,7 +12,7 @@ class PnsWorkerTokenValidatorTest {
 
     @Test fun acceptsLegacyBase64UrlTokenForAuthentication() {
         val legacyToken = "pnsw_${"Abc_123-".repeat(5)}Abc"
-        assertTrue(legacyToken.length == 43)
+        assertEquals(48, legacyToken.length)
         assertTrue(PnsWorkerTokenValidator.isValidForAuthentication(legacyToken))
     }
 
