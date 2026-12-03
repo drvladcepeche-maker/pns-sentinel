@@ -41,7 +41,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
-    private val buildingTargetObservations = JSONArray()
+    private var buildingTargetObservations = JSONArray()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -200,7 +200,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val taskId = task.optString("id")
         try {
             capturedUiSnapshots.clear()
-            buildingTargetObservations.clear()
+            buildingTargetObservations = JSONArray()
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
             dailyQuestPlan = JSONArray()
