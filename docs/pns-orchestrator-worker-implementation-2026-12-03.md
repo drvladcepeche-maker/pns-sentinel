@@ -23,9 +23,9 @@ PnS-owned API.
   client.
 - `supabase/functions/pns-orchestrator/index.ts` — authenticated operator API.
 - `supabase/functions/pns-worker/index.ts` — device-token Worker API.
-- `supabase/migrations/20261203000000_pns_orchestrator_cancel_task.sql` — atomic
+- `supabase/migrations/20261203184100_pns_orchestrator_cancel_task.sql` — atomic
   owner-scoped cancellation and lease-checked progress RPCs.
-- `supabase/migrations/20261203010000_pns_pairing_rate_limits.sql` — atomic
+- `supabase/migrations/20261203184030_pns_pairing_rate_limits.sql` — atomic
   pairing rate limits and aggregate abuse telemetry.
 - `docs/pns-orchestrator-worker-implementation-2026-12-03.md` — this record.
 

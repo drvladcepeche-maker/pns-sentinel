@@ -7,11 +7,11 @@ const migrationUrls = [
     import.meta.url,
   ),
   new URL(
-    "../../../../migrations/20261203000000_pns_orchestrator_cancel_task.sql",
+    "../../../../migrations/20261203184030_pns_pairing_rate_limits.sql",
     import.meta.url,
   ),
   new URL(
-    "../../../../migrations/20261203010000_pns_pairing_rate_limits.sql",
+    "../../../../migrations/20261203184100_pns_orchestrator_cancel_task.sql",
     import.meta.url,
   ),
 ];
