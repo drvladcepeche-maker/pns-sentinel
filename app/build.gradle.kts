@@ -11,8 +11,17 @@ android {
         applicationId = "com.psurvival.worker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 6
+        versionName = "0.1.5"
+    }
+
+    // Keep CI/debug installs side-by-side with an existing user installation.
+    // Debug signing keys are ephemeral on hosted runners, so a debug APK must
+    // not attempt to update the production package.
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+        }
     }
 
     compileOptions {
@@ -23,4 +32,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
