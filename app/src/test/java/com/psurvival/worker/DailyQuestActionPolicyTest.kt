@@ -16,8 +16,16 @@ class DailyQuestActionPolicyTest {
         text: String = "Данные здания Казармы",
         costs: JSONObject? = JSONObject().put("food", 100).put("wood", 50),
         available: JSONObject? = JSONObject().put("food", 1000).put("wood", 500).put("steel", 200).put("gas", 100),
-        freeProof: Boolean = false
-    ) = DailyQuestActionPolicy.evaluate(value, screen, text, costs, available, freeProof)
+        freeProof: Boolean = false,
+        costComplete: Boolean = true,
+        balanceComplete: Boolean = true,
+        capacityAvailable: Boolean? = true
+    ) = DailyQuestActionPolicy.evaluate(
+        value, screen, text, costs, available, freeProof,
+        observedCostSnapshotComplete = costComplete,
+        observedBalanceSnapshotComplete = balanceComplete,
+        observedActionCapacityAvailable = capacityAvailable
+    )
 
     @Test fun allowsReviewedOperationAfterIndependentChecks() {
         val result = evaluate()
@@ -53,6 +61,12 @@ class DailyQuestActionPolicyTest {
     @Test fun requiresFreshWorkerObservedCostsAndBalances() {
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
             evaluate(costs = null).kind)
+        assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
+            evaluate(costComplete = false).kind)
+        assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
+            evaluate(balanceComplete = false).kind)
+        assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
+            evaluate(capacityAvailable = null).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,
             evaluate(available = null).kind)
         assertEquals(DailyQuestActionPolicy.DecisionKind.NEEDS_OBSERVATION,

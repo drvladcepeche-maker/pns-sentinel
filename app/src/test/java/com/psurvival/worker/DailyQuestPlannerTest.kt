@@ -2,6 +2,7 @@ package com.psurvival.worker
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DailyQuestPlannerTest {
@@ -20,11 +21,11 @@ class DailyQuestPlannerTest {
     }
 
     @Test fun blocksMonetizationContext() {
-        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Набор 449 рублей Получить", listOf("Получить")).kind)
+        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Набор 449 рублей Получить", listOf("Набор", "Получить")).kind)
     }
 
     @Test fun blocksPotentialPremiumResourceContext() {
-        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Награда: ускорители Получить", listOf("Получить")).kind)
+        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Награда: ускорители Получить", listOf("Ускорители", "Получить")).kind)
     }
 
     @Test fun permitsOrdinaryFreeResourceRewards() {
@@ -120,4 +121,23 @@ class DailyQuestPlannerTest {
         val result = DailyQuestPlanner.decide("quests", "Суточный квест", listOf("Получить"))
         assertEquals("candidate_requires_executor_verification", result.reason)
     }
+    @Test fun stableQuestReceiptIdDoesNotDependOnProgressOrVisualIndex() {
+        val row = DailyQuestPlanner.QuestRow(
+            title = "Помогите Союзникам 10 раз(а)",
+            current = 10,
+            required = 10,
+            state = DailyQuestPlanner.ProgressState.COMPLETE,
+            operation = DailyQuestPlanner.QuestOperation.ALLIANCE_HELP,
+            catalogId = 20
+        )
+        val changedProgress = row.copy(current = 7, state = DailyQuestPlanner.ProgressState.IN_PROGRESS)
+        val first = DailyQuestPlanner.stableQuestReceiptId(row)
+        assertEquals(first, DailyQuestPlanner.stableQuestReceiptId(changedProgress))
+        assertTrue(first.startsWith("quest-"))
+        assertTrue(first.all { it.isLetterOrDigit() || it in "._:-" })
+
+        val differentQuest = row.copy(title = "Соберите Сталь 6000 раз(а)", catalogId = 21)
+        assertNotEquals(first, DailyQuestPlanner.stableQuestReceiptId(differentQuest))
+    }
+
 }

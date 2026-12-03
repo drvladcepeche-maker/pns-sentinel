@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { buildScenario, listScenarioNames } from "../scenarios.ts";
+import { buildScenario, listScenarioNames, SCENARIOS } from "../scenarios.ts";
 import {
   PNS_TASK_PAYLOAD_MAX_BYTES,
   PNS_TASK_TYPE_BY_SCENARIO,
@@ -51,7 +51,7 @@ Deno.test("daily quests is the only bounded-claims scenario", () => {
   });
   assertEquals(request.payload.steps?.[9], {
     type: "daily_quest_claims",
-    max_claims: 5,
+    max_claims: 1,
   });
   assertEquals(validatePnsTaskCreate(request).ok, true);
   request.payload.safety_class = "read_only" as never;
@@ -189,4 +189,19 @@ Deno.test("oversized requests are rejected", () => {
       true,
     );
   }
+});
+
+
+Deno.test("Shooter Camp inspection route uses the live-validated Redmi 10C selectors", () => {
+  const request = requestFor("shooter_camp_roundtrip");
+  const steps = request.payload.steps ?? [];
+  assertEquals(request.task_type, "inspect_shooter_camp");
+  assertEquals(request.payload.safety_class, "read_only");
+  assertEquals(steps.length, 13);
+  assertEquals(steps[3], { type: "tap_coordinates", x: 300, y: 970 });
+  assertEquals(steps[5], { type: "tap_coordinates", x: 255, y: 1060 });
+  assertEquals(steps[7], { type: "assert_screen", category: "building" });
+  assertEquals(steps[9], { type: "back" });
+  assertEquals(steps[11], { type: "assert_screen", category: "city" });
+  assertEquals(validatePnsTaskCreate(request).ok, true);
 });

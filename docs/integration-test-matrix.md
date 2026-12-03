@@ -71,3 +71,24 @@ Do not label a build “working end-to-end” until INT-02, INT-05, INT-08, INT-
 - INT-10/11: create one explicitly authorized non-destructive launch-and-wait job, observe the phone execute it, and verify terminal queue status. This has not been run in the current verification session.
 - INT-13/14/15: lease recovery after network loss, disabled service behavior, screen lock, process death and service restart.
 - An earlier Telegram Bot API 401 observation was superseded by run #252, whose health check returned `already_registered`. Source inspection confirms that this status follows a successful `getWebhookInfo` match and returns before `setWebhook`; no credential rotation is currently indicated by the latest evidence. The production smoke remains isolated from PR validation. A real owner-message/reply roundtrip is still required.
+
+
+## Read-only physical observation — 2026-12-03
+
+A manual inspection was completed through the paired Debian host and its existing ADB server on port 5038. The connected Redmi 10C was enumerated as serial `b1c59069`; a separate RK3128 TV Box was also present and was not selected. Do not stop or restart the existing ADB servers on ports 5038 and 5039 because they already own connected USB devices.
+
+Read-only device facts:
+- Redmi 10C model `220333QNY`, Android 13, physical display 720×1650 at density 320.
+- Game `com.global.ztmslg`, version `7.0.301`.
+- Worker `com.psurvival.worker.migrated`, version `1.0.9-pns-daily-quests-repeat-safe`, versionCode 10; Accessibility service enabled.
+- Live city screen showed the objective “Улучшите Лагерь Стрелков до 16-го ур.” and the Shooter Camp level badge 13.
+- Tap (300, 970) opened the Shooter Camp action menu; tap “Детали” at (255, 1060) opened the building details panel. OCR included “Лагерь Стрелков”, “Данные здания” and “Тут обучаются Стрелки”. One Android Back returned to the city.
+- No upgrade control was tapped; no resources were spent.
+
+The PnS scenario source and contract test were updated to use this observed read-only route. The manual inspection is not an execution of the PnS Worker task and does not satisfy INT-10/INT-11. A real queue/claim/execute/complete roundtrip remains outstanding.
+
+Current production read-back during this inspection: `pns-orchestrator` v8, `pns-worker` v2, legacy `psurvival-worker` v27. The registered Redmi Worker heartbeat was current at 2026-12-03 01:36:02 UTC, but its advertised capabilities do not yet include `daily_quests_autonomous`; the production Worker API remains behind the feature-branch planner integration.
+
+The latest scheduled `execute_daily_quests` task (`ed537545-14a2-4b9c-bbe3-38958287f3b8`) failed at 2026-12-03 00:15:19 UTC before reaching the quest board: `ensure_city` blocked with `actual=unknown`. Its stored OCR evidence was garbled startup text and the screen classifier correctly returned unknown. Do not repeat this task. This observation does not establish that daily claims were executed.
+
+No production task was queued, no Edge Function was deployed, no APK was installed, and no gameplay resources were spent during this inspection.

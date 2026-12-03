@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.Bitmap
 import android.view.Display
 import android.os.Build
+import android.os.SystemClock
 import com.googlecode.tesseract.android.TessBaseAPI
 import android.os.Handler
 import android.os.Looper
@@ -31,12 +32,19 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var activeJobId: String? = null
     @Volatile private var activePnsTaskId: String? = null
     @Volatile private var lastPnsHeartbeatAt = 0L
-    private var dailyQuestClaimsCompleted = 0
+    private var dailyQuestClaimsDispatched = 0
+    private var dailyQuestClaimsConfirmed = 0
+    private var dailyQuestClaimReceipts = JSONArray()
     private var dailyQuestStopReason = "not_run"
     private var dailyQuestPlan = JSONArray()
+    private var dailyQuestExecution = JSONArray()
+    private var dailyQuestBoardScopeId: String? = null
+    private var dailyQuestBoardScopeStatus = "not_observed"
     @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
+    private var buildingTargetObservations = JSONArray()
+    private var workerStepTrace = JSONArray()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -195,9 +203,16 @@ class WorkerAccessibilityService : AccessibilityService() {
         val taskId = task.optString("id")
         try {
             capturedUiSnapshots.clear()
-            dailyQuestClaimsCompleted = 0
+            buildingTargetObservations = JSONArray()
+            workerStepTrace = JSONArray()
+            dailyQuestClaimsDispatched = 0
+            dailyQuestClaimsConfirmed = 0
+            dailyQuestClaimReceipts = JSONArray()
             dailyQuestStopReason = "not_run"
             dailyQuestPlan = JSONArray()
+            dailyQuestExecution = JSONArray()
+            dailyQuestBoardScopeId = null
+            dailyQuestBoardScopeStatus = "not_observed"
             val payload = task.optJSONObject("payload")
                 ?: throw IllegalArgumentException("PnS task payload is missing")
             val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
@@ -209,12 +224,18 @@ class WorkerAccessibilityService : AccessibilityService() {
                 "city_check" to "observe_city",
                 "quests_overview" to "inspect_quests",
                 "daily_quests" to "execute_daily_quests",
+                "daily_quests_autonomous" to "execute_daily_quests_autonomous",
                 "events_overview" to "inspect_events",
                 "heroes_overview" to "inspect_heroes",
                 "world_map_overview" to "inspect_world_map",
-                "shooter_camp_roundtrip" to "inspect_building"
+                "shooter_camp_roundtrip" to "inspect_shooter_camp",
+                "shooter_camp_selector_observation" to "inspect_shooter_camp"
             )
-            val expectedSafetyClass = if (scenarioName == "daily_quests") "bounded_claims" else "read_only"
+            val expectedSafetyClass = when (scenarioName) {
+                "daily_quests" -> "bounded_claims"
+                "daily_quests_autonomous" -> "quest_execution"
+                else -> "read_only"
+            }
             if (payload.optInt("schema_version", -1) != 1 ||
                 payload.optString("safety_class") != expectedSafetyClass ||
                 payload.optString("game_package") != selectedPackage ||
@@ -236,7 +257,30 @@ class WorkerAccessibilityService : AccessibilityService() {
                 )
                 val step = steps.optJSONObject(i)
                     ?: throw IllegalArgumentException("Invalid PnS step #$i")
-                executeStep(step, token)
+                val stepStartedAtMs = System.currentTimeMillis()
+                val stepStartedElapsedMs = SystemClock.elapsedRealtime()
+                var stepOutcome = "completed"
+                var stepErrorCode: String? = null
+                try {
+                    executeStep(step, token)
+                } catch (error: Throwable) {
+                    stepOutcome = "failed"
+                    stepErrorCode = if (error is IllegalArgumentException) "invalid_step" else "step_failed"
+                    throw error
+                } finally {
+                    workerStepTrace.put(
+                        WorkerStepTrace.create(
+                            index = i,
+                            step = step,
+                            startedAtMs = stepStartedAtMs,
+                            startedElapsedMs = stepStartedElapsedMs,
+                            finishedAtMs = System.currentTimeMillis(),
+                            finishedElapsedMs = SystemClock.elapsedRealtime(),
+                            outcome = stepOutcome,
+                            errorCode = stepErrorCode
+                        )
+                    )
+                }
             }
 
             val result = JSONObject()
@@ -245,9 +289,19 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("scenario_name", scenarioName)
                 .put("safety_class", expectedSafetyClass)
                 .put("executed_steps", steps.length())
-                .put("daily_claims_completed", dailyQuestClaimsCompleted)
+                .put("daily_claims_completed", dailyQuestClaimsConfirmed)
+                .put("daily_claims_dispatched", dailyQuestClaimsDispatched)
+                .put("daily_claims_confirmed", dailyQuestClaimsConfirmed)
+                .put("daily_quest_claim_receipts", dailyQuestClaimReceipts)
+                .put("daily_claim_confirmation_method", "visible_daily_points_delta_plus_5")
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
                 .put("daily_quest_plan", dailyQuestPlan)
+                .put("daily_quest_execution", dailyQuestExecution)
+                .put("daily_quest_board_scope_id", dailyQuestBoardScopeId ?: JSONObject.NULL)
+                .put("daily_quest_board_scope_status", dailyQuestBoardScopeStatus)
+                .put("building_target_observations", buildingTargetObservations)
+                .put("worker_step_trace", workerStepTrace)
+                .put("worker_step_trace_count", workerStepTrace.length())
                 .put("captured_snapshots", capturedUiSnapshots.size)
             val evidence = buildPnsEvidence()
             PnsWorkerClient.request(
@@ -280,7 +334,10 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     private fun buildPnsEvidence(): JSONArray {
         val evidence = JSONArray()
-        capturedUiSnapshots.take(5).forEach { snapshot ->
+        val snapshotLimit = if (workerStepTrace.length() > 0) 4 else 5
+        val snapshotIndices = WorkerEvidenceSnapshotSelector.selectIndices(capturedUiSnapshots.size, snapshotLimit)
+        snapshotIndices.forEach { snapshotIndex ->
+            val snapshot = capturedUiSnapshots[snapshotIndex]
             val payload = JSONObject()
                 .put("package_name", snapshot.optString("package_name"))
                 .put("captured_at_ms", snapshot.optLong("captured_at_ms"))
@@ -309,6 +366,19 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("evidence_type", "ui_snapshot")
                 .put("payload", payload))
         }
+        if (workerStepTrace.length() > 0) {
+            evidence.put(
+                JSONObject()
+                    .put("evidence_type", "worker_diagnostic")
+                    .put("payload", JSONObject()
+                        .put("kind", "worker_step_trace")
+                        .put("schema_version", 1)
+                        .put("steps", workerStepTrace)
+                        .put("daily_claims_dispatched", dailyQuestClaimsDispatched)
+                        .put("daily_claims_ui_confirmed", dailyQuestClaimsConfirmed)
+                        .put("daily_quest_claim_receipts", dailyQuestClaimReceipts))
+            )
+        }
         return evidence
     }
 
@@ -316,6 +386,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val jobId = job.optString("id")
         try {
             capturedUiSnapshots.clear()
+            buildingTargetObservations = JSONArray()
             val payload = job.optJSONObject("payload") ?: JSONObject()
             val steps = payload.optJSONArray("steps") ?: JSONArray()
             val scenarioName = payload.optString("scenario", "custom").ifBlank { "custom" }
@@ -336,6 +407,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 capturedUiSnapshots.forEach { snapshots.put(it) }
                 result.put("ui_snapshots", snapshots)
             }
+            result.put("building_target_observations", buildingTargetObservations)
             api(token, JSONObject().put("action", "complete").put("job_id", jobId).put("result", result))
         } catch (error: Throwable) {
             runCatching {
@@ -353,11 +425,12 @@ class WorkerAccessibilityService : AccessibilityService() {
 
 
     /**
-     * Performs only uniquely identified free quest claims. Every iteration re-captures
-     * the live game screen; uncertainty, premium context, or ambiguous targets stop
-     * the loop without tapping. The claim count is hard-capped by the reviewed preset.
+     * Performs only uniquely identified free quest claims. A tap is a dispatch, not a
+     * completed claim: the visible daily-points counter must increase by exactly five
+     * before another tap is allowed. Uncertainty or premium context stops the loop.
      */
     private fun executeDailyQuestClaims(maxClaims: Int, token: String?) {
+        if (maxClaims != 1) throw IllegalArgumentException("Daily quest claim limit mismatch")
         requireSelectedGameForeground()
         if (!token.isNullOrBlank() && dailyQuestPlan.length() == 0) {
             runCatching {
@@ -373,123 +446,377 @@ class WorkerAccessibilityService : AccessibilityService() {
                 dailyQuestStopReason = "orchestrator_plan_unavailable:" + (error.message ?: "unknown").take(120)
             }
         }
-        var previousOcrText: String? = null
-        repeat(maxClaims) {
-            val snapshot = captureGameUiSnapshot()
-            capturedUiSnapshots.add(snapshot)
-            val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
-            val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
-            if (category != "quests") {
-                dailyQuestStopReason = "quest_screen_not_confirmed"
-                return
-            }
-            if (previousOcrText != null && ocr == previousOcrText) {
-                dailyQuestStopReason = "post_claim_state_unchanged"
-                return
-            }
-            val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
-            if (!normalized.contains("суточный") || !normalized.contains("пункты за суточные квесты")) {
-                dailyQuestStopReason = "daily_quest_tab_not_confirmed"
-                return
-            }
-            val screenSafety = DailyQuestPlanner.decide(category, ocr, emptyList())
-            if (screenSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) {
-                dailyQuestStopReason = screenSafety.reason
-                return
-            }
 
-            val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
-            data class OcrWord(
-                val text: String,
-                val left: Float,
-                val top: Float,
-                val right: Float,
-                val bottom: Float,
-                val confidence: Double,
-            ) {
-                val centerY: Float get() = (top + bottom) / 2f
-            }
-            data class OcrLine(val items: MutableList<OcrWord>) {
-                val centerY: Float get() = items.map { it.centerY }.average().toFloat()
-                val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
-            }
-
-            val displaySize = realDisplaySize()
-            val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
-                val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
-                val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
-                val confidence = item.optDouble("confidence", -1.0)
-                if (confidence < 70.0) return@mapNotNull null
-                val left = bounds.optInt("left", -1)
-                val top = bounds.optInt("top", -1)
-                val right = bounds.optInt("right", -1)
-                val bottom = bounds.optInt("bottom", -1)
-                if (left < 0 || top < 0 || right <= left || bottom <= top) return@mapNotNull null
-                OcrWord(
-                    item.optString("text"),
-                    left * displaySize.x / 10000f,
-                    top * displaySize.y / 10000f,
-                    right * displaySize.x / 10000f,
-                    bottom * displaySize.y / 10000f,
-                    confidence,
-                )
-            }.sortedBy { it.centerY }
-
-            val lines = mutableListOf<OcrLine>()
-            for (word in parsedWords) {
-                val line = lines.firstOrNull { kotlin.math.abs(it.centerY - word.centerY) <= 12f }
-                if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
-            }
-
-            var targetY: Float? = null
-            for (line in lines.sortedBy { it.centerY }) {
-                val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
-                val rewardLine = lines.firstOrNull { candidate ->
-                    candidate.centerY > line.centerY + 20f &&
-                        candidate.centerY < line.centerY + 65f &&
-                        candidate.text.contains("Награда", ignoreCase = true) &&
-                        candidate.text.contains("+5") &&
-                        candidate.text.contains("Пкт", ignoreCase = true)
-                } ?: continue
-                if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
-                val anchor = line.items.minByOrNull { it.left } ?: continue
-                if (anchor.left > displaySize.x * 0.35f) continue
-
-                // On the observed 720x1650 PnS layout, the gold "Получить" button
-                // is right-aligned in each daily-task row, 22 px below the title line.
-                // Its caption is visually legible to a human but omitted by Tesseract;
-                // we therefore require the completed fraction + adjacent +5 Pkt reward
-                // and use the verified row geometry, never the red "Перейти" button.
-                targetY = (line.centerY + 22f * displaySize.y / 1650f)
-                    .coerceIn(0f, (displaySize.y - 1).toFloat())
-                break
-            }
-
-            val y = targetY
-            if (y == null) {
-                dailyQuestStopReason = "no_verified_completed_daily_point_reward"
-                return
-            }
-            val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
-            if (!tapCoordinates(x, y)) {
-                throw IllegalStateException("Daily quest reward tap was not completed by Android")
-            }
-            previousOcrText = ocr
-            dailyQuestClaimsCompleted++
-            dailyQuestStopReason = "daily_point_claim_tapped_reobserve"
-            Thread.sleep(1_200L)
+        val dispatchLedger = DailyQuestDispatchLedgerStore(AndroidDailyQuestLedgerBackend(this))
+        if (!dispatchLedger.isHealthy()) {
+            dailyQuestStopReason = "daily_claim_dispatch_ledger_unhealthy"
+            return
         }
-        if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
+
+        val snapshot = captureGameUiSnapshot()
+        capturedUiSnapshots.add(snapshot)
+        val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
+        val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+        if (category != "quests") {
+            dailyQuestStopReason = "quest_screen_not_confirmed"
+            return
+        }
+        if (!DailyQuestClaimVerifier.hasDailyPointsLabel(ocr)) {
+            dailyQuestStopReason = "daily_quest_tab_not_confirmed"
+            return
+        }
+
+        val pointsBefore = DailyQuestClaimVerifier.parseDailyPoints(ocr)
+        if (pointsBefore == null) {
+            dailyQuestStopReason = "daily_points_counter_unreadable"
+            return
+        }
+        if (pointsBefore !in 0..145) {
+            dailyQuestStopReason = "daily_points_at_or_near_cap_claim_unverifiable"
+            return
+        }
+
+        val boardScope = DailyQuestBoardScopeTracker(AndroidDailyQuestBoardScopeBackend(this)).observe(ocr)
+        dailyQuestBoardScopeId = boardScope.scopeId
+        dailyQuestBoardScopeStatus = boardScope.status
+        val scopeId = boardScope.scopeId
+        if (scopeId.isNullOrBlank()) {
+            dailyQuestStopReason = "daily_board_scope_unverified:" + boardScope.status
+            return
+        }
+
+        val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
+        data class OcrWord(
+            val text: String,
+            val left: Float,
+            val top: Float,
+            val right: Float,
+            val bottom: Float,
+            val confidence: Double,
+        ) {
+            val centerY: Float get() = (top + bottom) / 2f
+        }
+        data class OcrLine(val items: MutableList<OcrWord>) {
+            val centerY: Float get() = items.map { it.centerY }.average().toFloat()
+            val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
+        }
+
+        val displaySize = realDisplaySize()
+        val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
+            val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
+            val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
+            val confidence = item.optDouble("confidence", -1.0)
+            if (confidence < 70.0) return@mapNotNull null
+            val left = bounds.optInt("left", -1)
+            val top = bounds.optInt("top", -1)
+            val right = bounds.optInt("right", -1)
+            val bottom = bounds.optInt("bottom", -1)
+            if (left < 0 || top < 0 || right <= left || bottom <= top) return@mapNotNull null
+            OcrWord(
+                item.optString("text"),
+                left * displaySize.x / 10000f,
+                top * displaySize.y / 10000f,
+                right * displaySize.x / 10000f,
+                bottom * displaySize.y / 10000f,
+                confidence,
+            )
+        }.sortedBy { it.centerY }
+
+        val lines = mutableListOf<OcrLine>()
+        for (word in parsedWords) {
+            val line = lines.firstOrNull { kotlin.math.abs(it.centerY - word.centerY) <= 12f }
+            if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
+        }
+
+        val questRows = DailyQuestPlanner.parseQuestRows(ocr)
+        var targetY: Float? = null
+        var targetProgressText: String? = null
+        var targetRow: DailyQuestPlanner.QuestRow? = null
+        for (line in lines.sortedBy { it.centerY }) {
+            val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
+            val rewardLine = lines.firstOrNull { candidate ->
+                candidate.centerY > line.centerY + 20f &&
+                    candidate.centerY < line.centerY + 65f &&
+                    candidate.text.contains("Награда", ignoreCase = true) &&
+                    candidate.text.contains("+5") &&
+                    candidate.text.contains("Пкт", ignoreCase = true)
+            } ?: continue
+            if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
+
+            val progress = Regex("""([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)""").find(progressWord.text) ?: continue
+            val current = progress.groupValues[1].replace(",", "").toLongOrNull() ?: continue
+            val required = progress.groupValues[2].replace(",", "").toLongOrNull() ?: continue
+            val row = questRows.firstOrNull {
+                it.current == current &&
+                    it.required == required &&
+                    it.state == DailyQuestPlanner.ProgressState.COMPLETE
+            } ?: continue
+            val allowedOperation = row.operation in setOf(
+                DailyQuestPlanner.QuestOperation.BUILD,
+                DailyQuestPlanner.QuestOperation.UPGRADE,
+                DailyQuestPlanner.QuestOperation.RESEARCH_TECHNOLOGY,
+                DailyQuestPlanner.QuestOperation.TRAIN,
+                DailyQuestPlanner.QuestOperation.GATHER,
+                DailyQuestPlanner.QuestOperation.COLLECT_PRODUCTION,
+                DailyQuestPlanner.QuestOperation.ALLIANCE_HELP
+            )
+            if (!allowedOperation) continue
+
+            val anchor = line.items.minByOrNull { it.left } ?: continue
+            if (anchor.left > displaySize.x * 0.35f) continue
+            targetY = (line.centerY + 22f * displaySize.y / 1650f)
+                .coerceIn(0f, (displaySize.y - 1).toFloat())
+            targetProgressText = progressWord.text.take(24)
+            targetRow = row
+            break
+        }
+
+        val y = targetY
+        val row = targetRow
+        if (y == null || row == null) {
+            dailyQuestStopReason = "no_verified_free_daily_point_reward"
+            return
+        }
+
+        val questId = DailyQuestPlanner.stableQuestReceiptId(row)
+        val ledgerReceipt = dispatchLedger.prepare(
+            scopeId = scopeId,
+            questId = questId,
+            operation = "claim-daily-points",
+            before = 0L,
+            required = 1L
+        )
+        if (ledgerReceipt == null) {
+            dailyQuestStopReason = "daily_claim_already_attempted_or_receipt_store_full"
+            return
+        }
+        val dispatchedReceipt = dispatchLedger.markDispatched(ledgerReceipt.id)
+        if (dispatchedReceipt == null) {
+            dailyQuestStopReason = "daily_claim_dispatch_ledger_write_failed"
+            return
+        }
+
+        val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
+        val receipt = JSONObject()
+            .put("claim_index", 1)
+            .put("attempt_index", 1)
+            .put("target_quest_title", row.title.take(100))
+            .put("target_catalog_id", row.catalogId ?: JSONObject.NULL)
+            .put("target_progress", targetProgressText ?: JSONObject.NULL)
+            .put("target_x_px", x.toDouble())
+            .put("target_y_px", y.toDouble())
+            .put("board_scope_id", scopeId)
+            .put("quest_id", questId)
+            .put("operation", "claim-daily-points")
+            .put("ledger_receipt_id", ledgerReceipt.id)
+            .put("ledger_state", dispatchedReceipt.state.name)
+            .put("ledger_before", 0)
+            .put("ledger_required", 1)
+            .put("points_before", pointsBefore)
+            .put("status", "prepared")
+        dailyQuestClaimReceipts.put(receipt)
+
+        if (!tapCoordinates(x, y)) {
+            val uncertain = dispatchLedger.markUncertain(ledgerReceipt.id)
+            receipt.put("status", "uncertain")
+                .put("ledger_state", uncertain?.state?.name ?: "DISPATCHED")
+            dailyQuestStopReason = "daily_claim_tap_dispatch_uncertain"
+            return
+        }
+
+        dailyQuestClaimsDispatched++
+        receipt.put("status", "dispatched")
+            .put("dispatched_at_ms", System.currentTimeMillis())
+        dailyQuestStopReason = "claim_dispatched_reobserve"
+
+        Thread.sleep(1_200L)
+        val postSnapshot = captureGameUiSnapshot()
+        capturedUiSnapshots.add(postSnapshot)
+        val postCategory = postSnapshot.optJSONObject("screen_classification")
+            ?.optString("category").orEmpty()
+        val postOcr = postSnapshot.optJSONObject("screenshot_ocr")
+            ?.optString("text").orEmpty()
+        val verification = DailyQuestClaimVerifier.verify(postCategory, postOcr, pointsBefore)
+        receipt.put("points_after", verification.pointsAfter ?: JSONObject.NULL)
+            .put("points_delta", verification.delta ?: JSONObject.NULL)
+            .put("verification", verification.status)
+            .put("verified_at_ms", System.currentTimeMillis())
+
+        if (!verification.uiConfirmed) {
+            val uncertain = dispatchLedger.markUncertain(ledgerReceipt.id)
+            receipt.put("status", "unconfirmed")
+                .put("ledger_state", uncertain?.state?.name ?: "DISPATCHED")
+            dailyQuestStopReason = verification.status
+            return
+        }
+
+        val verifiedReceipt = dispatchLedger.markVerified(ledgerReceipt.id, observedProgress = 1L)
+        if (verifiedReceipt == null) {
+            val uncertain = dispatchLedger.markUncertain(ledgerReceipt.id)
+            receipt.put("status", "ui_confirmed_ledger_write_failed")
+                .put("ledger_state", uncertain?.state?.name ?: "DISPATCHED")
+            dailyQuestStopReason = "daily_claim_ledger_verification_write_failed"
+            return
+        }
+
+        receipt.put("status", "ui_confirmed")
+            .put("ledger_state", verifiedReceipt.state.name)
+        dailyQuestClaimsConfirmed++
+        dailyQuestStopReason = "claim_ui_postcondition_confirmed"
+    }
+
+
+    /**
+     * Orchestrator handshake for autonomous quests. Plans are recorded, not
+     * executed: each proposed operation still needs a reviewed APK/OCR UI adapter.
+     */
+    private fun executeDailyQuestAutonomous(maxActions: Int, token: String?) {
+        requireSelectedGameForeground()
+        if (token.isNullOrBlank()) {
+            dailyQuestStopReason = "orchestrator_worker_token_missing"
+            return
+        }
+        val snapshot = captureGameUiSnapshot()
+        capturedUiSnapshots.add(snapshot)
+        val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
+        val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+        if (category != "quests" ||
+            !ocr.contains("Суточный", ignoreCase = true) ||
+            !ocr.contains("пункты за суточные квесты", ignoreCase = true)
+        ) {
+            dailyQuestStopReason = "daily_quest_board_not_confirmed"
+            return
+        }
+        val rows = DailyQuestPlanner.parseQuestRows(ocr)
+        if (rows.isEmpty() || rows.size > 30) {
+            dailyQuestStopReason = "quest_rows_missing_or_out_of_bounds"
+            return
+        }
+        val boardScope = DailyQuestBoardScopeTracker(
+            AndroidDailyQuestBoardScopeBackend(this)
+        ).observe(ocr)
+        dailyQuestBoardScopeId = boardScope.scopeId
+        dailyQuestBoardScopeStatus = boardScope.status
+        val plan = PnsWorkerClient.planDailyQuests(token, DailyQuestPlanner.toOrchestratorObservations(rows))
+        if (plan.length() != rows.size) {
+            throw IllegalStateException("Orchestrator plan row count does not match observed quest board")
+        }
+        dailyQuestPlan = plan
+        dailyQuestExecution = JSONArray()
+        var proposedIntentCount = 0
+        for (index in 0 until plan.length()) {
+            val intent = plan.optJSONObject(index)
+                ?: throw IllegalStateException("Invalid Orchestrator intent at index $index")
+            val disposition = intent.optString("disposition")
+            val operation = intent.optString("operation").ifBlank { "unknown" }
+            val targetIdentity = DailyQuestTargetResolver.resolve(
+                intent.optString("quest_id"),
+                intent.optString("target")
+            )
+            val status: String
+            val reason: String
+            when (disposition) {
+                "already_complete" -> {
+                    status = "completed"
+                    reason = "quest_progress_already_complete"
+                }
+                "blocked" -> {
+                    status = "blocked_by_policy"
+                    reason = intent.optString("reason").ifBlank { "orchestrator_blocked_intent" }
+                }
+                "proposed" -> {
+                    proposedIntentCount++
+                    status = "needs_observation"
+                    reason = when {
+                        proposedIntentCount > maxActions -> "autonomous_plan_action_limit_reached"
+                        targetIdentity == null -> "target_identity_not_resolved_from_apk_and_live_title"
+                        else -> "reviewed_ui_adapter_not_implemented:" + operation
+                    }
+                }
+                else -> {
+                    status = "blocked_by_policy"
+                    reason = "unknown_orchestrator_disposition"
+                }
+            }
+            dailyQuestExecution.put(JSONObject()
+                .put("quest_id", intent.optString("quest_id"))
+                .put("operation", operation)
+                .put("target", intent.optString("target"))
+                .put("target_identity", targetIdentity?.toJson() ?: JSONObject())
+                .put("target_identity_status", if (targetIdentity == null) "unresolved" else "resolved_from_apk_catalog")
+                .put("status", status)
+                .put("reason", reason)
+                .put("expected_progress", intent.optJSONObject("expected_progress") ?: JSONObject()))
+        }
+        dailyQuestStopReason = "planning_complete_gameplay_adapters_pending"
+    }
+
+    private fun parseBuildingTargetOcrBoxes(ocr: JSONObject, key: String): List<DailyQuestBuildingTargetResolver.TextBox> {
+        val items = ocr.optJSONArray(key) ?: return emptyList()
+        return (0 until items.length()).mapNotNull { index ->
+            val item = items.optJSONObject(index) ?: return@mapNotNull null
+            val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
+            DailyQuestBuildingTargetResolver.TextBox(
+                text = item.optString("text"),
+                left = bounds.optInt("left", -1),
+                top = bounds.optInt("top", -1),
+                right = bounds.optInt("right", -1),
+                bottom = bounds.optInt("bottom", -1),
+                confidence = item.optDouble("confidence", -1.0)
+            )
+        }
     }
 
     private fun executeStep(step: JSONObject, pnsToken: String? = null) {        when (step.optString("type")) {
+            "daily_quest_autonomous" -> {
+                if (dailyQuestPlan.length() != 0 || dailyQuestExecution.length() != 0) {
+                    throw IllegalStateException("Autonomous planner may run only once per task")
+                }
+                val maxActions = step.optInt("max_actions", -1)
+                if (maxActions != 12) throw IllegalArgumentException("Autonomous action limit mismatch")
+                executeDailyQuestAutonomous(maxActions, pnsToken)
+            }
             "daily_quest_claims" -> {
-                if (dailyQuestClaimsCompleted != 0 || dailyQuestStopReason != "not_run") {
+                if (dailyQuestClaimsDispatched != 0 || dailyQuestClaimsConfirmed != 0 || dailyQuestStopReason != "not_run") {
                     throw IllegalStateException("Daily quest claim step may run only once per task")
                 }
                 val maxClaims = step.optInt("max_claims", -1)
-                if (maxClaims != 5) throw IllegalArgumentException("Daily quest claim limit mismatch")
+                if (maxClaims != 1) throw IllegalArgumentException("Daily quest claim limit mismatch")
                 executeDailyQuestClaims(maxClaims, pnsToken)
+            }
+            "resolve_building_target" -> {
+                requireSelectedGameForeground()
+                val buildingName = step.optString("building_name").trim()
+                val expectedLevel = step.optInt("expected_level", -1)
+                if (buildingName != "Лагерь Стрелков" || expectedLevel != 13) {
+                    throw IllegalArgumentException("Building selector observation is restricted to the live Shooter Camp level-13 target")
+                }
+                val snapshot = captureGameUiSnapshot()
+                capturedUiSnapshots.add(snapshot)
+                val ocr = snapshot.optJSONObject("screenshot_ocr") ?: JSONObject()
+                val target = DailyQuestBuildingTargetResolver.resolve(
+                    screenCategory = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty(),
+                    imageWidth = ocr.optInt("image_width", -1),
+                    imageHeight = ocr.optInt("image_height", -1),
+                    capturedAtElapsedMs = snapshot.optLong("captured_elapsed_ms", -1L),
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    buildingName = buildingName,
+                    expectedLevel = expectedLevel,
+                    lines = parseBuildingTargetOcrBoxes(ocr, "lines"),
+                    words = parseBuildingTargetOcrBoxes(ocr, "words")
+                )
+                val observation = JSONObject()
+                    .put("building_name", buildingName)
+                    .put("expected_level", expectedLevel)
+                    .put("status", if (target == null) "unresolved" else "resolved")
+                    .put("reason", if (target == null) "fresh_unique_label_and_level_not_found" else target.evidence)
+                if (target != null) {
+                    observation.put("x", target.x)
+                        .put("y", target.y)
+                        .put("label_text", target.labelText)
+                        .put("level_text", target.levelText)
+                }
+                buildingTargetObservations.put(observation)
             }
             "wait" -> {
                 val millis = step.optLong("duration_ms", 1000L).coerceIn(250L, 10_000L)
@@ -617,27 +944,41 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             "ensure_city" -> {
                 requireSelectedGameForeground()
-                fun currentCategory(): String {
+                val startupStartedElapsedMs = SystemClock.elapsedRealtime()
+                var backAttempted = false
+                var firstSnapshotRetained = false
+                while (true) {
+                    requireSelectedGameForeground()
                     val snapshot = captureGameUiSnapshot()
-                    capturedUiSnapshots.add(snapshot)
-                    return snapshot.optJSONObject("screen_classification")
+                    val category = snapshot.optJSONObject("screen_classification")
                         ?.optString("category", "unknown") ?: "unknown"
-                }
-                val initialCategory = currentCategory()
-                when (initialCategory) {
-                    "city" -> Unit
-                    "quests" -> {
-                        if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
-                            throw IllegalStateException("Не удалось вернуться из квестов в город")
+                    if (!firstSnapshotRetained || category == "city" || category == "quests") {
+                        capturedUiSnapshots.add(snapshot)
+                        firstSnapshotRetained = true
+                    }
+                    val elapsedMs = SystemClock.elapsedRealtime() - startupStartedElapsedMs
+                    when (GameStartupWaitPolicy.decide(category, elapsedMs)) {
+                        GameStartupWaitPolicy.Decision.READY -> break
+                        GameStartupWaitPolicy.Decision.RETURN_TO_CITY -> {
+                            if (backAttempted) {
+                                throw IllegalStateException("City normalization blocked: quest screen persisted after Back")
+                            }
+                            backAttempted = true
+                            if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
+                                throw IllegalStateException("Не удалось вернуться из квестов в город")
+                            }
+                            Thread.sleep(700L)
                         }
-                        Thread.sleep(700L)
-                        requireSelectedGameForeground()
-                        val returnedCategory = currentCategory()
-                        if (returnedCategory != "city") {
-                            throw IllegalStateException("City normalization failed: expected=city actual=$returnedCategory")
+                        GameStartupWaitPolicy.Decision.WAIT -> Thread.sleep(1_500L)
+                        GameStartupWaitPolicy.Decision.TIMEOUT -> {
+                            throw IllegalStateException(
+                                "Game startup did not reach city within ${GameStartupWaitPolicy.DEFAULT_TIMEOUT_MS} ms; last category=$category"
+                            )
+                        }
+                        GameStartupWaitPolicy.Decision.BLOCKED -> {
+                            throw IllegalStateException("City normalization blocked: actual=$category")
                         }
                     }
-                    else -> throw IllegalStateException("City normalization blocked: actual=$initialCategory")
                 }
             }
             "assert_screen" -> {
@@ -728,6 +1069,8 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
 
         var ordinaryResourceCosts: JSONObject? = null
+        var screenshotCapturedElapsedMs: Long? = null
+        var resourceLayoutSupported = false
         val ocr = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             JSONObject()
                 .put("status", "unsupported")
@@ -736,11 +1079,15 @@ class WorkerAccessibilityService : AccessibilityService() {
             runCatching {
                 requireSelectedGameForeground()
                 val bitmap = captureGameScreenshot()
+                screenshotCapturedElapsedMs = SystemClock.elapsedRealtime()
                 try {
                     requireSelectedGameForeground()
+                    resourceLayoutSupported = bitmap.width == 720 && bitmap.height == 1650
                     val recognized = recognizeScreenshot(bitmap)
-                    ordinaryResourceCosts = DailyQuestVisualResourceParser.parseBuildingCosts(bitmap, recognized)
-                        ?: DailyQuestVisualResourceParser.parseRatioCosts(bitmap, recognized)
+                    if (resourceLayoutSupported) {
+                        ordinaryResourceCosts = DailyQuestVisualResourceParser.parseBuildingCosts(bitmap, recognized)
+                            ?: DailyQuestVisualResourceParser.parseRatioCosts(bitmap, recognized)
+                    }
                     recognized
                 } finally {
                     bitmap.recycle()
@@ -761,7 +1108,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         }
         val screenClassification = GameScreenClassifier.classify(classifierText)
-        val resourceAmounts = if (ocr.optString("status") == "ok") {
+        val resourceAmounts = if (ocr.optString("status") == "ok" && resourceLayoutSupported) {
             val labelled = DailyQuestResourceParser.parseExplicitAmounts(ocr.optString("text"))
             if (DailyQuestResourceParser.hasAllOrdinaryResources(labelled)) labelled
             else DailyQuestResourceParser.parseHudAmounts(ocr.optJSONArray("words")) ?: labelled
@@ -775,6 +1122,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("right", windowBounds.right)
                 .put("bottom", windowBounds.bottom))
             .put("captured_at_ms", System.currentTimeMillis())
+            .put("captured_elapsed_ms", screenshotCapturedElapsedMs ?: JSONObject.NULL)
             .put("node_count", visited)
             .put("labels", labels)
             .put("screenshot_ocr", ocr)

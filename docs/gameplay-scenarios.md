@@ -104,10 +104,18 @@ Do not commit raw logcat, screenshots containing account identifiers, APKs, toke
 Design implications: keep routines short and auditable; prioritize repeatable low-risk checks (launch, screen navigation, reminders); do not automate purchases, premium-currency spending, battle dispatches or irreversible choices; require explicit device observation before using selectors or coordinates. Reviews cannot establish API behavior or current screen layout.
 
 
-## PnS Orchestrator scenario consolidation — 2026-12-03
+## Live validation of the read-only Shooter Camp route — 2026-12-03
 
-The existing `shooter_camp_roundtrip` route from the legacy Telegram scenario catalog is now also registered in the PnS-owned scenario catalog as task type `inspect_shooter_camp`. It remains a read-only route: city → building card → return to city; it does not upgrade the building or spend resources.
+A manual read-only inspection was completed on the paired Redmi 10C (model 220333QNY, Android 13), game `com.global.ztmslg` version `7.0.301`, Worker package `com.psurvival.worker.migrated` version `1.0.9-pns-daily-quests-repeat-safe` (versionCode 10), display 720×1650, density 320. The existing ADB server on the paired Debian host's port 5038 already owned the phone; do not kill or restart that server.
 
-The route uses the existing verified Redmi 10C coordinates and is now guarded by an exact 720×1650 display-size check in the Android `ScenarioSafetyPolicy`. It must not run on another display resolution. The PnS task contract's three accidental literal escaped-newline sequences were also corrected while registering the scenario.
+The live city screen showed the daily objective “Улучшите Лагерь Стрелков до 16-го ур.” and the Shooter Camp level badge 13. Opening the building at pixel coordinate (300, 970) exposed the building action menu. Selecting “Детали” at (255, 1060) opened the details panel, whose OCR included “Лагерь Стрелков”, “Данные здания”, “Тут обучаются Стрелки”, “Эффект”, “Уровень” and “Разблокирует”. Android Back returned to the city. This confirms the intended building identity and provides the observed read-only selector sequence.
 
-This source consolidation does not mean the updated scenario is deployed or that a new device run was performed. The owner directed that completed test stages not be repeated.
+The PnS-owned `shooter_camp_roundtrip` scenario (task type `inspect_shooter_camp`) was corrected to use that sequence:
+- launch the game, wait 12 seconds and assert the city screen;
+- tap (300, 970), wait, then tap “Детали” at (255, 1060);
+- assert the building screen and capture UI evidence;
+- press Back once, assert the city screen and capture UI evidence.
+
+The route remains `read_only`, is guarded by the exact 720×1650 display-size check in Android `ScenarioSafetyPolicy`, and must not run at another resolution. The old coordinates (363, 625), (234, 730) and (200, 900) were not supported by the live observation and have been removed from this route.
+
+This was a manual UI observation, not an execution of the PnS Worker task. No upgrade button was tapped, no resources were spent, no production task was queued, and no APK or Edge Function was deployed. The Worker end-to-end route remains to be verified separately.

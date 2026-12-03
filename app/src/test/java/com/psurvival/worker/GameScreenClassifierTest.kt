@@ -125,4 +125,21 @@ class GameScreenClassifierTest {
         assertEquals("unknown", result.getString("category"))
         assertEquals("empty_ocr_text", result.getString("reason"))
     }
+
+    @Test fun recognizesObservedShooterCampDetailsScreen() {
+        val result = GameScreenClassifier.classify(
+            "Лагерь Стрелков Данные здания Тут обучаются Стрелки " +
+                "Улучшите здание чтобы открыть более продвинутых юнитов " +
+                "Эффект Уровень Разблокирует Арбалетчик Пистолетчик Стрелец"
+        )
+        assertEquals("building", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun leavesObservedStartupOcrGarbageUnknown() {
+        val result = GameScreenClassifier.classify("@37САМЕ$ ... 6 РОЧ ...")
+        assertEquals("unknown", result.getString("category"))
+        assertEquals("no_matching_evidence", result.getString("reason"))
+        assertFalse(result.getBoolean("actionable"))
+    }
 }

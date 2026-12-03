@@ -4,6 +4,10 @@ Date: 2026-12-02
 Status: research-backed design; UI adapters remain unimplemented unless explicitly marked verified.  
 Target: Redmi 10C (220333QNY, Android 13), game package `com.global.ztmslg`.
 
+## Owner authorization — 2026-12-03
+
+The owner explicitly authorizes ordinary in-game resource expenditure required by supported daily-quest actions. This removes the need to request a separate approval for each otherwise eligible food/wood/steel/gas cost. It is not a blanket authorization to spend without bounds: every action still requires a fresh, complete, exact cost snapshot; a complete current balance; a unique target; verified queue/march capacity; one bounded dispatch; and post-action verification. Unknown, partial, ambiguous or unaffordable costs remain blocked. Purchases, premium currency, rare materials, consumables, speedups, combat and unrelated actions remain outside this authorization.
+
 ## Authority and evidence hierarchy
 
 1. **Live Redmi 10C board and post-action progress** are authoritative for the quests currently issued to this account.
@@ -197,6 +201,65 @@ The building guide led to a highlighted Recruitment Base at level 6. Selecting i
 - Source commits: parser catalog mapping `65dbfd594ba0b766e610c14d0fa4b6927a848499`; free-claim context correction `31e194d0a26a22230a920d6d30fc620bb0435f68`.
 
 
-## Existing Shooter Camp inspection route — 2026-12-03
+## Live Shooter Camp target resolution — 2026-12-03
 
-The previously existing `shooter_camp_roundtrip` route is now part of the PnS-owned scenario catalog as task type `inspect_shooter_camp`. It opens the Shooter Camp building card and returns to city without upgrading or spending resources. The exact coordinate sequence is guarded to the verified Redmi 10C display size 720×1650. This route can be used as the next source-backed inspection step to compare the actual Shooter Camp panel against the daily quest target; no device run was performed in this continuation.
+A manual read-only inspection on the paired Redmi 10C (model 220333QNY, Android 13; game 7.0.301; display 720×1650) resolved the earlier building identity ambiguity. The city quest tracker explicitly says “Улучшите Лагерь Стрелков до 16-го ур.” and the Shooter Camp building badge shows current level 13. Tapping the building at (300, 970), then “Детали” at (255, 1060), opened a panel with “Лагерь Стрелков”, “Данные здания” and “Тут обучаются Стрелки”. This confirms the target is Shooter Camp, not the level-6 Recruitment Base reached by the earlier guide waypoint.
+
+The PnS-owned read-only `inspect_shooter_camp` route and Android `ScenarioSafetyPolicy` are now pinned to that live-observed 13-step sequence and exact 720×1650 display guard. One Back returns to the city. This route has been manually observed but the PnS Worker task has not yet been executed end-to-end.
+
+The target identity is resolved; the upgrade action is not. Exact level-13→14 cost, current balance snapshot, construction queue availability, prerequisite state, confirmation screen and postcondition remain unobserved. Therefore the building-upgrade intent remains `NEEDS_OBSERVATION`; no upgrade adapter or dispatch is enabled. No upgrade was tapped and no resources were spent.
+
+### Shooter Camp selector revalidation — 2026-12-03 (later live check)
+
+A later read-only check through the existing Debian ADB host (port 5038; Redmi 10C serial `b1c59069`) found the game on the city screen with the same daily objective. Replaying the previously recorded first tap at (300, 970) did **not** reproduce the expected Shooter Camp action menu/details route. The resulting OCR instead showed “Базовые Атрибуты”, “Скорость Марша +10%” and a free directed-movement attribute; this is not the expected Shooter Camp title/details evidence. Android Back returned to the city. No “Details” tap was attempted after the mismatch; no upgrade, resource spend or gameplay task occurred.
+
+This supersedes the earlier assumption that the coordinate route is currently stable. The quest text still identifies Shooter Camp as the intended target, but the current building selector is not validated. Android `ScenarioSafetyPolicy` now rejects `shooter_camp_roundtrip` with `Shooter Camp selector requires fresh live revalidation`; the stale coordinate macro cannot run. The route must be remapped from a fresh city screenshot and target-specific evidence before any further panel navigation. Exact level-13→14 cost, balance, construction queue, prerequisites, confirmation and postcondition remain unobserved; upgrade remains blocked.
+
+## Worker planner integration checkpoint — 2026-12-03
+
+The Android source now accepts the pinned daily_quests_autonomous scenario and performs the authenticated Orchestrator planner handshake via the PnS Worker API. It records the returned declarative intents and per-quest dispositions. Proposed actions are deliberately marked needs_observation because the reviewed building, technology, troop-training, gathering and alliance-help UI adapters are not yet implemented. This scenario therefore does not perform gameplay actions and must not be reported as quest completion.
+
+The current production pns-worker v2 does not expose plan_daily_quests; the GitHub feature-branch source does. Deployment remains deferred until the Worker executor and all required scenario adapters are ready. The current live Worker must not be sent this scenario.
+
+The Android Worker task-type guard for shooter_camp_roundtrip now matches the canonical inspect_shooter_camp type. The scenario remains read-only and has not been run as part of this source change. No tests were run and no production or device changes were made.
+
+## Resource evidence and preflight guard update — 2026-12-03
+
+The cost OCR path was hardened against partial recognition: low-confidence numeric rows in the material panel, unknown/ambiguous resource icons and duplicate resource rows invalidate the entire cost snapshot. Training/research ratio parsing now requires explicit panel terminology instead of broad substring matches that could misclassify the building description “Тут обучаются стрелки”. Fixed-layout visual resource parsing is enabled only on the verified Redmi 10C 720×1650 display.
+
+`DailyQuestActionPolicy` now requires explicit complete-cost and complete-balance flags and positive action-capacity evidence for building, research, troop training and gathering. A missing queue/march-capacity observation is not treated as an available slot. This does not enable a gameplay adapter or authorize dispatch; live target selectors and action-specific queue/cost observations remain required.
+
+## Target identity resolver — 2026-12-03
+
+Android Worker now attaches APK-backed target identity metadata to each proposed intent. The resolver preserves the client mapping of troop quest IDs 3/4/5/6 to Fighter/Rider/Shooter/Transport and gathering IDs 24/25/26 to food/wood/steel; ID 20 is alliance help. It resolves building ID 1 only when the exact quest title names “Лагерь Стрелков” with a numeric target level. Generic building targets and technology quests without a specific technology name remain unresolved. The resolver does not infer a target from a guide waypoint and does not execute UI actions.
+The target resolver additionally cross-checks each resolved troop/resource/alliance identity against the exact quest-title markers before emitting metadata. A catalog ID alone is insufficient if the returned title does not match that family.
+
+
+## Daily-board reset scope — 2026-12-03
+
+A fresh read-only capture of the Redmi 10C daily-quest tab exposed the explicit game label `Время Сброса` with countdown `21:14:46`. A later capture showed `21:14:13`; the countdown decreased between observations. This is direct in-board reset evidence, not a guessed local date or assumed reset hour.
+
+Added `DailyQuestBoardScopeTracker`:
+- Parses only the explicit `Время Сброса: HH:MM:SS` OCR label and validates the range.
+- Creates a random durable board-scope token in app-private SharedPreferences on first verified observation.
+- Preserves the same scope across Worker process recreation while the countdown progresses consistently.
+- Treats a large countdown increase as a reset candidate and requires a second consistent decreasing sample before rotating the scope.
+- Uses monotonic elapsed time; after device reboot, ambiguous progression remains fail-closed. A lower countdown conservatively retains the old scope rather than risking a false new scope.
+- Corrupt storage, read/write failure, missing timer, malformed timer or inconsistent countdown never returns a usable scope.
+- Does not use task ID, local calendar date or a guessed reset hour.
+
+The Worker now attaches `daily_quest_board_scope_id` and `daily_quest_board_scope_status` to the autonomous-plan result. This is scope-observation plumbing only: the durable dispatch ledger is still not wired, no gameplay adapter is enabled, and no gameplay action can be dispatched by this change.
+
+
+## Dynamic building-label selector primitive — 2026-12-03
+
+Added `DailyQuestBuildingTargetResolver` as a pure OCR-backed selector primitive for the city screen. It returns the normalized center of the exact building label only when one unique high-confidence label and the expected numeric level are both visible in the same fresh frame. Level evidence may be on the same OCR line or a unique nearby numeric word. It rejects non-city screens, wrong dimensions, stale/future-dated captures (default maximum age 3 seconds on the monotonic clock), missing/wrong level, weak OCR, malformed/out-of-bounds boxes, partial-name matches and ambiguous duplicate labels/badges. It does not use remembered map coordinates and does not dispatch a gesture.
+
+Unit tests cover unique resolution, same-line level evidence, wrong screen/level, missing level, duplicate labels/badges, low confidence, invalid bounds, stale/future capture timestamps and partial-name rejection. This is not yet wired into `WorkerAccessibilityService` or a gameplay adapter. The live city viewport currently shows no OCR-readable Shooter Camp label in the latest capture; the earlier successful manual mapping was viewport-specific. Therefore no live selector acceptance is claimed and all gameplay actions remain disabled. A caller must obtain a fresh city capture, resolve the label and level, and revalidate the same evidence immediately before any gesture; any ambiguity must stop.
+
+
+### Read-only Worker observation path — 2026-12-03
+
+Added the built-in scenario `shooter_camp_selector_observation` using the existing read-only task type `inspect_shooter_camp`. It launches the selected game, waits, asserts the city screen, then captures a fresh OCR frame and resolves only the allow-listed Shooter Camp label at expected current level 13. It performs no building tap, no menu navigation, no upgrade and no resource action. The Worker returns the selector observation (resolved/unresolved, normalized point and evidence) in task result metadata; screenshot/OCR evidence is retained under the existing bounded UI evidence path.
+
+The scenario is pinned to Redmi 10C's 720×1650 display and exact target name/level. The former coordinate-based `shooter_camp_roundtrip` remains blocked. This new path has not been enqueued or run on the live device; it is a read-only capability awaiting source/CI and later controlled device acceptance. An unresolved OCR target is a normal safe result, not permission to fall back to coordinates.
