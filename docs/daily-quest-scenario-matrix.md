@@ -201,9 +201,13 @@ The building guide led to a highlighted Recruitment Base at level 6. Selecting i
 - Source commits: parser catalog mapping `65dbfd594ba0b766e610c14d0fa4b6927a848499`; free-claim context correction `31e194d0a26a22230a920d6d30fc620bb0435f68`.
 
 
-## Existing Shooter Camp inspection route — 2026-12-03
+## Live Shooter Camp target resolution — 2026-12-03
 
-The previously existing `shooter_camp_roundtrip` route is now part of the PnS-owned scenario catalog as task type `inspect_shooter_camp`. It opens the Shooter Camp building card and returns to city without upgrading or spending resources. The exact coordinate sequence is guarded to the verified Redmi 10C display size 720×1650. This route can be used as the next source-backed inspection step to compare the actual Shooter Camp panel against the daily quest target; no device run was performed in this continuation.
+A manual read-only inspection on the paired Redmi 10C (model 220333QNY, Android 13; game 7.0.301; display 720×1650) resolved the earlier building identity ambiguity. The city quest tracker explicitly says “Улучшите Лагерь Стрелков до 16-го ур.” and the Shooter Camp building badge shows current level 13. Tapping the building at (300, 970), then “Детали” at (255, 1060), opened a panel with “Лагерь Стрелков”, “Данные здания” and “Тут обучаются Стрелки”. This confirms the target is Shooter Camp, not the level-6 Recruitment Base reached by the earlier guide waypoint.
+
+The PnS-owned read-only `inspect_shooter_camp` route and Android `ScenarioSafetyPolicy` are now pinned to that live-observed 13-step sequence and exact 720×1650 display guard. One Back returns to the city. This route has been manually observed but the PnS Worker task has not yet been executed end-to-end.
+
+The target identity is resolved; the upgrade action is not. Exact level-13→14 cost, current balance snapshot, construction queue availability, prerequisite state, confirmation screen and postcondition remain unobserved. Therefore the building-upgrade intent remains `NEEDS_OBSERVATION`; no upgrade adapter or dispatch is enabled. No upgrade was tapped and no resources were spent.
 
 ## Worker planner integration checkpoint — 2026-12-03
 
