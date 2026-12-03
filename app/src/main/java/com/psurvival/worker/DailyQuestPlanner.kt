@@ -29,10 +29,17 @@ internal object DailyQuestPlanner {
         if (screenCategory != "quests") return Decision(DecisionKind.OBSERVE_MORE, "quest_screen_not_confirmed")
         val normalized = normalize(ocrText)
         if (normalized.isBlank()) return Decision(DecisionKind.OBSERVE_MORE, "empty_quest_observation")
-        if (purchaseSignals.any { normalized.contains(it) }) return Decision(DecisionKind.BLOCKED, "purchase_or_monetization_context")
-        val claims = visibleLabels.map(::normalize).filter { it in claimLabels }
+        // Quest-board rows may describe purchases or premium actions as objectives.
+        // They do not make the entire quest screen a shop. Inspect actual visible
+        // controls here; each quest row is classified separately by classifyQuest().
+        val normalizedLabels = visibleLabels.map(::normalize)
+        if (normalizedLabels.any { label ->
+                purchaseSignals.any { label.contains(normalize(it)) } ||
+                    premiumSignals.any { label.contains(normalize(it)) }
+            }
+        ) return Decision(DecisionKind.BLOCKED, "purchase_or_premium_control_visible")
+        val claims = normalizedLabels.filter { it in claimLabels }
         if (claims.size != 1) return Decision(DecisionKind.OBSERVE_MORE, if (claims.isEmpty()) "no_exact_claim_target" else "ambiguous_claim_targets")
-        if (premiumSignals.any { normalized.contains(it) }) return Decision(DecisionKind.BLOCKED, "potential_premium_or_rare_resource_context")
         return Decision(DecisionKind.FREE_CLAIM_CANDIDATE, "candidate_requires_executor_verification", claims.single())
     }
 
