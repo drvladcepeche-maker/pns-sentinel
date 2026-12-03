@@ -1,4 +1,4 @@
-import { buildPnsScenario, PNS_PNS_SCENARIOS, type ScenarioStep } from "./scenarios.ts";
+import { buildPnsScenario, PNS_SCENARIOS, type ScenarioStep } from "./scenarios.ts";
 
 export const PNS_TASK_SCHEMA_VERSION = 1 as const;
 export const PNS_TASK_PAYLOAD_MAX_BYTES = 32 * 1024;
