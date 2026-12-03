@@ -67,7 +67,10 @@ internal object DailyQuestActionPolicy {
         observedScreenText: String,
         observedOrdinaryResourceCost: JSONObject?,
         observedAvailableResources: JSONObject?,
-        observedFreeActionProof: Boolean = false
+        observedFreeActionProof: Boolean = false,
+        observedCostSnapshotComplete: Boolean = false,
+        observedBalanceSnapshotComplete: Boolean = false,
+        observedActionCapacityAvailable: Boolean? = null
     ): Decision {
         val operationName = intent.optString("operation").trim().lowercase(Locale.ROOT)
         val operation = operationByWireName[operationName]
@@ -113,11 +116,27 @@ internal object DailyQuestActionPolicy {
         if (forbiddenSignals.any { normalizedScreen.contains(normalize(it)) }) {
             return Decision(DecisionKind.BLOCKED, "forbidden_purchase_or_premium_context")
         }
+        val requiresCapacity = operation in setOf(
+            Operation.START_BUILDING,
+            Operation.UPGRADE_BUILDING,
+            Operation.RESEARCH_TECHNOLOGY,
+            Operation.TRAIN_TROOPS,
+            Operation.GATHER_RESOURCES
+        )
+        if (requiresCapacity && observedActionCapacityAvailable == null) {
+            return Decision(DecisionKind.NEEDS_OBSERVATION, "queue_or_march_capacity_not_verified")
+        }
+        if (requiresCapacity && observedActionCapacityAvailable == false) {
+            return Decision(DecisionKind.BLOCKED, "queue_or_march_capacity_unavailable")
+        }
 
         // Cost and balance must come from the worker's fresh OCR observation,
         // never from the Orchestrator payload.
         val costs = observedOrdinaryResourceCost
             ?: return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_cost_not_fully_known")
+        if (!observedCostSnapshotComplete) {
+            return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_cost_snapshot_incomplete")
+        }
         val freeEligible = operation in setOf(
             Operation.ALLIANCE_HELP,
             Operation.CLAIM_FREE_REWARD,
@@ -136,6 +155,9 @@ internal object DailyQuestActionPolicy {
         }
         val available = observedAvailableResources
             ?: return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_balance_not_verified")
+        if (!observedBalanceSnapshotComplete) {
+            return Decision(DecisionKind.NEEDS_OBSERVATION, "resource_balance_snapshot_incomplete")
+        }
         if (ordinaryResources.any { resource ->
                 !available.has(resource) || available.optLong(resource, -1L) < 0L
             }
