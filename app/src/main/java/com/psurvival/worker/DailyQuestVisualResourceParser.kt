@@ -23,6 +23,7 @@ internal object DailyQuestVisualResourceParser {
     )
 
     fun parseBuildingCosts(bitmap: Bitmap, ocr: JSONObject): JSONObject? {
+        if (bitmap.width != 720 || bitmap.height != 1650) return null
         val text = ocr.optString("text").lowercase(java.util.Locale.ROOT).replace('ё', 'е')
         if (!text.contains("требуемые материалы")) return null
         val lines = ocr.optJSONArray("lines") ?: return null
@@ -45,14 +46,17 @@ internal object DailyQuestVisualResourceParser {
             val word = words.optJSONObject(index) ?: continue
             val bounds = word.optJSONObject("bounds") ?: continue
             val confidence = word.optDouble("confidence", -1.0)
-            if (confidence < 70.0) continue
+            val token = word.optString("text").trim()
+            val numericLike = Regex("""^[0-9][0-9,.]*[kKmMbBкКмМ]?$""").matches(token)
+            if (!numericLike) continue
+            if (confidence < 70.0) return null
             val left = bounds.optInt("left", -1)
             val top = bounds.optInt("top", -1)
             val right = bounds.optInt("right", -1)
             val bottom = bounds.optInt("bottom", -1)
             if (left < 0 || top <= headingBottom || top > 9000 || right <= left || bottom <= top) continue
             if (left > 4200) continue
-            val amount = parseAmount(word.optString("text")) ?: continue
+            val amount = parseAmount(token) ?: return null
             val amountCenterX = (left + right) / 2
             val amountCenterY = (top + bottom) / 2
             val icon = sample(bitmap, amountCenterX - COST_ICON_OFFSET_X, amountCenterY) ?: return null
@@ -71,6 +75,7 @@ internal object DailyQuestVisualResourceParser {
      * duplicate resource, split OCR token or missing row makes the whole result unknown.
      */
     fun parseRatioCosts(bitmap: Bitmap, ocr: JSONObject): JSONObject? {
+        if (bitmap.width != 720 || bitmap.height != 1650) return null
         val words = ocr.optJSONArray("words") ?: return null
         val text = normalize(ocr.optString("text"))
         if (!text.contains("обуч") && !text.contains("исслед") && !text.contains("наук")) return null
@@ -83,14 +88,17 @@ internal object DailyQuestVisualResourceParser {
         for (index in 0 until words.length()) {
             val word = words.optJSONObject(index) ?: continue
             val bounds = word.optJSONObject("bounds") ?: continue
-            if (word.optDouble("confidence", -1.0) < 70.0) continue
+            val token = word.optString("text").trim()
+            val ratioLike = Regex("""^[0-9][0-9,.]*[kKmMbBкКмМ]?/[0-9][0-9,.]*[kKmMbBкКмМ]?$""").matches(token)
+            if (!ratioLike) continue
+            if (word.optDouble("confidence", -1.0) < 70.0) return null
             val left = bounds.optInt("left", -1)
             val top = bounds.optInt("top", -1)
             val right = bounds.optInt("right", -1)
             val bottom = bounds.optInt("bottom", -1)
             if (left < 0 || top !in 1800..9000 || right <= left || bottom <= top || left > 5000) continue
             val ratio = Regex("""^([0-9][0-9,.]*[kKmMbBкКмМ]?)/([0-9][0-9,.]*[kKmMbBкКмМ]?)$""")
-                .matchEntire(word.optString("text").trim()) ?: continue
+                .matchEntire(token) ?: return null
             val cost = parseAmount(ratio.groupValues[2]) ?: return null
             val icon = sample(bitmap, (left + right) / 2 - COST_ICON_OFFSET_X, (top + bottom) / 2) ?: return null
             val resource = classify(icon, templates) ?: return null
