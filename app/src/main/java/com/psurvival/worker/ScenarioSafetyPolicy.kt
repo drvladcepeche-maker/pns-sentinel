@@ -86,6 +86,12 @@ internal object ScenarioSafetyPolicy {
             ),
             requiredDisplaySize = 720 to 1650,
         ),
+        "shooter_camp_selector_observation" to Preset(
+            stepTypes = listOf("launch_app", "wait", "assert_screen", "resolve_building_target"),
+            screenAssertions = mapOf(2 to "city"),
+            waits = mapOf(1 to 12_000L),
+            requiredDisplaySize = 720 to 1650,
+        ),
     )
 
     fun validate(
@@ -139,6 +145,10 @@ internal object ScenarioSafetyPolicy {
             if (scenarioName == "daily_quests_autonomous" && index == 9 &&
                 step.optInt("max_actions", -1) != 12
             ) return "Daily quest autonomous action limit mismatch"
+            if (scenarioName == "shooter_camp_selector_observation" && index == 3 &&
+                (step.optString("building_name") != "Лагерь Стрелков" ||
+                    step.optInt("expected_level", -1) != 13)
+            ) return "Shooter Camp selector observation target mismatch"
             preset.ocrTaps[index]?.let { expected ->
                 if (step.optString("text") != expected) {
                     return "Built-in scenario OCR target mismatch at index $index"
