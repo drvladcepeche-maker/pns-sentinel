@@ -47,12 +47,16 @@ internal object DailyQuestPlanner {
         fun has(vararg markers: String) = markers.any { value.contains(normalize(it)) }
 
         return when {
-            has("купите ящик", "покупка в руинном магазине", "купить в руинном магазине") ->
+            has("купите ящик", "купить ящик", "buy one crate") ->
                 23 to QuestOperation.FORBIDDEN
-            has("покупка в магазине альянса", "купить в магазине альянса") ->
-                34 to QuestOperation.FORBIDDEN
-            has("покупка в руинах", "купить в магазине руин") ->
+            has("покупка в руинном магазине", "покупка в магазине руин", "купить в руинном магазине", "buy in ruins shop") ->
                 30 to QuestOperation.FORBIDDEN
+            has("покупка в магазине альянса", "купить в магазине альянса", "buy in alliance shop") ->
+                34 to QuestOperation.FORBIDDEN
+            has("покупка в редкоземельном магазине", "купить в редкоземельном магазине") ->
+                null to QuestOperation.FORBIDDEN
+            has("покупка", "купите", "купить", "purchase", "buy") ->
+                null to QuestOperation.FORBIDDEN
             has("ускорьте предметами", "используйте ускорители", "используйте ускорение", "use speedups") ->
                 8 to QuestOperation.FORBIDDEN
             has("используйте ресурсный предмет", "use resource item") ->
