@@ -2,6 +2,17 @@
 
 A Telegram bot backend with persistent Supabase profiles and task queue, a device-authenticated worker API, and an Android AccessibilityService worker. The Android client executes explicitly queued UI steps; real Telegram delivery and end-to-end game-task acceptance remain separate gates.
 
+## PnS-owned Orchestrator API (feature branch)
+
+The PnS Orchestrator is being separated from the legacy Telegram bot and its legacy `psurvival-worker` queue. The new source-only endpoints are:
+
+- `POST /functions/v1/pns-orchestrator` — Supabase Auth operator API; owner-scoped task management and Worker pairing/revocation.
+- `POST /functions/v1/pns-worker` — device-token Worker API; pairing enrollment, heartbeat, task claim/lease, progress and structured report.
+
+The API contract is in `docs/pns-survival-orchestrator-api-contract-0.1.md`. The initial queue/schema migration is `20261201000000_pns_survival_orchestrator.sql`; the follow-up cancellation/progress RPC migration is `20261203000000_pns_orchestrator_cancel_task.sql`.
+
+These PnS endpoints and migrations are local feature-branch work only. They are not deployed and their migrations have not been applied to the production Supabase project. The Android Worker still uses the legacy endpoint until the dedicated client migration and isolated integration tests are complete. First-owner enrollment remains a manual administrative gate.
+
 ## Architecture
 
 - Telegram sends updates to a Supabase Edge Function webhook.

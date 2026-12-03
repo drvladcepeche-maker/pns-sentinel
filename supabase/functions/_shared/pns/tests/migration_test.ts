@@ -1,10 +1,20 @@
 import { assert, assertEquals } from "jsr:@std/assert";
 import { PGlite } from "npm:@electric-sql/pglite@0.6.1";
 
-const migrationUrl = new URL(
-  "../../../../migrations/20261201000000_pns_survival_orchestrator.sql",
-  import.meta.url,
-);
+const migrationUrls = [
+  new URL(
+    "../../../../migrations/20261201000000_pns_survival_orchestrator.sql",
+    import.meta.url,
+  ),
+  new URL(
+    "../../../../migrations/20261203000000_pns_orchestrator_cancel_task.sql",
+    import.meta.url,
+  ),
+  new URL(
+    "../../../../migrations/20261203010000_pns_pairing_rate_limits.sql",
+    import.meta.url,
+  ),
+];
 
 async function expectRejected(
   operation: Promise<unknown>,
@@ -30,7 +40,9 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       create table auth.users (id uuid primary key);
     `);
 
-    await db.exec(await Deno.readTextFile(migrationUrl));
+    for (const migrationUrl of migrationUrls) {
+      await db.exec(await Deno.readTextFile(migrationUrl));
+    }
 
     const ownerA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const ownerB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -136,6 +148,35 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       "An idempotency key cannot be reused with a different payload.",
     );
 
+    const cancellable = await db.query<{ id: string }>(
+      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-cancel-0001') returning id",
+      [ownerA, JSON.stringify(payload)],
+    );
+    const cancelled = await db.query<
+      { result: { cancelled: boolean; status: string } }
+    >(
+      "select public.pns_cancel_task($1,$2) as result",
+      [ownerA, cancellable.rows[0].id],
+    );
+    assertEquals(cancelled.rows[0].result.cancelled, true);
+    assertEquals(cancelled.rows[0].result.status, "cancelled");
+    const cannotCancelRunning = await db.query<
+      { result: { cancelled: boolean; status: string } }
+    >(
+      "select public.pns_cancel_task($1,$2) as result",
+      [ownerA, taskId],
+    );
+    assertEquals(cannotCancelRunning.rows[0].result.cancelled, false);
+    assertEquals(cannotCancelRunning.rows[0].result.status, "running");
+    const cannotCancelOtherOwner = await db.query<
+      { result: { cancelled: boolean; status: string | null } }
+    >(
+      "select public.pns_cancel_task($1,$2) as result",
+      [ownerB, cancellable.rows[0].id],
+    );
+    assertEquals(cannotCancelOtherOwner.rows[0].result.cancelled, false);
+    assertEquals(cannotCancelOtherOwner.rows[0].result.status, null);
+
     const pairingHash = "c".repeat(64);
     const workerTokenHash = "d".repeat(64);
     await db.query(
@@ -164,6 +205,68 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       "A pairing code must be single-use.",
     );
 
+    const clientHash = "1".repeat(64);
+    const rateCodeHash = "2".repeat(64);
+    await db.query(
+      "select public.pns_create_pairing_code($1,$2,$3,$4)",
+      [ownerA, rateCodeHash, "Rate Test Worker", 300],
+    );
+    for (let attempt = 1; attempt <= 8; attempt++) {
+      const result = await db.query<{
+        result: { allowed: boolean; retry_after_seconds: number };
+      }>(
+        "select public.pns_check_pairing_rate_limit($1,$2) as result",
+        [clientHash, rateCodeHash],
+      );
+      assertEquals(result.rows[0].result.allowed, true);
+    }
+    const blocked = await db.query<{
+      result: { allowed: boolean; retry_after_seconds: number };
+    }>(
+      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      [clientHash, rateCodeHash],
+    );
+    assertEquals(blocked.rows[0].result.allowed, false);
+    assert(blocked.rows[0].result.retry_after_seconds > 0);
+
+    const otherClient = await db.query<{
+      result: { allowed: boolean };
+    }>(
+      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      ["3".repeat(64), rateCodeHash],
+    );
+    assertEquals(otherClient.rows[0].result.allowed, false);
+
+    const otherCode = await db.query<{
+      result: { allowed: boolean };
+    }>(
+      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      [clientHash, "4".repeat(64)],
+    );
+    assertEquals(otherCode.rows[0].result.allowed, false);
+
+    const telemetry = await db.query<{
+      total_attempts: number;
+      blocked_attempts: number;
+      last_outcome: string;
+    }>(
+      "select total_attempts, blocked_attempts, last_outcome from public.pns_pairing_rate_limits where bucket_type='client' and bucket_hash=$1",
+      [clientHash],
+    );
+    assertEquals(telemetry.rows[0].total_attempts, 10);
+    assertEquals(telemetry.rows[0].blocked_attempts, 2);
+    assertEquals(telemetry.rows[0].last_outcome, "rate_limited");
+
+    await db.query(
+      "update public.pns_pairing_rate_limits set window_started_at=now()-interval '6 minutes', blocked_until=null where bucket_type='client' and bucket_hash=$1",
+      [clientHash],
+    );
+    const afterWindow = await db.query<{ result: { allowed: boolean } }>(
+      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      [clientHash, "4".repeat(64)],
+    );
+    assertEquals(afterWindow.rows[0].result.allowed, true);
+
     const taskForReport = await db.query<{ id: string }>(
       "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-report-0001') returning id",
       [ownerB, JSON.stringify(payload)],
@@ -181,6 +284,22 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       ["worker-b", reportTaskId, 120],
     );
     assertEquals(heartbeat.rows[0].renewed, true);
+    const progress = await db.query<{ recorded: boolean }>(
+      "select public.pns_record_progress($1,$2,$3::jsonb) as recorded",
+      [
+        "worker-b",
+        reportTaskId,
+        JSON.stringify({ step: 2, state: "captured" }),
+      ],
+    );
+    assertEquals(progress.rows[0].recorded, true);
+    await expectRejected(
+      db.query(
+        "select public.pns_record_progress($1,$2,$3::jsonb)",
+        ["worker-a", reportTaskId, JSON.stringify({ step: 3 })],
+      ),
+      "Progress must be rejected when the task is leased to another Worker.",
+    );
 
     const evidence = [{
       evidence_type: "ui_snapshot",
@@ -253,9 +372,9 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     );
 
     const rls = await db.query<{ relname: string; relrowsecurity: boolean }>(
-      "select relname, relrowsecurity from pg_class where relname in ('pns_owners','pns_workers','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by relname",
+      "select relname, relrowsecurity from pg_class where relname in ('pns_owners','pns_workers','pns_pairing_rate_limits','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by relname",
     );
-    assertEquals(rls.rows.length, 6);
+    assertEquals(rls.rows.length, 7);
     assertEquals(rls.rows.every((row) => row.relrowsecurity === true), true);
 
     const grants = await db.query<
@@ -264,6 +383,26 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       "select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema='public' and table_name like 'pns_%' and grantee in ('anon','authenticated')",
     );
     assertEquals(grants.rows.length, 0);
+
+    const rateLimitFunction = await db.query<{
+      prosecdef: boolean;
+      anon_can_execute: boolean;
+      authenticated_can_execute: boolean;
+      service_role_can_execute: boolean;
+    }>(`
+      select p.prosecdef,
+        has_function_privilege('anon', p.oid, 'execute') as anon_can_execute,
+        has_function_privilege('authenticated', p.oid, 'execute') as authenticated_can_execute,
+        has_function_privilege('service_role', p.oid, 'execute') as service_role_can_execute
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname='public' and p.proname='pns_check_pairing_rate_limit'
+    `);
+    assertEquals(rateLimitFunction.rows.length, 1);
+    assertEquals(rateLimitFunction.rows[0].prosecdef, false);
+    assertEquals(rateLimitFunction.rows[0].anon_can_execute, false);
+    assertEquals(rateLimitFunction.rows[0].authenticated_can_execute, false);
+    assertEquals(rateLimitFunction.rows[0].service_role_can_execute, true);
   } finally {
     await db.close();
   }

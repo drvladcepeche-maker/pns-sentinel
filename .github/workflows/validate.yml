@@ -2,7 +2,7 @@ name: Validate Telegram bot
 
 on:
   push:
-    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, 'feature/**']
+    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, 'feature/**', 'feat/**']
   pull_request:
     branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity]
   workflow_dispatch:
@@ -24,10 +24,14 @@ jobs:
         run: |
           deno check supabase/functions/telegram-bot/index.ts
           deno check supabase/functions/psurvival-worker/index.ts
+          deno check supabase/functions/pns-orchestrator/index.ts
+          deno check supabase/functions/pns-worker/index.ts
           deno check supabase/functions/sherlock-worker-gateway/index.ts
           deno check supabase/functions/termux-bridge/index.ts
-      - name: Run Telegram validation unit tests
-        run: deno test supabase/functions/telegram-bot/tests/
+      - name: Run PnS and Telegram validation unit tests
+        run: |
+          deno test --allow-read supabase/functions/_shared/pns/tests/
+          deno test supabase/functions/telegram-bot/tests/
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
       - name: Syntax-check vendored Termux bridge

@@ -163,31 +163,39 @@ Return 400 for malformed/invalid requests, 401 for missing/invalid credentials, 
 - service-role key only inside Edge Function runtime; never returned to client.
 - RLS enabled; no anon/authenticated table policies unless a narrowly justified policy is reviewed. All writes go through scoped RPC/Edge Functions.
 - token hashes only; constant-time hash comparison where applicable; rate-limit pairing attempts.
+- Enrollment attempts are limited to 8 per 5-minute window per client address and per issued pairing code; excess attempts receive HTTP 429 with `Retry-After`. The client address comes from the platform-provided `cf-connecting-ip` header; if it is absent, enrollment fails closed with HTTP 503. Rate-limit telemetry stores only SHA-256 bucket keys and aggregate counters, not raw IP addresses or pairing codes. Arbitrary invalid codes do not create per-code telemetry rows.
 - one-time pairing codes stored as hashes, expire quickly, are bound to owner and become unusable after first exchange.
 - all state transitions transactional and append-only events recorded.
 - logs contain request IDs and stable error codes, not bearer tokens or full sensitive payloads.
 
-## 8. Current implementation status
+## 8. Implementation status — 2026-12-03
 
-Implemented in the core feature branch:
-- PnS-owned shared scenario catalog.
-- Telegram legacy scenarios path is now a compatibility re-export.
-- strict task-create contract validator accepts only canonical read-only presets.
-- Deno regression tests cover all seven scenarios and fail-closed cases.
+Implemented in the local core feature branch (not deployed):
+- PnS-owned shared scenario catalog; Telegram legacy scenarios path is a compatibility re-export.
+- Strict task-create contract validator accepts only canonical read-only presets.
+- PnS operator Edge Function: Auth JWT verification through Supabase Auth, active-owner lookup, create/get/list/cancel tasks, issue one-time pairing codes and revoke owner-scoped Workers.
+- PnS Worker Edge Function: one-time pairing enrollment, SHA-256 token-hash lookup, heartbeat, claim, lease heartbeat, atomic progress event, complete/fail reporting and bounded evidence metadata.
+- Shared Edge runtime helpers: bounded streaming JSON body reader, cryptographic token/code generation and hashing, service-role-only database calls, CORS and stable error responses.
+- Atomic owner-scoped cancellation RPC; running tasks cannot be force-cancelled.
+- Atomic Worker lease-checked progress RPC.
+- Deno regression tests cover all seven scenarios, queue/lease invariants, owner isolation, pairing single-use, progress ownership, evidence persistence, retry and cancellation.
 
-Drafted and tested in the core feature branch (not deployed):
+Implemented in this feature branch (source and local regression tests; not deployed):
 - PnS-prefixed owner, Worker, pairing, task, event, evidence and schedule tables;
 - RLS enabled with no anon/authenticated table grants;
 - owner-scoped Worker/task foreign keys and idempotency uniqueness;
-- SQL RPCs for task creation, pairing-code creation, one-time Worker enrollment, task claim/lease recovery, Worker heartbeat, task heartbeat and structured completion/failure reporting;
-- PGlite in-memory PostgreSQL migration/lifecycle test.
+- SQL RPCs for task creation, pairing-code creation, one-time Worker enrollment, task claim/lease recovery, Worker heartbeat, task heartbeat, structured completion/failure reporting, atomic cancellation and lease-checked progress;
+- authenticated operator and device-token Worker HTTP Edge Functions;
+- pairing rate limiting and aggregate abuse telemetry, covered by local PGlite tests.
 
-Still not implemented:
-- operator/Worker HTTP Edge Function endpoints;
-- first-owner bootstrap and authenticated operator enrollment;
-- Edge Function token hashing/rotation and rate-limited pairing workflow;
-- objective verifier and evidence-retention policy;
-- Android Worker endpoint/token update and failure-evidence reporting;
-- PnS-native scheduler and Telegram command cutover.
+Still pending:
+- first-owner enrollment remains a manual administrative gate; there is deliberately no anonymous first-user bootstrap;
+- production deployment and live verification of pairing-attempt rate limiting and aggregate abuse telemetry;
+- live operator JWT + Worker pairing + claim/report HTTP integration tests against an isolated PnS Supabase project (currently blocked: no connected PnS-specific project, Docker daemon access denied, Supabase CLI absent on the Debian host);
+- Android Worker migration from legacy `psurvival-worker` / Telegram-issued token to `pns-worker` / pairing enrollment; current installed Worker remains on the legacy API;
+- complete failure-evidence transfer from Android (the legacy catch path currently drops captured snapshots);
+- objective verification pipeline (Worker-reported `succeeded` remains distinct from game objective `verified`);
+- scheduler implementation and any Telegram compatibility cutover;
+- production DDL review/application and Edge Function deployment, both intentionally not performed.
 
-No production DDL, deployment, credentials or device/game actions have occurred.
+Security boundary: both new endpoints are source-only in this branch. Operator endpoint has gateway JWT verification enabled and independently resolves the JWT through Supabase Auth. Worker endpoint disables gateway JWT verification and accepts only `pnsw_` device tokens whose SHA-256 hashes match enabled, non-revoked PnS Worker rows. Service-role credentials remain server-side. No production DDL, deployment, credentials, APK install or device/game actions have occurred.

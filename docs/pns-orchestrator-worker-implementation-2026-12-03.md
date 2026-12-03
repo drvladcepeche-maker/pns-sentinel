@@ -1,0 +1,105 @@
+# PnS Orchestrator / Worker implementation record — 2026-12-03
+
+## Baseline
+
+Repository: `drvladcepeche-maker/psurvival-bot`
+Working copy: `/home/debian/Downloads/pns-orchestrator-core-20261201`
+Branch: `feat/pns-survival-orchestrator-core-0.1`
+Baseline HEAD: `c0fbfc6f2d085bff1b5a357bc6f1e0851512c59a`
+Initial worktree: clean. No commit/push/deployment was performed.
+
+## Why this slice was selected
+
+The existing branch had a PnS domain contract and SQL queue foundation, but the API contract explicitly marked the operator and Worker HTTP endpoints as not implemented. The existing `psurvival-worker` endpoint and Android client belong to the legacy Telegram-backed queue. They must not be silently reused as the PnS-owned API.
+
+## Files added
+
+- `supabase/functions/_shared/pns/runtime.ts` — shared bounded request parsing, response/CORS helpers, cryptographic primitives and server-side PostgREST/RPC client.
+- `supabase/functions/pns-orchestrator/index.ts` — authenticated operator API.
+- `supabase/functions/pns-worker/index.ts` — device-token Worker API.
+- `supabase/migrations/20261203000000_pns_orchestrator_cancel_task.sql` — atomic owner-scoped cancellation and lease-checked progress RPCs.
+- `supabase/migrations/20261203010000_pns_pairing_rate_limits.sql` — atomic pairing rate limits and aggregate abuse telemetry.
+- `docs/pns-orchestrator-worker-implementation-2026-12-03.md` — this record.
+
+## Files updated
+
+- `supabase/config.toml` — explicit gateway JWT policy: operator endpoint `verify_jwt=true`; Worker endpoint `verify_jwt=false` because it validates its own device token.
+- `.github/workflows/validate.yml` — type-checks both new endpoints, runs PnS migration/contract tests, and includes the `feat/**` push branch pattern.
+- `supabase/functions/_shared/pns/tests/migration_test.ts` — loads the migrations and tests queue, pairing, rate-limit and security invariants.
+- `docs/pns-survival-orchestrator-api-contract-0.1.md` — reflects implementation and outstanding gates.
+- `README.md` — documents separation of PnS-owned endpoints from legacy Telegram queue.
+
+## Operator endpoint behavior
+
+`pns-orchestrator` requires a Supabase Auth bearer JWT. Gateway JWT verification is enabled. The handler also resolves the token through `/auth/v1/user`, then checks that the resulting user has an active `pns_owners` row. It does not accept a client-supplied owner ID.
+
+Implemented actions:
+- `create_task` — strict canonical scenario validator, owner-scoped idempotent RPC.
+- `get_task` — owner-scoped task, bounded event list and evidence metadata.
+- `list_tasks` — owner-scoped bounded history.
+- `cancel_task` — only queued/unleased tasks; running tasks are not force-stopped.
+- `create_pairing_code` — cryptographically random, 5-minute, single-use code; only its hash is stored.
+- `revoke_worker` — owner-scoped disable/revoke.
+
+There is intentionally no endpoint for first-owner bootstrap. Initial `pns_owners` enrollment remains a manual administrator operation.
+
+## Worker endpoint behavior
+
+`pns-worker` has gateway JWT verification disabled and enforces a `pnsw_<64 hex>` device token. Only the SHA-256 token hash is queried; raw tokens are never stored or logged.
+
+Implemented actions:
+- `enroll` — exchanges a single-use pairing code for a device token, returned once.
+- `heartbeat` — updates Worker liveness.
+- `claim` — invokes the owner-scoped atomic claim/lease RPC.
+- `heartbeat_task` — renews only a live lease belonging to the authenticated Worker.
+- `progress` — invokes a transactionally lease-checked progress RPC.
+- `complete` / `fail` — structured result/error plus at most five bounded evidence objects, delegated to the report RPC.
+
+Enrollment abuse controls run before token creation or the enrollment RPC. The platform-provided `cf-connecting-ip` and SHA-256 hash of the submitted code are checked in one database RPC. Each bucket allows 8 attempts per 5-minute window; excess attempts return HTTP 429 and `Retry-After`. If the platform client-IP header is absent, enrollment fails closed with HTTP 503. Telemetry stores only hashed bucket keys and aggregate counters; arbitrary invalid codes do not create code-specific rows. The rate-limit RPC uses `SECURITY INVOKER`, is executable only by `service_role`, and its table has RLS enabled with no client-role grants.
+
+The request body reader enforces a byte limit while streaming, rather than buffering an unbounded body first.
+
+## Database change
+
+`pns_cancel_task(owner_id, task_id)` atomically cancels only queued tasks with no assigned Worker, appending a `cancelled` event. A running task returns its current status and remains untouched.
+
+`pns_record_progress(worker_id, task_id, details)` verifies active Worker/owner, locks the task, verifies that the task is currently running under that Worker with an unexpired lease, and appends the progress event in the same transaction.
+
+Both RPCs are executable only by `service_role`.
+
+## Validation performed
+
+Commands:
+
+```sh
+deno fmt --check supabase/functions/_shared/pns/runtime.ts supabase/functions/pns-worker/index.ts supabase/functions/pns-orchestrator/index.ts supabase/functions/_shared/pns/tests/migration_test.ts
+deno check supabase/functions/pns-worker/index.ts supabase/functions/pns-orchestrator/index.ts
+deno test --allow-read supabase/functions/_shared/pns/tests/
+```
+
+Results:
+- Deno formatting check: PASS.
+- Deno type-check for both new Edge Functions: PASS.
+- PGlite migration/queue/rate-limit test plus task-contract and Telegram regression suites: 51 passed, 0 failed.
+- All six Edge Function entrypoints type-check: PASS.
+- Migration test exercises owner isolation, idempotency, claim/reclaim, lease expiry, one-time pairing, pairing rate-limit thresholds/window reset/aggregate telemetry, RPC privilege boundary, task heartbeat, progress ownership, evidence persistence, retry behavior, RLS/grants and cancellation semantics.
+
+## Explicitly not done
+
+- No Supabase migration was applied to any remote project.
+- No Edge Function was deployed.
+- No secrets or credentials were read, created or changed.
+- No Android source or APK was changed; no APK was installed.
+- No task was enqueued to a production queue.
+- No live game action was performed.
+- No commit or push was made.
+
+## Remaining gates / next sequence
+
+1. Pairing rate limiting and aggregate abuse telemetry are implemented and covered by local PGlite regression tests; production deployment/live verification remain pending.
+2. Add HTTP-level integration tests for operator JWT, owner isolation, enrollment, token revocation, claim, lease expiry and reporting against a disposable Supabase project. Current blocker: no PnS-specific Supabase project is connected to the available Supabase accounts; Docker daemon access is denied and the Supabase CLI is not installed on this Debian host.
+3. Implement Android `PnsWorkerApiClient` and UI pairing flow; migrate the executor without removing the legacy client until parity is proven.
+4. Ensure Android success and failure reports preserve bounded evidence; the legacy catch path currently loses snapshots on failure.
+5. Add objective verification distinct from transport success.
+6. Re-run all server and Android tests (Android build is currently unavailable on this Debian host because Java/Gradle are not installed).
+7. Only after explicit production gate approval: apply reviewed migration and deploy endpoints. Neither action is authorized by this work record.
