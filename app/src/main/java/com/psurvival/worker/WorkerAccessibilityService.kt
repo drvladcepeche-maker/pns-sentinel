@@ -461,8 +461,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             dailyQuestStopReason = "quest_screen_not_confirmed"
             return
         }
-        val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
-        if (!normalized.contains("пункты за суточные квесты")) {
+        if (!DailyQuestClaimVerifier.hasDailyPointsLabel(ocr)) {
             dailyQuestStopReason = "daily_quest_tab_not_confirmed"
             return
         }
