@@ -1,6 +1,6 @@
 # Integration test matrix: Telegram → Supabase → Android worker → game
 
-This matrix distinguishes service health from a real end-to-end success. The public repository describes the Edge Functions and Android AccessibilityService, but a physical-device run must still be demonstrated.
+This matrix distinguishes service health from a real end-to-end success. A physical Redmi 10C installation, APK identity, Accessibility binding, and basic Worker API rejection checks have been demonstrated; a real Telegram-to-game task roundtrip and resilience tests remain outstanding.
 
 ## Components and contract
 
@@ -48,8 +48,26 @@ This matrix distinguishes service health from a real end-to-end success. The pub
 - `tap_coordinates` values are interpreted as screen pixels by the Android client. Calibrate per display resolution/orientation.
 - The Android client now includes its configured Worker ID in API requests, and the server rejects a non-empty ID that does not match the authenticated token. Older clients that omit the field remain temporarily compatible; test INT-09a after deploying both updated components.
 - The Android service's current failure path can lose a failure-reporting error if the API is unavailable; inspect queue lease/retry state before assuming a job was handled.
+- Interactive steps (`back`, `tap_text`, `tap_description`, coordinate taps and swipe) do not yet enforce that the selected game package is the foreground window. Until a foreground-package guard is implemented and tested, use only short, manually supervised routines that begin by launching the selected game; do not run unattended routines that could interact with another foreground app.
 - Device screen lock, process death, accessibility-service restarts, and intermittent network require physical-device tests.
 
 ## Release gate
 
 Do not label a build “working end-to-end” until INT-02, INT-05, INT-08, INT-10 and INT-11 have been observed, with logs and screenshots redacted. Never place secrets in repository artifacts.
+
+
+## Verified evidence — 2026-11-29
+
+- CI run #245 on PR #23 head `9471ede4ba083a2202fc57abcfa1b5bed7cc358e`: Edge Function type-check, webhook-secret tests, Python/Node syntax checks, Worker unauthenticated-call rejection, Android debug build and artifact upload all passed. The production-only webhook smoke was skipped by design on the PR branch.
+- Signed release workflow run `46228010983` passed secret-presence checks, private-key restore, release assembly/signature verification, artifact upload and temporary-key cleanup. The extracted signed APK hash matches the APK pulled read-only from the Redmi 10C.
+- Device inventory: `com.psurvival.worker.migrated` version `1.0.1-migration`, versionCode 2; Accessibility service enabled and bound. The package list did not show the previously documented legacy package `com.psurvival.worker.debug` at the time of inspection.
+- Worker API read-only checks: health GET returned HTTP 200; unauthenticated claim POST returned HTTP 401. No production job was created or claimed during these checks.
+- PR #17 corrected security workflow run #247 passed validation and Android build; its production-only webhook smoke was skipped as designed.
+
+## Outstanding acceptance gates
+
+- INT-02/03: a real owner `/start` and `/help` message/reply in Telegram.
+- INT-05/06/07: save a validated routine and verify persistence/idempotency through real Telegram messages and database state.
+- INT-10/11: create one explicitly authorized non-destructive launch-and-wait job, observe the phone execute it, and verify terminal queue status. This has not been run in the current verification session.
+- INT-13/14/15: lease recovery after network loss, disabled service behavior, screen lock, process death and service restart.
+- An earlier Telegram Bot API 401 observation was superseded by run #252, whose health check returned `already_registered`. Source inspection confirms that this status follows a successful `getWebhookInfo` match and returns before `setWebhook`; no credential rotation is currently indicated by the latest evidence. The production smoke remains isolated from PR validation. A real owner-message/reply roundtrip is still required.
