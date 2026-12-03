@@ -77,7 +77,7 @@ function evidenceForRpc(
   return result;
 }
 
-Deno.serve(async (req: Request) => {
+export const createPnsWorkerHandler = async (req: Request) => {
   if (req.method === "OPTIONS") return preflight();
   if (req.method === "GET") {
     return json({
@@ -227,7 +227,11 @@ Deno.serve(async (req: Request) => {
         p_task_id: body.task_id,
         p_lease_seconds: 90,
       });
-      return json({ ok: true, task_id: body.task_id, lease_expires_at: lease });
+      return json({
+        ok: true,
+        task_id: body.task_id,
+        lease_expires_at: lease,
+      });
     }
 
     if (action === "progress") {
@@ -324,4 +328,6 @@ Deno.serve(async (req: Request) => {
     console.error("pns_worker_request_failed", message.slice(0, 120));
     return json({ ok: false, error: "request_failed" }, 502);
   }
-});
+};
+
+if (import.meta.main) Deno.serve(createPnsWorkerHandler);

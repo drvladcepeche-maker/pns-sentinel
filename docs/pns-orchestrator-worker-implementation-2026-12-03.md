@@ -97,9 +97,50 @@ Results:
 ## Remaining gates / next sequence
 
 1. Pairing rate limiting and aggregate abuse telemetry are implemented and covered by local PGlite regression tests; production deployment/live verification remain pending.
-2. Add HTTP-level integration tests for operator JWT, owner isolation, enrollment, token revocation, claim, lease expiry and reporting against a disposable Supabase project. Current blocker: no PnS-specific Supabase project is connected to the available Supabase accounts; Docker daemon access is denied and the Supabase CLI is not installed on this Debian host.
+2. Local mock HTTP contract tests pass. The isolated live Supabase integration tier is prepared in CI using an ephemeral local stack; first CI execution is pending. Debian cannot run the stack locally because Docker daemon access is denied and the official CLI download failed with a TLS error. No cloud PnS project is required or created.
 3. Implement Android `PnsWorkerApiClient` and UI pairing flow; migrate the executor without removing the legacy client until parity is proven.
 4. Ensure Android success and failure reports preserve bounded evidence; the legacy catch path currently loses snapshots on failure.
 5. Add objective verification distinct from transport success.
 6. Re-run all server and Android tests (Android build is currently unavailable on this Debian host because Java/Gradle are not installed).
 7. Only after explicit production gate approval: apply reviewed migration and deploy endpoints. Neither action is authorized by this work record.
+
+
+## Addendum — local HTTP contract test contour (2026-12-03)
+
+The local HTTP mock tier is now implemented without changing the live Supabase environment:
+
+- `createPnsOrchestratorHandler` and `createPnsWorkerHandler` export the same request handlers used by the deployed entrypoints; direct execution still starts `Deno.serve()`.
+- `supabase/functions/_shared/pns/tests/http_contract_test.ts` starts a loopback mock Supabase Auth/PostgREST/RPC server and starts both real Deno HTTP handlers on ephemeral loopback ports.
+- The test sends actual HTTP requests and validates response status, JSON, headers and the corresponding mock database/RPC calls.
+- Covered paths include operator health, missing/invalid JWT, inactive owner, task creation and owner-scoped cancellation/read, Worker health, malformed/unknown Worker token, token-hash lookup, claim, Worker revocation, enrollment fail-closed without `cf-connecting-ip`, HTTP 429 plus `Retry-After`, and one-time token issuance with only its SHA-256 hash sent to the database.
+- No production endpoint, remote project, credential or migration is used by this mock test.
+
+Validation after the addendum:
+
+```sh
+deno test --allow-read --allow-env --allow-net supabase/functions/_shared/pns/tests/
+deno check supabase/functions/telegram-bot/index.ts supabase/functions/psurvival-worker/index.ts supabase/functions/pns-orchestrator/index.ts supabase/functions/pns-worker/index.ts supabase/functions/sherlock-worker-gateway/index.ts supabase/functions/termux-bridge/index.ts
+deno fmt --check supabase/functions/pns-orchestrator/index.ts supabase/functions/pns-worker/index.ts supabase/functions/_shared/pns/
+git diff --check
+```
+
+Results: PnS test suite **13 passed, 0 failed** (HTTP mock 1, PGlite migration 1, task contract 11); all six Edge Function entrypoints type-check; formatting and whitespace checks pass. Live Supabase HTTP/migration verification is still not claimed.
+
+The local implementation changes remain uncommitted and unpublished at this checkpoint. No remote migration or deployment was performed.
+
+
+## Addendum — isolated Supabase integration preparation (2026-12-03)
+
+A zero-cloud-cost integration tier is prepared in `.github/workflows/validate.yml`:
+
+- The `pns-supabase-integration` job installs Supabase CLI **3.5.0** and starts a fresh local Supabase stack on an ephemeral GitHub Actions runner.
+- It copies only `supabase/config.toml`, migrations, functions and tests into `$RUNNER_TEMP/pns-supabase`; the copied `project_id` is rewritten to `pns-local-integration`, and local link metadata is excluded. The repository's original config and its existing project reference are not used by this job.
+- The job uses local CLI commands only (`start`, `db reset`, `test db`, `functions serve`, `status`, `stop`). It has no `--remote`, no project link, no Supabase access token, no cloud database password and no production secret.
+- The stack excludes Studio, Mailpit, Realtime, Storage, Analytics and Pooler; Postgres, Auth, PostgREST, API gateway and Edge Functions remain available.
+- `supabase/tests/pns_security.test.sql` adds seven pgTAP checks for PnS table existence, RLS coverage, absence of anon/authenticated table grants, RPC execution grants and SECURITY INVOKER on the rate-limit RPC.
+- `live_supabase_integration_test.ts` exercises actual local HTTP services: Auth user creation/sign-in, owner enrollment and isolation, operator JWT, pairing-code issuance, fail-closed missing client identity, 8-attempt/9th-attempt rate limiting with `Retry-After`, Worker enrollment, heartbeat, task creation/idempotency, claim/lease/progress/complete and revocation. Test Auth users are deleted in `finally`.
+- The live test is ignored by the ordinary local unit-test command unless `PNS_SUPABASE_INTEGRATION=1`; the CI job sets that flag only after local services are ready.
+
+Local validation after adding this tier: PnS Deno suite **13 passed, 0 failed, 1 live test ignored by design**; all six Edge Function entrypoints type-check; Deno formatting and `git diff --check` pass. The pgTAP and live HTTP tiers are prepared but **not yet executed**. Debian cannot start Docker due socket permissions, and the official CLI binary download failed with a TLS connection error. The workflow is the intended isolated execution environment. No hosted Supabase project was created or modified, and no migration or function was deployed remotely.
+
+The existing background `git push` process on Debian was left untouched. These changes remain local and uncommitted.

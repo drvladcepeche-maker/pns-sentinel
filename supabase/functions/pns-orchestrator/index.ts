@@ -48,7 +48,7 @@ async function authenticateOwner(req: Request): Promise<string | null> {
   return owners.length ? user.id : null;
 }
 
-Deno.serve(async (req: Request) => {
+export const createPnsOrchestratorHandler = async (req: Request) => {
   if (req.method === "OPTIONS") return preflight();
   if (req.method === "GET") {
     return json({
@@ -149,14 +149,18 @@ Deno.serve(async (req: Request) => {
         if (!isUuid(body.task_id)) {
           return json({ ok: false, error: "invalid_task_id" }, 400);
         }
-        const result = await rpc<{ cancelled: boolean; status: string | null }>(
+        const result = await rpc<
+          { cancelled: boolean; status: string | null }
+        >(
           "pns_cancel_task",
           {
             p_owner_id: ownerId,
             p_task_id: body.task_id,
           },
         );
-        if (!result.status) return json({ ok: false, error: "not_found" }, 404);
+        if (!result.status) {
+          return json({ ok: false, error: "not_found" }, 404);
+        }
         if (!result.cancelled) {
           return json({
             ok: false,
@@ -233,4 +237,6 @@ Deno.serve(async (req: Request) => {
     console.error("pns_orchestrator_request_failed", message.slice(0, 120));
     return json({ ok: false, error: "request_failed" }, 502);
   }
-});
+};
+
+if (import.meta.main) Deno.serve(createPnsOrchestratorHandler);

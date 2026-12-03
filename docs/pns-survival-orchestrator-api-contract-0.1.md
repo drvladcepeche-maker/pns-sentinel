@@ -191,7 +191,7 @@ Implemented in this feature branch (source and local regression tests; not deplo
 Still pending:
 - first-owner enrollment remains a manual administrative gate; there is deliberately no anonymous first-user bootstrap;
 - production deployment and live verification of pairing-attempt rate limiting and aggregate abuse telemetry;
-- live operator JWT + Worker pairing + claim/report HTTP integration tests against an isolated PnS Supabase project (currently blocked: no connected PnS-specific project, Docker daemon access denied, Supabase CLI absent on the Debian host);
+- live operator JWT + Worker pairing + claim/report HTTP integration against an isolated ephemeral local Supabase stack; the CI job is prepared but its first execution is pending. No cloud PnS project is required. Debian local execution is blocked by Docker socket permissions and a TLS failure downloading the CLI;
 - Android Worker migration from legacy `psurvival-worker` / Telegram-issued token to `pns-worker` / pairing enrollment; current installed Worker remains on the legacy API;
 - complete failure-evidence transfer from Android (the legacy catch path currently drops captured snapshots);
 - objective verification pipeline (Worker-reported `succeeded` remains distinct from game objective `verified`);

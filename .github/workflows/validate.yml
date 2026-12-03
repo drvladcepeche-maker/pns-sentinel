@@ -30,7 +30,7 @@ jobs:
           deno check supabase/functions/termux-bridge/index.ts
       - name: Run PnS and Telegram validation unit tests
         run: |
-          deno test --allow-read supabase/functions/_shared/pns/tests/
+          deno test --allow-read --allow-env --allow-net supabase/functions/_shared/pns/tests/
           deno test supabase/functions/telegram-bot/tests/
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
@@ -58,6 +58,88 @@ jobs:
           }
           console.log("Worker endpoint health and unauthenticated-request rejection verified.");
           NODE
+
+  pns-supabase-integration:
+    name: PnS isolated Supabase integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+      - name: Prepare isolated local workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/pns-supabase/supabase"
+          cp -a supabase/config.toml supabase/migrations supabase/functions supabase/tests "$RUNNER_TEMP/pns-supabase/supabase/"
+          rm -rf "$RUNNER_TEMP/pns-supabase/supabase/.temp" "$RUNNER_TEMP/pns-supabase/supabase/.branches"
+          sed -i 's/^project_id = .*/project_id = "pns-local-integration"/' "$RUNNER_TEMP/pns-supabase/supabase/config.toml"
+          grep -q '^project_id = "pns-local-integration"$' "$RUNNER_TEMP/pns-supabase/supabase/config.toml"
+      - name: Start isolated local Supabase stack
+        working-directory: ${{ runner.temp }}/pns-supabase
+        run: supabase start --exclude studio,mail,realtime,storage,analytics,pooler
+      - name: Apply migrations and run PostgreSQL security tests
+        working-directory: ${{ runner.temp }}/pns-supabase
+        run: |
+          supabase db reset
+          supabase test db
+      - name: Start Edge Functions and export local credentials
+        working-directory: ${{ runner.temp }}/pns-supabase
+        shell: bash
+        run: |
+          supabase functions serve > "$RUNNER_TEMP/pns-edge-functions.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pns-edge-functions.pid"
+          supabase status -o env \
+            --override-name api.url=SUPABASE_URL \
+            --override-name auth.anon_key=SUPABASE_ANON_KEY \
+            --override-name auth.service_role_key=SUPABASE_SERVICE_ROLE_KEY \
+            > "$RUNNER_TEMP/pns-supabase.env"
+          grep -q '^SUPABASE_URL=' "$RUNNER_TEMP/pns-supabase.env"
+          grep -q '^SUPABASE_ANON_KEY=' "$RUNNER_TEMP/pns-supabase.env"
+          grep -q '^SUPABASE_SERVICE_ROLE_KEY=' "$RUNNER_TEMP/pns-supabase.env"
+          source "$RUNNER_TEMP/pns-supabase.env"
+          export SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY
+          export PNS_SUPABASE_INTEGRATION=1
+          {
+            printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
+            printf 'SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY"
+            printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SUPABASE_SERVICE_ROLE_KEY"
+            printf 'PNS_SUPABASE_INTEGRATION=1\n'
+          } >> "$GITHUB_ENV"
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl -fsS -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" "$SUPABASE_URL/functions/v1/pns-orchestrator" >/dev/null \
+              && curl -fsS -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/functions/v1/pns-worker" >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/pns-edge-functions.log"
+            exit 1
+          fi
+      - name: Run live Supabase HTTP integration test
+        run: deno test --allow-read --allow-env --allow-net supabase/functions/_shared/pns/tests/live_supabase_integration_test.ts
+      - name: Stop isolated local Supabase stack
+        if: always()
+        working-directory: ${{ runner.temp }}/pns-supabase
+        run: supabase stop --no-backup || true
+      - name: Upload Edge Function logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pns-supabase-edge-function-logs
+          path: ${{ runner.temp }}/pns-edge-functions.log
+          if-no-files-found: ignore
 
   deployed-smoke:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
