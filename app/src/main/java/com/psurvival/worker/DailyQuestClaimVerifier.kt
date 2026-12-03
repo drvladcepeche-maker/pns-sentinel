@@ -28,7 +28,7 @@ internal object DailyQuestClaimVerifier {
 
     fun hasDailyPointsLabel(ocrText: String): Boolean {
         val normalized = ocrText.lowercase(Locale.ROOT).replace('ё', 'е')
-        return Regex("""пункты\\s+за\\s+суточные\\s+квесты""").containsMatchIn(normalized)
+        return Regex("""пункты\s+за\s+суточные\s+квесты""").containsMatchIn(normalized)
     }
 
     fun verify(screenCategory: String, ocrText: String, pointsBefore: Int): Verification {
