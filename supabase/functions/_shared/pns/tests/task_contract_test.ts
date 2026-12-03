@@ -51,7 +51,7 @@ Deno.test("daily quests is the only bounded-claims scenario", () => {
   });
   assertEquals(request.payload.steps?.[9], {
     type: "daily_quest_claims",
-    max_claims: 5,
+    max_claims: 1,
   });
   assertEquals(validatePnsTaskCreate(request).ok, true);
   request.payload.safety_class = "read_only" as never;
