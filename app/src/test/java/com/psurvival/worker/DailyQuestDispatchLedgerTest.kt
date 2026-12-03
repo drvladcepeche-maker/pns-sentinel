@@ -70,4 +70,12 @@ class DailyQuestDispatchLedgerTest {
         assertNotNull(DailyQuestDispatchLedger.restoreStrict(ledger.toJson()))
     }
 
+    @Test fun receiptIdentityRejectsAmbiguousTokens() {
+        val ledger = DailyQuestDispatchLedger()
+        assertNull(ledger.prepare("board|day", "quest-11", "upgrade_building", 0, 1))
+        assertNull(ledger.prepare("board-day-4", "quest|11", "upgrade_building", 0, 1))
+        assertNull(ledger.prepare("board-day-4", "quest-11", "upgrade|building", 0, 1))
+        assertFalse(ledger.retryAllowed("board|day", "quest-11", "upgrade_building", 0))
+    }
+
 }
