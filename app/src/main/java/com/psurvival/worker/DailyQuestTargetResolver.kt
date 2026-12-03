@@ -21,25 +21,32 @@ internal object DailyQuestTargetResolver {
             .put("source", source)
     }
 
+    private data class CatalogTarget(
+        val kind: String,
+        val value: String,
+        val titleMarkers: List<String>
+    )
+
     private val catalogTargets = mapOf(
-        3 to ("troop_class" to "Fighter"),
-        4 to ("troop_class" to "Rider"),
-        5 to ("troop_class" to "Shooter"),
-        6 to ("troop_class" to "Transport"),
-        24 to ("resource" to "food"),
-        25 to ("resource" to "wood"),
-        26 to ("resource" to "steel"),
-        20 to ("operation" to "alliance_help")
+        3 to CatalogTarget("troop_class", "Fighter", listOf("обучите бойцов", "обучите боец", "train fighter")),
+        4 to CatalogTarget("troop_class", "Rider", listOf("обучите наездников", "обучите наездник", "train rider")),
+        5 to CatalogTarget("troop_class", "Shooter", listOf("обучите стрелков", "обучите стрелок", "train shooter")),
+        6 to CatalogTarget("troop_class", "Transport", listOf("обучите транспорт", "train transport")),
+        24 to CatalogTarget("resource", "food", listOf("соберите еду", "сбор еды", "gather food")),
+        25 to CatalogTarget("resource", "wood", listOf("соберите дерево", "сбор дерева", "gather wood")),
+        26 to CatalogTarget("resource", "steel", listOf("соберите сталь", "сбор стали", "gather steel")),
+        20 to CatalogTarget("operation", "alliance_help", listOf("помогите союзникам", "помощь альянсу", "help allies", "alliance help"))
     )
 
     fun resolve(questId: String, title: String): Identity? {
         val catalogId = Regex("^apk_([0-9]{1,3})$").matchEntire(questId.trim())
             ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: return null
-        catalogTargets[catalogId]?.let { (kind, value) ->
-            return Identity(catalogId, kind, value)
+        val normalized = normalize(title)
+        catalogTargets[catalogId]?.let { rule ->
+            if (rule.titleMarkers.none { normalized.contains(normalize(it)) }) return null
+            return Identity(catalogId, rule.kind, rule.value)
         }
         if (catalogId == 1) {
-            val normalized = normalize(title)
             val match = Regex("""улучшите\s+(.+?)\s+до\s+[0-9]+""")
                 .find(normalized) ?: return null
             val building = match.groupValues[1].trim()
