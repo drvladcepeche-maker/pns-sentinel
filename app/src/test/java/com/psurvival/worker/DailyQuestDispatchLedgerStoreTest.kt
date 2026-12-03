@@ -32,7 +32,10 @@ class DailyQuestDispatchLedgerStoreTest {
         val disk = MemoryBackend().apply { failWrites = true }
         val store = DailyQuestDispatchLedgerStore(disk)
         assertNull(store.prepare("quest-2", "train_troops", 0, 250))
-        assertFalse(store.retryAllowed("quest-2", "train_troops", 0))
+        // No receipt was durably created, so the caller receives no dispatch token.
+        // A later attempt may prepare again after storage recovers.
+        assertTrue(store.retryAllowed("quest-2", "train_troops", 0))
+        assertTrue(store.snapshot()!!.isEmpty())
     }
 
     @Test fun failedDispatchCommitDoesNotAuthorizeTheCallerToTap() {
