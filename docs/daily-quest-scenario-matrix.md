@@ -249,3 +249,10 @@ Added `DailyQuestBoardScopeTracker`:
 - Does not use task ID, local calendar date or a guessed reset hour.
 
 The Worker now attaches `daily_quest_board_scope_id` and `daily_quest_board_scope_status` to the autonomous-plan result. This is scope-observation plumbing only: the durable dispatch ledger is still not wired, no gameplay adapter is enabled, and no gameplay action can be dispatched by this change.
+
+
+## Dynamic building-label selector primitive — 2026-12-03
+
+Added `DailyQuestBuildingTargetResolver` as a pure OCR-backed selector primitive for the city screen. It returns the normalized center of the exact building label only when one unique high-confidence label and the expected numeric level are both visible in the same fresh frame. Level evidence may be on the same OCR line or a unique nearby numeric word. It rejects non-city screens, wrong dimensions, missing/wrong level, weak OCR, malformed/out-of-bounds boxes, partial-name matches and ambiguous duplicate labels/badges. It does not use remembered map coordinates and does not dispatch a gesture.
+
+Unit tests cover unique resolution, same-line level evidence, wrong screen/level, missing level, duplicate labels/badges, low confidence, invalid bounds and partial-name rejection. This is not yet wired into `WorkerAccessibilityService` or a gameplay adapter. The live city viewport currently shows no OCR-readable Shooter Camp label in the latest capture; the earlier successful manual mapping was viewport-specific. Therefore no live selector acceptance is claimed and all gameplay actions remain disabled. A caller must obtain a fresh city capture, resolve the label and level, and revalidate the same evidence immediately before any gesture; any ambiguity must stop.
