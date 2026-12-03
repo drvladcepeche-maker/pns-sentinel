@@ -20,11 +20,11 @@ class DailyQuestPlannerTest {
     }
 
     @Test fun blocksMonetizationContext() {
-        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Набор 449 рублей Получить", listOf("Получить")).kind)
+        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Набор 449 рублей Получить", listOf("Набор", "Получить")).kind)
     }
 
     @Test fun blocksPotentialPremiumResourceContext() {
-        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Награда: ускорители Получить", listOf("Получить")).kind)
+        assertEquals(DailyQuestPlanner.DecisionKind.BLOCKED, DailyQuestPlanner.decide("quests", "Награда: ускорители Получить", listOf("Ускорители", "Получить")).kind)
     }
 
     @Test fun permitsOrdinaryFreeResourceRewards() {
