@@ -141,10 +141,6 @@ internal class DailyQuestDispatchLedger private constructor(
         }
 
 
-    
-    private fun validToken(value: String, maxLength: Int): Boolean =
-        value.length in 1..maxLength && value.all { it.isLetterOrDigit() || it in "._:-" }
-
     private fun digest(value: String): String =
             MessageDigest.getInstance("SHA-256")
                 .digest(value.toByteArray(Charsets.UTF_8))
