@@ -30,6 +30,12 @@ Deno.test({
       const headers = new Headers({
         apikey: options.apiKey ?? anonKey,
       });
+      if (path.startsWith("/rest/v1/")) {
+        headers.set(
+          options.method === "GET" ? "accept-profile" : "content-profile",
+          "psurvival",
+        );
+      }
       if (options.token) {
         headers.set("authorization", `Bearer ${options.token}`);
       }

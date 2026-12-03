@@ -1,8 +1,12 @@
 -- PnS Survival Orchestrator v1 foundation.
--- This migration is a draft in the feature branch only; do not apply to production
--- until the operator identity/enrollment and isolated test gates are accepted.
+-- Baseline migration for a fresh PnS database in the isolated psurvival schema.
+-- The existing moi-kontakty project already has this base schema; deploy only
+-- the incremental PnS migrations there, never replay this baseline over live data.
 
-create table public.pns_owners (
+create schema if not exists psurvival;
+grant usage on schema psurvival to service_role;
+
+create table psurvival.pns_owners (
   owner_id uuid primary key references auth.users(id) on delete cascade,
   status text not null default 'active'
     check (status in ('active', 'suspended')),
@@ -10,10 +14,10 @@ create table public.pns_owners (
   updated_at timestamptz not null default now()
 );
 
-create table public.pns_workers (
+create table psurvival.pns_workers (
   worker_id text primary key
     check (length(worker_id) between 1 and 128),
-  owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
+  owner_id uuid not null references psurvival.pns_owners(owner_id) on delete cascade,
   token_hash text not null unique
     check (token_hash ~ '^[0-9a-f]{64}$'),
   label text not null default 'PnS Android Worker'
@@ -28,10 +32,10 @@ create table public.pns_workers (
   unique (owner_id, worker_id)
 );
 
-create table public.pns_pairing_codes (
+create table psurvival.pns_pairing_codes (
   code_hash text primary key
     check (code_hash ~ '^[0-9a-f]{64}$'),
-  owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
+  owner_id uuid not null references psurvival.pns_owners(owner_id) on delete cascade,
   label text not null default 'PnS Android Worker'
     check (length(label) between 1 and 120),
   expires_at timestamptz not null,
@@ -40,9 +44,9 @@ create table public.pns_pairing_codes (
   check (expires_at > created_at)
 );
 
-create table public.pns_tasks (
+create table psurvival.pns_tasks (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
+  owner_id uuid not null references psurvival.pns_owners(owner_id) on delete cascade,
   assigned_worker_id text,
   task_type text not null
     check (task_type ~ '^[a-z][a-z0-9_]{0,63}$'),
@@ -71,7 +75,7 @@ create table public.pns_tasks (
   unique (owner_id, idempotency_key),
   unique (id, owner_id),
   foreign key (owner_id, assigned_worker_id)
-    references public.pns_workers(owner_id, worker_id),
+    references psurvival.pns_workers(owner_id, worker_id),
   check (attempts <= max_attempts),
   check (
     (status = 'running' and assigned_worker_id is not null and lease_expires_at is not null)
@@ -80,13 +84,13 @@ create table public.pns_tasks (
   )
 );
 
-create table public.pns_task_events (
+create table psurvival.pns_task_events (
   id uuid primary key default gen_random_uuid(),
   task_id uuid not null,
-  owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
-  foreign key (task_id, owner_id) references public.pns_tasks(id, owner_id) on delete cascade,
+  owner_id uuid not null references psurvival.pns_owners(owner_id) on delete cascade,
+  foreign key (task_id, owner_id) references psurvival.pns_tasks(id, owner_id) on delete cascade,
   worker_id text,
-  foreign key (owner_id, worker_id) references public.pns_workers(owner_id, worker_id),
+  foreign key (owner_id, worker_id) references psurvival.pns_workers(owner_id, worker_id),
   event_type text not null
     check (event_type in (
       'queued', 'claimed', 'heartbeat', 'progress', 'succeeded',
@@ -98,13 +102,13 @@ create table public.pns_task_events (
   created_at timestamptz not null default now()
 );
 
-create table public.pns_task_evidence (
+create table psurvival.pns_task_evidence (
   id uuid primary key default gen_random_uuid(),
   task_id uuid not null,
-  owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
-  foreign key (task_id, owner_id) references public.pns_tasks(id, owner_id) on delete cascade,
+  owner_id uuid not null references psurvival.pns_owners(owner_id) on delete cascade,
+  foreign key (task_id, owner_id) references psurvival.pns_tasks(id, owner_id) on delete cascade,
   worker_id text,
-  foreign key (owner_id, worker_id) references public.pns_workers(owner_id, worker_id),
+  foreign key (owner_id, worker_id) references psurvival.pns_workers(owner_id, worker_id),
   attempt integer not null check (attempt between 0 and 10),
   evidence_type text not null
     check (evidence_type in ('ui_snapshot', 'ocr', 'screen_classification', 'worker_diagnostic')),
@@ -118,9 +122,9 @@ create table public.pns_task_evidence (
   check (payload_bytes = octet_length(payload::text))
 );
 
-create table public.pns_schedules (
+create table psurvival.pns_schedules (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references public.pns_owners(owner_id) on delete cascade,
+  owner_id uuid not null references psurvival.pns_owners(owner_id) on delete cascade,
   schedule_key text not null
     check (schedule_key ~ '^[a-z][a-z0-9_]{0,63}$'),
   schedule_type text not null
@@ -138,62 +142,62 @@ create table public.pns_schedules (
 );
 
 create index pns_tasks_queue_idx
-  on public.pns_tasks (owner_id, status, priority desc, scheduled_at, created_at);
+  on psurvival.pns_tasks (owner_id, status, priority desc, scheduled_at, created_at);
 
 create index pns_tasks_worker_idx
-  on public.pns_tasks (assigned_worker_id, status, lease_expires_at)
+  on psurvival.pns_tasks (assigned_worker_id, status, lease_expires_at)
   where assigned_worker_id is not null;
 
 create index pns_task_events_task_idx
-  on public.pns_task_events (task_id, created_at);
+  on psurvival.pns_task_events (task_id, created_at);
 
 create index pns_task_evidence_task_idx
-  on public.pns_task_evidence (task_id, attempt, created_at);
+  on psurvival.pns_task_evidence (task_id, attempt, created_at);
 
 create index pns_schedules_due_idx
-  on public.pns_schedules (enabled, next_run_at)
+  on psurvival.pns_schedules (enabled, next_run_at)
   where enabled = true;
 
-alter table public.pns_owners enable row level security;
-alter table public.pns_workers enable row level security;
-alter table public.pns_pairing_codes enable row level security;
-alter table public.pns_tasks enable row level security;
-alter table public.pns_task_events enable row level security;
-alter table public.pns_task_evidence enable row level security;
-alter table public.pns_schedules enable row level security;
+alter table psurvival.pns_owners enable row level security;
+alter table psurvival.pns_workers enable row level security;
+alter table psurvival.pns_pairing_codes enable row level security;
+alter table psurvival.pns_tasks enable row level security;
+alter table psurvival.pns_task_events enable row level security;
+alter table psurvival.pns_task_evidence enable row level security;
+alter table psurvival.pns_schedules enable row level security;
 
 revoke all on table
-  public.pns_owners,
-  public.pns_workers,
-  public.pns_pairing_codes,
-  public.pns_tasks,
-  public.pns_task_events,
-  public.pns_task_evidence,
-  public.pns_schedules
+  psurvival.pns_owners,
+  psurvival.pns_workers,
+  psurvival.pns_pairing_codes,
+  psurvival.pns_tasks,
+  psurvival.pns_task_events,
+  psurvival.pns_task_evidence,
+  psurvival.pns_schedules
 from public, anon, authenticated;
 
 grant select, insert, update, delete on table
-  public.pns_owners,
-  public.pns_workers,
-  public.pns_pairing_codes,
-  public.pns_tasks,
-  public.pns_task_events,
-  public.pns_task_evidence,
-  public.pns_schedules
+  psurvival.pns_owners,
+  psurvival.pns_workers,
+  psurvival.pns_pairing_codes,
+  psurvival.pns_tasks,
+  psurvival.pns_task_events,
+  psurvival.pns_task_evidence,
+  psurvival.pns_schedules
 to service_role;
 
-create or replace function public.pns_claim_next_task(
+create or replace function psurvival.pns_claim_next_task(
   p_worker_id text,
   p_lease_seconds integer default 90
 )
-returns setof public.pns_tasks
+returns setof psurvival.pns_tasks
 language plpgsql
 security definer
 set search_path = pg_catalog
 as $$
 declare
   v_owner_id uuid;
-  v_task public.pns_tasks%rowtype;
+  v_task psurvival.pns_tasks%rowtype;
 begin
   if p_worker_id is null or length(p_worker_id) < 1 or length(p_worker_id) > 128 then
     raise exception 'invalid worker id' using errcode = '22023';
@@ -203,8 +207,8 @@ begin
   end if;
 
   select w.owner_id into v_owner_id
-  from public.pns_workers w
-  join public.pns_owners o on o.owner_id = w.owner_id
+  from psurvival.pns_workers w
+  join psurvival.pns_owners o on o.owner_id = w.owner_id
   where w.worker_id = p_worker_id
     and w.enabled = true
     and w.revoked_at is null
@@ -215,7 +219,7 @@ begin
   end if;
 
   with expired as (
-    update public.pns_tasks t
+    update psurvival.pns_tasks t
     set status = case when t.attempts >= t.max_attempts then 'failed' else 'queued' end,
         assigned_worker_id = null,
         lease_expires_at = null,
@@ -228,14 +232,14 @@ begin
       and t.lease_expires_at <= now()
     returning t.id, t.owner_id, t.assigned_worker_id, t.status, t.attempts
   )
-  insert into public.pns_task_events(task_id, owner_id, worker_id, event_type, details)
+  insert into psurvival.pns_task_events(task_id, owner_id, worker_id, event_type, details)
   select e.id, e.owner_id, e.assigned_worker_id,
          case when e.status = 'failed' then 'failed' else 'lease_expired' end,
          jsonb_build_object('attempts', e.attempts, 'reason', 'lease_expired')
   from expired e;
 
   select t.* into v_task
-  from public.pns_tasks t
+  from psurvival.pns_tasks t
   where t.owner_id = v_owner_id
     and t.status = 'queued'
     and t.scheduled_at <= now()
@@ -246,13 +250,13 @@ begin
   limit 1;
 
   if not found then
-    update public.pns_workers
+    update psurvival.pns_workers
     set last_seen_at = now(), updated_at = now()
     where worker_id = p_worker_id;
     return;
   end if;
 
-  update public.pns_tasks
+  update psurvival.pns_tasks
   set status = 'running',
       assigned_worker_id = p_worker_id,
       started_at = coalesce(started_at, now()),
@@ -262,13 +266,13 @@ begin
   where id = v_task.id
   returning * into v_task;
 
-  insert into public.pns_task_events(task_id, owner_id, worker_id, event_type, details)
+  insert into psurvival.pns_task_events(task_id, owner_id, worker_id, event_type, details)
   values (
     v_task.id, v_owner_id, p_worker_id, 'claimed',
     jsonb_build_object('attempt', v_task.attempts, 'lease_expires_at', v_task.lease_expires_at)
   );
 
-  update public.pns_workers
+  update psurvival.pns_workers
   set last_seen_at = now(), updated_at = now()
   where worker_id = p_worker_id;
 
@@ -276,13 +280,13 @@ begin
 end;
 $$;
 
-revoke all on function public.pns_claim_next_task(text, integer) from public, anon, authenticated;
-grant execute on function public.pns_claim_next_task(text, integer) to service_role;
+revoke all on function psurvival.pns_claim_next_task(text, integer) from public, anon, authenticated;
+grant execute on function psurvival.pns_claim_next_task(text, integer) to service_role;
 
 
 -- Operator task creation is owner-scoped and idempotent. The Edge Function
 -- derives p_owner_id from a verified Supabase Auth JWT; clients never choose it.
-create or replace function public.pns_create_task(
+create or replace function psurvival.pns_create_task(
   p_owner_id uuid,
   p_task_type text,
   p_payload jsonb,
@@ -297,16 +301,16 @@ security definer
 set search_path = pg_catalog
 as $$
 declare
-  v_task public.pns_tasks%rowtype;
+  v_task psurvival.pns_tasks%rowtype;
 begin
   if not exists (
-    select 1 from public.pns_owners o
+    select 1 from psurvival.pns_owners o
     where o.owner_id = p_owner_id and o.status = 'active'
   ) then
     raise exception 'PnS owner is not active' using errcode = '42501';
   end if;
 
-  insert into public.pns_tasks(
+  insert into psurvival.pns_tasks(
     owner_id, task_type, payload, idempotency_key, priority, scheduled_at, max_attempts
   )
   values (
@@ -318,7 +322,7 @@ begin
 
   if not found then
     select t.* into v_task
-    from public.pns_tasks t
+    from psurvival.pns_tasks t
     where t.owner_id = p_owner_id and t.idempotency_key = p_idempotency_key;
 
     if v_task.task_type <> p_task_type or v_task.payload <> p_payload then
@@ -329,7 +333,7 @@ begin
     return jsonb_build_object('task', to_jsonb(v_task), 'created', false);
   end if;
 
-  insert into public.pns_task_events(task_id, owner_id, event_type, details)
+  insert into psurvival.pns_task_events(task_id, owner_id, event_type, details)
   values (
     v_task.id, p_owner_id, 'queued',
     jsonb_build_object('task_type', p_task_type, 'idempotency_key', p_idempotency_key)
@@ -339,7 +343,7 @@ begin
 end;
 $$;
 
-create or replace function public.pns_create_pairing_code(
+create or replace function psurvival.pns_create_pairing_code(
   p_owner_id uuid,
   p_code_hash text,
   p_label text default 'PnS Android Worker',
@@ -360,20 +364,20 @@ begin
     raise exception 'invalid pairing code hash' using errcode = '22023';
   end if;
   if not exists (
-    select 1 from public.pns_owners o
+    select 1 from psurvival.pns_owners o
     where o.owner_id = p_owner_id and o.status = 'active'
   ) then
     raise exception 'PnS owner is not active' using errcode = '42501';
   end if;
 
   v_expires_at := now() + make_interval(secs => p_ttl_seconds);
-  insert into public.pns_pairing_codes(code_hash, owner_id, label, expires_at)
+  insert into psurvival.pns_pairing_codes(code_hash, owner_id, label, expires_at)
   values (p_code_hash, p_owner_id, coalesce(nullif(trim(p_label), ''), 'PnS Android Worker'), v_expires_at);
   return v_expires_at;
 end;
 $$;
 
-create or replace function public.pns_enroll_worker(
+create or replace function psurvival.pns_enroll_worker(
   p_code_hash text,
   p_worker_id text,
   p_token_hash text,
@@ -389,8 +393,8 @@ declare
   v_label text;
 begin
   select c.owner_id, c.label into v_owner_id, v_label
-  from public.pns_pairing_codes c
-  join public.pns_owners o on o.owner_id = c.owner_id
+  from psurvival.pns_pairing_codes c
+  join psurvival.pns_owners o on o.owner_id = c.owner_id
   where c.code_hash = p_code_hash
     and c.consumed_at is null
     and c.expires_at > now()
@@ -411,27 +415,27 @@ begin
     raise exception 'invalid Worker capabilities' using errcode = '22023';
   end if;
 
-  update public.pns_pairing_codes
+  update psurvival.pns_pairing_codes
   set consumed_at = now()
   where code_hash = p_code_hash and consumed_at is null;
 
-  insert into public.pns_workers(worker_id, owner_id, token_hash, label, capabilities)
+  insert into psurvival.pns_workers(worker_id, owner_id, token_hash, label, capabilities)
   values (p_worker_id, v_owner_id, p_token_hash, v_label, p_capabilities);
 
   return jsonb_build_object('owner_id', v_owner_id, 'worker_id', p_worker_id);
 end;
 $$;
 
-create or replace function public.pns_heartbeat_worker(p_worker_id text)
+create or replace function psurvival.pns_heartbeat_worker(p_worker_id text)
 returns boolean
 language plpgsql
 security definer
 set search_path = pg_catalog
 as $$
 begin
-  update public.pns_workers w
+  update psurvival.pns_workers w
   set last_seen_at = now(), updated_at = now()
-  from public.pns_owners o
+  from psurvival.pns_owners o
   where w.worker_id = p_worker_id
     and w.owner_id = o.owner_id
     and w.enabled = true
@@ -441,7 +445,7 @@ begin
 end;
 $$;
 
-create or replace function public.pns_heartbeat_task(
+create or replace function psurvival.pns_heartbeat_task(
   p_worker_id text,
   p_task_id uuid,
   p_lease_seconds integer default 90
@@ -460,8 +464,8 @@ begin
   end if;
 
   select w.owner_id into v_owner_id
-  from public.pns_workers w
-  join public.pns_owners o on o.owner_id = w.owner_id
+  from psurvival.pns_workers w
+  join psurvival.pns_owners o on o.owner_id = w.owner_id
   where w.worker_id = p_worker_id
     and w.enabled = true and w.revoked_at is null and o.status = 'active';
 
@@ -469,7 +473,7 @@ begin
     raise exception 'Worker is not enabled or owner is inactive' using errcode = '42501';
   end if;
 
-  update public.pns_tasks t
+  update psurvival.pns_tasks t
   set lease_expires_at = now() + make_interval(secs => p_lease_seconds),
       updated_at = now()
   where t.id = p_task_id
@@ -484,11 +488,11 @@ begin
       using errcode = '40001';
   end if;
 
-  insert into public.pns_task_events(task_id, owner_id, worker_id, event_type, details)
+  insert into psurvival.pns_task_events(task_id, owner_id, worker_id, event_type, details)
   values (p_task_id, v_owner_id, p_worker_id, 'heartbeat',
     jsonb_build_object('lease_expires_at', v_lease_expires_at));
 
-  update public.pns_workers
+  update psurvival.pns_workers
   set last_seen_at = now(), updated_at = now()
   where worker_id = p_worker_id;
 
@@ -496,7 +500,7 @@ begin
 end;
 $$;
 
-create or replace function public.pns_report_task(
+create or replace function psurvival.pns_report_task(
   p_worker_id text,
   p_task_id uuid,
   p_report_status text,
@@ -513,7 +517,7 @@ set search_path = pg_catalog
 as $$
 declare
   v_owner_id uuid;
-  v_task public.pns_tasks%rowtype;
+  v_task psurvival.pns_tasks%rowtype;
   v_item jsonb;
   v_evidence_type text;
   v_payload jsonb;
@@ -540,8 +544,8 @@ begin
   end if;
 
   select w.owner_id into v_owner_id
-  from public.pns_workers w
-  join public.pns_owners o on o.owner_id = w.owner_id
+  from psurvival.pns_workers w
+  join psurvival.pns_owners o on o.owner_id = w.owner_id
   where w.worker_id = p_worker_id
     and w.enabled = true and w.revoked_at is null and o.status = 'active';
 
@@ -550,7 +554,7 @@ begin
   end if;
 
   select t.* into v_task
-  from public.pns_tasks t
+  from psurvival.pns_tasks t
   where t.id = p_task_id
     and t.owner_id = v_owner_id
     and t.assigned_worker_id = p_worker_id
@@ -576,7 +580,7 @@ begin
       raise exception 'invalid evidence item' using errcode = '22023';
     end if;
 
-    insert into public.pns_task_evidence(
+    insert into psurvival.pns_task_evidence(
       task_id, owner_id, worker_id, attempt, evidence_type, payload, payload_bytes, sha256
     )
     values (
@@ -588,7 +592,7 @@ begin
   if p_report_status = 'succeeded' then
     v_final_status := 'succeeded';
     v_event_type := 'succeeded';
-    update public.pns_tasks
+    update psurvival.pns_tasks
     set status = 'succeeded',
         assigned_worker_id = null,
         lease_expires_at = null,
@@ -600,7 +604,7 @@ begin
   elsif p_retryable and v_task.attempts < v_task.max_attempts then
     v_final_status := 'queued';
     v_event_type := 'retry_scheduled';
-    update public.pns_tasks
+    update psurvival.pns_tasks
     set status = 'queued',
         assigned_worker_id = null,
         lease_expires_at = null,
@@ -612,7 +616,7 @@ begin
   else
     v_final_status := 'failed';
     v_event_type := 'failed';
-    update public.pns_tasks
+    update psurvival.pns_tasks
     set status = 'failed',
         assigned_worker_id = null,
         lease_expires_at = null,
@@ -623,7 +627,7 @@ begin
     where id = p_task_id;
   end if;
 
-  insert into public.pns_task_events(task_id, owner_id, worker_id, event_type, details)
+  insert into psurvival.pns_task_events(task_id, owner_id, worker_id, event_type, details)
   values (
     p_task_id, v_owner_id, p_worker_id, v_event_type,
     jsonb_build_object(
@@ -634,7 +638,7 @@ begin
     )
   );
 
-  update public.pns_workers
+  update psurvival.pns_workers
   set last_seen_at = now(), updated_at = now()
   where worker_id = p_worker_id;
 
@@ -647,22 +651,22 @@ begin
 end;
 $$;
 
-revoke all on function public.pns_create_task(uuid, text, jsonb, text, integer, timestamptz, integer) from public, anon, authenticated;
-revoke all on function public.pns_create_pairing_code(uuid, text, text, integer) from public, anon, authenticated;
-revoke all on function public.pns_enroll_worker(text, text, text, jsonb) from public, anon, authenticated;
-revoke all on function public.pns_heartbeat_worker(text) from public, anon, authenticated;
-revoke all on function public.pns_heartbeat_task(text, uuid, integer) from public, anon, authenticated;
-revoke all on function public.pns_report_task(text, uuid, text, jsonb, text, text, boolean, jsonb) from public, anon, authenticated;
+revoke all on function psurvival.pns_create_task(uuid, text, jsonb, text, integer, timestamptz, integer) from public, anon, authenticated;
+revoke all on function psurvival.pns_create_pairing_code(uuid, text, text, integer) from public, anon, authenticated;
+revoke all on function psurvival.pns_enroll_worker(text, text, text, jsonb) from public, anon, authenticated;
+revoke all on function psurvival.pns_heartbeat_worker(text) from public, anon, authenticated;
+revoke all on function psurvival.pns_heartbeat_task(text, uuid, integer) from public, anon, authenticated;
+revoke all on function psurvival.pns_report_task(text, uuid, text, jsonb, text, text, boolean, jsonb) from public, anon, authenticated;
 
-grant execute on function public.pns_create_task(uuid, text, jsonb, text, integer, timestamptz, integer) to service_role;
-grant execute on function public.pns_create_pairing_code(uuid, text, text, integer) to service_role;
-grant execute on function public.pns_enroll_worker(text, text, text, jsonb) to service_role;
-grant execute on function public.pns_heartbeat_worker(text) to service_role;
-grant execute on function public.pns_heartbeat_task(text, uuid, integer) to service_role;
-grant execute on function public.pns_report_task(text, uuid, text, jsonb, text, text, boolean, jsonb) to service_role;
+grant execute on function psurvival.pns_create_task(uuid, text, jsonb, text, integer, timestamptz, integer) to service_role;
+grant execute on function psurvival.pns_create_pairing_code(uuid, text, text, integer) to service_role;
+grant execute on function psurvival.pns_enroll_worker(text, text, text, jsonb) to service_role;
+grant execute on function psurvival.pns_heartbeat_worker(text) to service_role;
+grant execute on function psurvival.pns_heartbeat_task(text, uuid, integer) to service_role;
+grant execute on function psurvival.pns_report_task(text, uuid, text, jsonb, text, text, boolean, jsonb) to service_role;
 
 
-create or replace function public.pns_cancel_task(
+create or replace function psurvival.pns_cancel_task(
   p_owner_id uuid,
   p_task_id uuid
 )
@@ -672,10 +676,10 @@ security definer
 set search_path = pg_catalog
 as $$
 declare
-  v_task public.pns_tasks%rowtype;
+  v_task psurvival.pns_tasks%rowtype;
 begin
   select t.* into v_task
-  from public.pns_tasks t
+  from psurvival.pns_tasks t
   where t.id = p_task_id and t.owner_id = p_owner_id
   for update;
 
@@ -687,14 +691,14 @@ begin
       using errcode = '40001';
   end if;
 
-  update public.pns_tasks
+  update psurvival.pns_tasks
   set status = 'cancelled',
       finished_at = now(),
       updated_at = now()
   where id = p_task_id
   returning * into v_task;
 
-  insert into public.pns_task_events(task_id, owner_id, event_type, details)
+  insert into psurvival.pns_task_events(task_id, owner_id, event_type, details)
   values (
     p_task_id, p_owner_id, 'cancelled',
     jsonb_build_object('cancelled_before_claim', true)
@@ -704,5 +708,5 @@ begin
 end;
 $$;
 
-revoke all on function public.pns_cancel_task(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.pns_cancel_task(uuid, uuid) to service_role;
+revoke all on function psurvival.pns_cancel_task(uuid, uuid) from public, anon, authenticated;
+grant execute on function psurvival.pns_cancel_task(uuid, uuid) to service_role;

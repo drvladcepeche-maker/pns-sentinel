@@ -50,12 +50,15 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       ownerA,
       ownerB,
     ]);
-    await db.query("insert into public.pns_owners(owner_id) values ($1),($2)", [
-      ownerA,
-      ownerB,
-    ]);
     await db.query(
-      "insert into public.pns_workers(worker_id,owner_id,token_hash) values ($1,$2,$3),($4,$5,$6)",
+      "insert into psurvival.pns_owners(owner_id) values ($1),($2)",
+      [
+        ownerA,
+        ownerB,
+      ],
+    );
+    await db.query(
+      "insert into psurvival.pns_workers(worker_id,owner_id,token_hash) values ($1,$2,$3),($4,$5,$6)",
       ["worker-a", ownerA, "a".repeat(64), "worker-b", ownerB, "b".repeat(64)],
     );
 
@@ -65,14 +68,14 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       safety_class: "read_only",
     };
     const created = await db.query<{ id: string }>(
-      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key,max_attempts) values ($1,'inspect_quests',$2::jsonb,'pns-test-0001',2) returning id",
+      "insert into psurvival.pns_tasks(owner_id,task_type,payload,idempotency_key,max_attempts) values ($1,'inspect_quests',$2::jsonb,'pns-test-0001',2) returning id",
       [ownerA, JSON.stringify(payload)],
     );
     const taskId = created.rows[0].id;
 
     const claimed = await db.query<
       { id: string; status: string; attempts: number }
-    >("select * from public.pns_claim_next_task($1,$2)", ["worker-a", 90]);
+    >("select * from psurvival.pns_claim_next_task($1,$2)", ["worker-a", 90]);
     assertEquals(claimed.rows.length, 1);
     assertEquals(claimed.rows[0].id, taskId);
     assertEquals(claimed.rows[0].status, "running");
@@ -80,7 +83,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     await expectRejected(
       db.query(
-        "insert into public.pns_tasks(owner_id,assigned_worker_id,task_type,payload,idempotency_key) values ($1,'worker-b','inspect_quests',$2::jsonb,'pns-cross-0001')",
+        "insert into psurvival.pns_tasks(owner_id,assigned_worker_id,task_type,payload,idempotency_key) values ($1,'worker-b','inspect_quests',$2::jsonb,'pns-cross-0001')",
         [ownerA, JSON.stringify(payload)],
       ),
       "A task owned by A must not be assignable to B's Worker.",
@@ -88,18 +91,18 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     await expectRejected(
       db.query(
-        "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-test-0001')",
+        "insert into psurvival.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-test-0001')",
         [ownerA, JSON.stringify(payload)],
       ),
       "Duplicate owner-scoped idempotency keys must be rejected.",
     );
 
     await db.query(
-      "update public.pns_tasks set lease_expires_at=now()-interval '1 second' where id=$1",
+      "update psurvival.pns_tasks set lease_expires_at=now()-interval '1 second' where id=$1",
       [taskId],
     );
     const reclaimed = await db.query<{ id: string; attempts: number }>(
-      "select * from public.pns_claim_next_task($1,$2)",
+      "select * from psurvival.pns_claim_next_task($1,$2)",
       ["worker-a", 90],
     );
     assertEquals(reclaimed.rows.length, 1);
@@ -107,7 +110,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     assertEquals(reclaimed.rows[0].attempts, 2);
 
     const events = await db.query<{ event_type: string }>(
-      "select event_type from public.pns_task_events where task_id=$1 order by created_at",
+      "select event_type from psurvival.pns_task_events where task_id=$1 order by created_at",
       [taskId],
     );
     assertEquals(
@@ -122,7 +125,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const createdResult = await db.query<{
       result: { created: boolean; task: { id: string } };
     }>(
-      "select public.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2) as result",
+      "select psurvival.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2) as result",
       [ownerA, JSON.stringify(payload)],
     );
     assertEquals(createdResult.rows[0].result.created, true);
@@ -131,7 +134,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const duplicateResult = await db.query<{
       result: { created: boolean; task: { id: string } };
     }>(
-      "select public.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2) as result",
+      "select psurvival.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2) as result",
       [ownerA, JSON.stringify(payload)],
     );
     assertEquals(duplicateResult.rows[0].result.created, false);
@@ -139,7 +142,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     await expectRejected(
       db.query(
-        "select public.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2)",
+        "select psurvival.pns_create_task($1,'inspect_quests',$2::jsonb,'pns-create-0001',0,now(),2)",
         [
           ownerA,
           JSON.stringify({ ...payload, scenario_name: "events_overview" }),
@@ -149,13 +152,13 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     );
 
     const cancellable = await db.query<{ id: string }>(
-      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-cancel-0001') returning id",
+      "insert into psurvival.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-cancel-0001') returning id",
       [ownerA, JSON.stringify(payload)],
     );
     const cancelled = await db.query<
       { result: { cancelled: boolean; status: string } }
     >(
-      "select public.pns_cancel_task($1,$2) as result",
+      "select psurvival.pns_cancel_task($1,$2) as result",
       [ownerA, cancellable.rows[0].id],
     );
     assertEquals(cancelled.rows[0].result.cancelled, true);
@@ -163,7 +166,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const cannotCancelRunning = await db.query<
       { result: { cancelled: boolean; status: string } }
     >(
-      "select public.pns_cancel_task($1,$2) as result",
+      "select psurvival.pns_cancel_task($1,$2) as result",
       [ownerA, taskId],
     );
     assertEquals(cannotCancelRunning.rows[0].result.cancelled, false);
@@ -171,7 +174,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const cannotCancelOtherOwner = await db.query<
       { result: { cancelled: boolean; status: string | null } }
     >(
-      "select public.pns_cancel_task($1,$2) as result",
+      "select psurvival.pns_cancel_task($1,$2) as result",
       [ownerB, cancellable.rows[0].id],
     );
     assertEquals(cannotCancelOtherOwner.rows[0].result.cancelled, false);
@@ -180,13 +183,13 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const pairingHash = "c".repeat(64);
     const workerTokenHash = "d".repeat(64);
     await db.query(
-      "select public.pns_create_pairing_code($1,$2,$3,$4)",
+      "select psurvival.pns_create_pairing_code($1,$2,$3,$4)",
       [ownerA, pairingHash, "Test Worker", 300],
     );
     const enrollment = await db.query<{
       result: { owner_id: string; worker_id: string };
     }>(
-      "select public.pns_enroll_worker($1,$2,$3,$4::jsonb) as result",
+      "select psurvival.pns_enroll_worker($1,$2,$3,$4::jsonb) as result",
       [
         pairingHash,
         "worker-c",
@@ -199,7 +202,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
 
     await expectRejected(
       db.query(
-        "select public.pns_enroll_worker($1,$2,$3,$4::jsonb)",
+        "select psurvival.pns_enroll_worker($1,$2,$3,$4::jsonb)",
         [pairingHash, "worker-c-replay", "e".repeat(64), "{}"],
       ),
       "A pairing code must be single-use.",
@@ -208,14 +211,14 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const clientHash = "1".repeat(64);
     const rateCodeHash = "2".repeat(64);
     await db.query(
-      "select public.pns_create_pairing_code($1,$2,$3,$4)",
+      "select psurvival.pns_create_pairing_code($1,$2,$3,$4)",
       [ownerA, rateCodeHash, "Rate Test Worker", 300],
     );
     for (let attempt = 1; attempt <= 8; attempt++) {
       const result = await db.query<{
         result: { allowed: boolean; retry_after_seconds: number };
       }>(
-        "select public.pns_check_pairing_rate_limit($1,$2) as result",
+        "select psurvival.pns_check_pairing_rate_limit($1,$2) as result",
         [clientHash, rateCodeHash],
       );
       assertEquals(result.rows[0].result.allowed, true);
@@ -223,7 +226,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const blocked = await db.query<{
       result: { allowed: boolean; retry_after_seconds: number };
     }>(
-      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      "select psurvival.pns_check_pairing_rate_limit($1,$2) as result",
       [clientHash, rateCodeHash],
     );
     assertEquals(blocked.rows[0].result.allowed, false);
@@ -232,7 +235,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const otherClient = await db.query<{
       result: { allowed: boolean };
     }>(
-      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      "select psurvival.pns_check_pairing_rate_limit($1,$2) as result",
       ["3".repeat(64), rateCodeHash],
     );
     assertEquals(otherClient.rows[0].result.allowed, false);
@@ -240,7 +243,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const otherCode = await db.query<{
       result: { allowed: boolean };
     }>(
-      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      "select psurvival.pns_check_pairing_rate_limit($1,$2) as result",
       [clientHash, "4".repeat(64)],
     );
     assertEquals(otherCode.rows[0].result.allowed, false);
@@ -250,7 +253,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
       blocked_attempts: number;
       last_outcome: string;
     }>(
-      "select total_attempts, blocked_attempts, last_outcome from public.pns_pairing_rate_limits where bucket_type='client' and bucket_hash=$1",
+      "select total_attempts, blocked_attempts, last_outcome from psurvival.pns_pairing_rate_limits where bucket_type='client' and bucket_hash=$1",
       [clientHash],
     );
     assertEquals(telemetry.rows[0].total_attempts, 10);
@@ -258,34 +261,34 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     assertEquals(telemetry.rows[0].last_outcome, "rate_limited");
 
     await db.query(
-      "update public.pns_pairing_rate_limits set window_started_at=now()-interval '6 minutes', blocked_until=null where bucket_type='client' and bucket_hash=$1",
+      "update psurvival.pns_pairing_rate_limits set window_started_at=now()-interval '6 minutes', blocked_until=null where bucket_type='client' and bucket_hash=$1",
       [clientHash],
     );
     const afterWindow = await db.query<{ result: { allowed: boolean } }>(
-      "select public.pns_check_pairing_rate_limit($1,$2) as result",
+      "select psurvival.pns_check_pairing_rate_limit($1,$2) as result",
       [clientHash, "4".repeat(64)],
     );
     assertEquals(afterWindow.rows[0].result.allowed, true);
 
     const taskForReport = await db.query<{ id: string }>(
-      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-report-0001') returning id",
+      "insert into psurvival.pns_tasks(owner_id,task_type,payload,idempotency_key) values ($1,'inspect_quests',$2::jsonb,'pns-report-0001') returning id",
       [ownerB, JSON.stringify(payload)],
     );
     const reportTaskId = taskForReport.rows[0].id;
     const reportClaim = await db.query<{ id: string }>(
-      "select * from public.pns_claim_next_task($1,$2)",
+      "select * from psurvival.pns_claim_next_task($1,$2)",
       ["worker-b", 90],
     );
     assertEquals(reportClaim.rows.length, 1);
     assertEquals(reportClaim.rows[0].id, reportTaskId);
 
     const heartbeat = await db.query<{ renewed: boolean }>(
-      "select public.pns_heartbeat_task($1,$2,$3) is not null as renewed",
+      "select psurvival.pns_heartbeat_task($1,$2,$3) is not null as renewed",
       ["worker-b", reportTaskId, 120],
     );
     assertEquals(heartbeat.rows[0].renewed, true);
     const progress = await db.query<{ recorded: boolean }>(
-      "select public.pns_record_progress($1,$2,$3::jsonb) as recorded",
+      "select psurvival.pns_append_task_progress($1,$2,$3::jsonb) as recorded",
       [
         "worker-b",
         reportTaskId,
@@ -295,7 +298,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     assertEquals(progress.rows[0].recorded, true);
     await expectRejected(
       db.query(
-        "select public.pns_record_progress($1,$2,$3::jsonb)",
+        "select psurvival.pns_append_task_progress($1,$2,$3::jsonb)",
         ["worker-a", reportTaskId, JSON.stringify({ step: 3 })],
       ),
       "Progress must be rejected when the task is leased to another Worker.",
@@ -309,7 +312,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     const successReport = await db.query<{
       result: { status: string; objective_verification: string };
     }>(
-      "select public.pns_report_task($1,$2,'succeeded',$3::jsonb,null,null,false,$4::jsonb) as result",
+      "select psurvival.pns_report_task($1,$2,'succeeded',$3::jsonb,null,null,false,$4::jsonb) as result",
       [
         "worker-b",
         reportTaskId,
@@ -324,42 +327,42 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     );
 
     const evidenceCount = await db.query<{ count: number }>(
-      "select count(*)::int as count from public.pns_task_evidence where task_id=$1",
+      "select count(*)::int as count from psurvival.pns_task_evidence where task_id=$1",
       [reportTaskId],
     );
     assertEquals(evidenceCount.rows[0].count, 1);
 
     const taskForRetry = await db.query<{ id: string }>(
-      "insert into public.pns_tasks(owner_id,task_type,payload,idempotency_key,max_attempts) values ($1,'inspect_quests',$2::jsonb,'pns-retry-0001',2) returning id",
+      "insert into psurvival.pns_tasks(owner_id,task_type,payload,idempotency_key,max_attempts) values ($1,'inspect_quests',$2::jsonb,'pns-retry-0001',2) returning id",
       [ownerB, JSON.stringify(payload)],
     );
     const retryTaskId = taskForRetry.rows[0].id;
     const retryClaim1 = await db.query<{ id: string }>(
-      "select * from public.pns_claim_next_task($1,$2)",
+      "select * from psurvival.pns_claim_next_task($1,$2)",
       ["worker-b", 90],
     );
     assertEquals(retryClaim1.rows[0].id, retryTaskId);
 
     const retryReport1 = await db.query<{ result: { status: string } }>(
-      "select public.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Expected quests screen, actual city',true,'[]'::jsonb) as result",
+      "select psurvival.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Expected quests screen, actual city',true,'[]'::jsonb) as result",
       ["worker-b", retryTaskId],
     );
     assertEquals(retryReport1.rows[0].result.status, "queued");
 
     const retryClaim2 = await db.query<{ id: string }>(
-      "select * from public.pns_claim_next_task($1,$2)",
+      "select * from psurvival.pns_claim_next_task($1,$2)",
       ["worker-b", 90],
     );
     assertEquals(retryClaim2.rows[0].id, retryTaskId);
 
     const retryReport2 = await db.query<{ result: { status: string } }>(
-      "select public.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Second guarded attempt failed',true,'[]'::jsonb) as result",
+      "select psurvival.pns_report_task($1,$2,'failed',null,'screen_guard_failed','Second guarded attempt failed',true,'[]'::jsonb) as result",
       ["worker-b", retryTaskId],
     );
     assertEquals(retryReport2.rows[0].result.status, "failed");
 
     const retryEvents = await db.query<{ event_type: string }>(
-      "select event_type from public.pns_task_events where task_id=$1 order by created_at",
+      "select event_type from psurvival.pns_task_events where task_id=$1 order by created_at",
       [retryTaskId],
     );
     assertEquals(
@@ -372,15 +375,15 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
     );
 
     const rls = await db.query<{ relname: string; relrowsecurity: boolean }>(
-      "select relname, relrowsecurity from pg_class where relname in ('pns_owners','pns_workers','pns_pairing_rate_limits','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by relname",
+      "select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='psurvival' and c.relname in ('pns_owners','pns_workers','pns_pairing_codes','pns_pairing_rate_limits','pns_tasks','pns_task_events','pns_task_evidence','pns_schedules') order by c.relname",
     );
-    assertEquals(rls.rows.length, 7);
+    assertEquals(rls.rows.length, 8);
     assertEquals(rls.rows.every((row) => row.relrowsecurity === true), true);
 
     const grants = await db.query<
       { table_name: string; grantee: string; privilege_type: string }
     >(
-      "select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema='public' and table_name like 'pns_%' and grantee in ('anon','authenticated')",
+      "select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema='psurvival' and table_name like 'pns_%' and grantee in ('anon','authenticated')",
     );
     assertEquals(grants.rows.length, 0);
 
@@ -396,7 +399,7 @@ Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease inva
         has_function_privilege('service_role', p.oid, 'execute') as service_role_can_execute
       from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname='public' and p.proname='pns_check_pairing_rate_limit'
+      where n.nspname='psurvival' and p.proname='pns_check_pairing_rate_limit'
     `);
     assertEquals(rateLimitFunction.rows.length, 1);
     assertEquals(rateLimitFunction.rows[0].prosecdef, false);

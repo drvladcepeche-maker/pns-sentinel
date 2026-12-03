@@ -1,5 +1,5 @@
 -- Pairing abuse controls. Only keyed hashes and aggregate counters are retained.
-create table public.pns_pairing_rate_limits (
+create table psurvival.pns_pairing_rate_limits (
   bucket_type text not null check (bucket_type in ('client', 'code')),
   bucket_hash text not null check (bucket_hash ~ '^[0-9a-f]{64}$'),
   window_started_at timestamptz not null default now(),
@@ -13,11 +13,11 @@ create table public.pns_pairing_rate_limits (
   primary key (bucket_type, bucket_hash)
 );
 
-alter table public.pns_pairing_rate_limits enable row level security;
-revoke all on table public.pns_pairing_rate_limits from public, anon, authenticated;
-grant select, insert, update, delete on table public.pns_pairing_rate_limits to service_role;
+alter table psurvival.pns_pairing_rate_limits enable row level security;
+revoke all on table psurvival.pns_pairing_rate_limits from public, anon, authenticated;
+grant select, insert, update, delete on table psurvival.pns_pairing_rate_limits to service_role;
 
-create or replace function public.pns_check_pairing_rate_limit(
+create or replace function psurvival.pns_check_pairing_rate_limit(
   p_client_hash text,
   p_code_hash text
 )
@@ -48,11 +48,11 @@ begin
     union all
     select 'code', p_code_hash
     where exists (
-      select 1 from public.pns_pairing_codes c where c.code_hash = p_code_hash
+      select 1 from psurvival.pns_pairing_codes c where c.code_hash = p_code_hash
     )
     order by 1
   loop
-    insert into public.pns_pairing_rate_limits as current_bucket (
+    insert into psurvival.pns_pairing_rate_limits as current_bucket (
       bucket_type, bucket_hash, window_started_at, attempt_count,
       blocked_until, total_attempts, blocked_attempts, last_attempt_at,
       last_outcome
@@ -109,7 +109,7 @@ begin
 end;
 $$;
 
-revoke all on function public.pns_check_pairing_rate_limit(text, text)
+revoke all on function psurvival.pns_check_pairing_rate_limit(text, text)
   from public, anon, authenticated;
-grant execute on function public.pns_check_pairing_rate_limit(text, text)
+grant execute on function psurvival.pns_check_pairing_rate_limit(text, text)
   to service_role;

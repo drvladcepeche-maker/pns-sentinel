@@ -44,7 +44,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'anon',
-    'public.pns_create_task(uuid,text,jsonb,text,integer,timestamptz,integer)',
+    'psurvival.pns_create_task(uuid,text,jsonb,text,integer,timestamptz,integer)',
     'EXECUTE'
   ),
   'anon cannot execute the task-creation RPC'
@@ -53,7 +53,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.pns_create_task(uuid,text,jsonb,text,integer,timestamptz,integer)',
+    'psurvival.pns_create_task(uuid,text,jsonb,text,integer,timestamptz,integer)',
     'EXECUTE'
   ),
   'authenticated cannot execute the task-creation RPC'
@@ -62,7 +62,7 @@ select ok(
 select ok(
   has_function_privilege(
     'service_role',
-    'public.pns_create_task(uuid,text,jsonb,text,integer,timestamptz,integer)',
+    'psurvival.pns_create_task(uuid,text,jsonb,text,integer,timestamptz,integer)',
     'EXECUTE'
   ),
   'service_role can execute the task-creation RPC'

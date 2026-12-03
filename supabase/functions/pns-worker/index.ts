@@ -245,7 +245,7 @@ export const createPnsWorkerHandler = async (req: Request) => {
       if (new TextEncoder().encode(encoded).length > 4096) {
         return json({ ok: false, error: "progress_too_large" }, 413);
       }
-      await rpc<boolean>("pns_record_progress", {
+      await rpc<boolean>("pns_append_task_progress", {
         p_worker_id: worker.worker_id,
         p_task_id: body.task_id,
         p_details: body.details,

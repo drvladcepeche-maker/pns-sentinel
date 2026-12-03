@@ -70,7 +70,7 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
               worker_id: body.p_worker_id,
             });
           case "pns_heartbeat_worker":
-          case "pns_record_progress":
+          case "pns_append_task_progress":
             return jsonResponse(true);
           case "pns_claim_next_task":
             return jsonResponse([{

@@ -119,6 +119,9 @@ export async function db<T>(
       authorization: `Bearer ${key}`,
       "content-type": "application/json",
       prefer: "return=representation",
+      ...(method === "GET"
+        ? { "accept-profile": "psurvival" }
+        : { "content-profile": "psurvival" }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
