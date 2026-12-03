@@ -136,27 +136,6 @@ internal class DailyQuestDispatchLedger private constructor(
             return DailyQuestDispatchLedger(restored)
         }
 
-        fun fromJson(raw: String?): DailyQuestDispatchLedger {
-            val restored = linkedMapOf<String, Receipt>()
-            val array = runCatching { JSONArray(raw ?: "[]") }.getOrNull()
-                ?: return DailyQuestDispatchLedger(restored)
-            for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                val scopeId = item.optString("scope_id").takeIf { it.isNotBlank() && it.length <= 160 } ?: continue
-                val questId = item.optString("quest_id").takeIf { it.isNotBlank() } ?: continue
-                val operation = item.optString("operation").takeIf { it.isNotBlank() } ?: continue
-                val before = item.optLong("before", -1L)
-                val required = item.optLong("required", -1L)
-                val state = runCatching { State.valueOf(item.optString("state")) }.getOrNull() ?: continue
-                val id = item.optString("id")
-                if (before < 0L || required <= 0L || id != digest("$scopeId|$questId|$operation|$before")) continue
-                restored[id] = Receipt(
-                    id, scopeId, questId, operation, before, required, state,
-                    if (item.has("after")) item.optLong("after") else null
-                )
-            }
-            return DailyQuestDispatchLedger(restored)
-        }
 
         private fun digest(value: String): String =
             MessageDigest.getInstance("SHA-256")
