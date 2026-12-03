@@ -5,6 +5,7 @@ on:
     branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,6 +30,8 @@ jobs:
         run: deno test supabase/functions/telegram-bot/tests/
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
+      - name: Syntax-check Android worker updater
+        run: bash -n scripts/android-worker-install-update.sh
       - name: Syntax-check vendored Termux bridge
         run: |
           node --check termux-bridge/bridge.mjs
@@ -53,6 +56,11 @@ jobs:
           }
           console.log("Worker endpoint health and unauthenticated-request rejection verified.");
           NODE
+  deployed-smoke:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
       - name: Register and verify deployed Telegram webhook
         run: |
           node --input-type=module <<'NODE'
@@ -64,7 +72,6 @@ jobs:
             throw new Error("Unexpected health endpoint response");
           }
           console.log(`Telegram webhook status: ${String(data.status)}`);
-          if (typeof data.diagnostic === "string" && data.diagnostic) console.log(`Telegram diagnostic: ${data.diagnostic}`);
           if (data.configured !== true) throw new Error("Telegram secrets are missing");
           if (data.webhookRegistered !== true) {
             throw new Error(`Telegram webhook is not verified (status: ${String(data.status)})`);
