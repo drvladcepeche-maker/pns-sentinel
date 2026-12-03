@@ -14,6 +14,10 @@ class DailyQuestClaimVerifierTest {
         assertEquals(null, DailyQuestClaimVerifier.parseDailyPoints("Пункты за Основные Квесты: 5"))
     }
 
+    @Test fun recognizesDailyPointsLabelAcrossOcrLineBreaks() {
+        assertTrue(DailyQuestClaimVerifier.hasDailyPointsLabel("Пункты\\nза Суточные\\nКвесты: 15"))
+    }
+
     @Test fun confirmsOnlyAnExactFivePointIncreaseOnTheQuestScreen() {
         val result = DailyQuestClaimVerifier.verify(
             "quests",
