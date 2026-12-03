@@ -186,6 +186,19 @@ internal object DailyQuestPlanner {
         return observations
     }
 
+    /**
+     * Stable receipt identity for a quest row within one observed daily-board scope.
+     * Current progress and visual row index are excluded so a retry cannot replay
+     * the same claim after the points counter changes.
+     */
+    fun stableQuestReceiptId(row: QuestRow): String {
+        val identityMaterial = normalize(row.title) + "|" + row.required
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(identityMaterial.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return "quest-" + digest.take(32)
+    }
+
     fun isCompletedDailyPointReward(progressText: String, rewardLineText: String): Boolean {
         val progress = Regex("""([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)""").find(progressText) ?: return false
         val current = progress.groupValues[1].replace(",", "").toLongOrNull() ?: return false
