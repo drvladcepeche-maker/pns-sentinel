@@ -350,3 +350,15 @@ changes remain local and uncommitted.
   successful installation and app readiness may a one-time pairing code be
   created. Keep the existing Worker registration active until new heartbeat
   verification.
+
+
+## Superseding checkpoint — API v4 Android client and canonical Termux update (2026-12-03)
+
+- Source branch: `feat/pns-worker-api-v3-client-0.1`; implementation commit `4be14ac78e7c216fa14850319cbaf616c2b88fc5`. Android package `com.psurvival.worker.migrated`, candidate version `1.0.10-pns-orchestrator-api-v4`, versionCode 11. Installed Redmi 10C remains version 1.0.9 / versionCode 10.
+- The source preserves the daily-quest engine and existing Android Keystore alias/preferences. It adds the missing Supabase publishable `apikey` header while retaining the device `pnsw_` token in `Authorization`; this matches the Supabase Edge Function authorization model for `verify_jwt=false`.
+- The worker advertises only reviewed read-only scenarios plus `daily_quests`; `bounded_claims_only=true`. `daily_quests` is pinned in the Orchestrator contract as `execute_daily_quests` / `bounded_claims`, with one verified claim dispatch. The autonomous scenario is deliberately not advertised or accepted; proposed non-claim gameplay intents are planning-only until their UI adapters are reviewed.
+- Added the authenticated Worker API action `plan_daily_quests`, which validates structured OCR observations and returns declarative, policy-filtered intents. It does not perform gameplay actions.
+- Production currently has `pns-orchestrator` v9 and `pns-worker` v3. The deployed Worker v3 does not expose `plan_daily_quests`; after CI passes, deploy Worker v4 with the planner and Orchestrator v10 with the reviewed daily-quests contract. Keep the existing `psurvival` schema; these are Edge Function-only changes and require no new database migration.
+- Preserve existing Worker `pns_android_92b64266-fe38-42d6-9ced-09cb9d923214`. First reuse the token already stored by 1.0.9 (same Keystore alias and preference keys), then verify a fresh heartbeat. Do not create a duplicate registration or issue a pairing code unless token recovery/authentication fails.
+- Canonical APK staging is the previously proven Termux private directory `$HOME/tmp/pns-update`, followed by local ADB serial `127.0.0.1:5555` and `adb install -r`. The paired Debian USB ADB transport is separate: shared server port `5038`, serial `b1c59069`. Do not substitute `/data/local/tmp` or the graphical installer for the user's requested Termux-temp procedure. The loopback ADB endpoint was last observed refusing connections; recover that service before the install step.
+- Signed CI, Edge Function deployments, installation, and post-update heartbeat remain pending. Do not claim the APK installed or create a new pairing code before those gates pass.
