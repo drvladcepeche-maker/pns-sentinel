@@ -223,7 +223,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 "heroes_overview" to "inspect_heroes",
                 "world_map_overview" to "inspect_world_map",
                 "shooter_camp_roundtrip" to "inspect_shooter_camp",
-                "shooter_camp_selector_observation" to "inspect_shooter_camp_selector"
+                "shooter_camp_selector_observation" to "inspect_shooter_camp"
             )
             val expectedSafetyClass = when (scenarioName) {
                 "daily_quests" -> "bounded_claims"
