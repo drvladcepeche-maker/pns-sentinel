@@ -14,7 +14,7 @@ select ok(
     select c.relname
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'pns_%'
+    where n.nspname = 'psurvival' and c.relkind = 'r' and c.relname like 'pns_%'
   ),
   'all eight expected PnS tables exist'
 );
@@ -23,7 +23,7 @@ select ok(
   not exists (
     select 1 from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public'
+    where n.nspname = 'psurvival'
       and c.relname like 'pns_%'
       and c.relkind = 'r'
       and not c.relrowsecurity
@@ -34,7 +34,7 @@ select ok(
 select ok(
   not exists (
     select 1 from information_schema.role_table_grants
-    where table_schema = 'public'
+    where table_schema = 'psurvival'
       and table_name like 'pns_%'
       and grantee in ('anon', 'authenticated')
   ),
@@ -73,7 +73,7 @@ select ok(
     select not p.prosecdef
     from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname = 'pns_check_pairing_rate_limit'
+    where n.nspname = 'psurvival' and p.proname = 'pns_check_pairing_rate_limit'
   ), false),
   'pairing rate-limit RPC remains SECURITY INVOKER'
 );
