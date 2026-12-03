@@ -70,3 +70,14 @@ This is the first server-side planning interface, not yet the complete autonomou
 `DailyQuestResourceParser` now extracts only explicit, text-labelled food, wood, steel and gas amounts. It rejects icon-only counters, ambiguous multiple-number rows, missing labels and incomplete snapshots. Compact K/M/B suffixes are parsed with exact integer arithmetic. The service attaches the parsed snapshot and a completeness flag to each UI evidence record.
 
 This is evidence collection, not yet authorization to spend resources. The action executor must still capture a fresh screen immediately before an action, identify the exact cost, compare all cost fields to the fresh balance, and fail closed if any value is missing or ambiguous. No resource-spending action is enabled by this parser alone.
+
+
+## Continuation update — 2026-12-03
+
+The autonomous quest engine source was merged into the canonical Orchestrator umbrella branch through PR #38 (merge commit `dcb90e778034442a95657e8e2158826d8fe4ff46`). The Android planner now binds exact OCR task-family matches to APK catalog IDs, with unknown/held rows kept non-executable and purchase-family IDs kept distinct.
+
+The Worker client source now advertises full game-interface capability (`read_only=false`, `bounded_claims_only=false`). The live device registry has not yet received that source change; it still reflects the currently installed APK until a replacement is installed and a fresh authenticated heartbeat updates capabilities.
+
+The remaining gap is unchanged in substance: `plan_daily_quests` returns declarative intents, but the Android Worker does not yet dispatch the building, technology, troop-training, gathering or alliance-help adapters. Implement these from the existing matrix and APK/OCR evidence; do not treat planner output as execution or invent selectors/costs. The known building-target mismatch (Recruitment Base level 6 versus the quest's Shooter Camp level 16) remains unresolved and must block that specific action.
+
+The owner instructed that completed test stages not be repeated. No new tests were run for this continuation.
