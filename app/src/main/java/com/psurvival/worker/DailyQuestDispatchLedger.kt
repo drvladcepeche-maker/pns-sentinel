@@ -30,7 +30,7 @@ internal class DailyQuestDispatchLedger private constructor(
 
     @Synchronized
     fun prepare(scopeId: String, questId: String, operation: String, before: Long, required: Long): Receipt? {
-        if (scopeId.isBlank() || scopeId.length > 160 || questId.isBlank() || operation.isBlank() || before < 0L || required <= 0L || before >= required) {
+        if (!validToken(scopeId, 160) || !validToken(questId, 160) || !validToken(operation, 80) || before < 0L || required <= 0L || before >= required) {
             return null
         }
         val id = digest("$scopeId|$questId|$operation|$before")
@@ -77,7 +77,7 @@ internal class DailyQuestDispatchLedger private constructor(
 
     @Synchronized
     fun retryAllowed(scopeId: String, questId: String, operation: String, before: Long): Boolean =
-        scopeId.isNotBlank() && digest("$scopeId|$questId|$operation|$before") !in receipts
+        validToken(scopeId, 160) && validToken(questId, 160) && validToken(operation, 80) && before >= 0L && digest("$scopeId|$questId|$operation|$before") !in receipts
 
     @Synchronized
     fun all(): List<Receipt> = receipts.values.toList()
@@ -121,9 +121,9 @@ internal class DailyQuestDispatchLedger private constructor(
             val restored = linkedMapOf<String, Receipt>()
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: return null
-                val scopeId = item.optString("scope_id").takeIf { it.isNotBlank() && it.length <= 160 } ?: return null
-                val questId = item.optString("quest_id").takeIf { it.isNotBlank() } ?: return null
-                val operation = item.optString("operation").takeIf { it.isNotBlank() } ?: return null
+                val scopeId = item.optString("scope_id").takeIf { validToken(it, 160) } ?: return null
+                val questId = item.optString("quest_id").takeIf { validToken(it, 160) } ?: return null
+                val operation = item.optString("operation").takeIf { validToken(it, 80) } ?: return null
                 val before = item.optLong("before", -1L)
                 val required = item.optLong("required", -1L)
                 val state = runCatching { State.valueOf(item.optString("state")) }.getOrNull() ?: return null
@@ -141,7 +141,11 @@ internal class DailyQuestDispatchLedger private constructor(
         }
 
 
-        private fun digest(value: String): String =
+    
+    private fun validToken(value: String, maxLength: Int): Boolean =
+        value.length in 1..maxLength && value.all { it.isLetterOrDigit() || it in "._:-" }
+
+    private fun digest(value: String): String =
             MessageDigest.getInstance("SHA-256")
                 .digest(value.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
