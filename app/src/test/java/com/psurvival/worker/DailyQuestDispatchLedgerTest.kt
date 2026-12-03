@@ -60,4 +60,14 @@ class DailyQuestDispatchLedgerTest {
         assertNotNull(ledger.prepare("board-day-2", "quest-9", "upgrade_building", 0, 1))
     }
 
+    @Test fun negativeObservedProgressBecomesUncertainWithoutCorruptingSnapshot() {
+        val ledger = DailyQuestDispatchLedger()
+        val receipt = ledger.prepare("board-day-3", "quest-10", "train_troops", 0, 250)!!
+        ledger.markDispatched(receipt.id)
+        val uncertain = ledger.markVerified(receipt.id, -1)
+        assertEquals(DailyQuestDispatchLedger.State.UNCERTAIN, uncertain?.state)
+        assertNull(uncertain?.after)
+        assertNotNull(DailyQuestDispatchLedger.restoreStrict(ledger.toJson()))
+    }
+
 }
