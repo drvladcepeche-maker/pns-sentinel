@@ -74,7 +74,8 @@ internal object PnsWorkerClient {
             .put("events_overview")
             .put("heroes_overview")
             .put("world_map_overview")
-            .put("shooter_camp_roundtrip"))
+            .put("shooter_camp_roundtrip")
+            .put("daily_quests_autonomous"))
 
     fun workerId(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
