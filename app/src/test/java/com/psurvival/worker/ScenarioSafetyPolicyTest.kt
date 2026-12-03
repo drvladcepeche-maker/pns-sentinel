@@ -86,8 +86,6 @@ class ScenarioSafetyPolicyTest {
     @Test fun rejectsLaunchOfAnotherPackage() {
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", cityCheck("com.example.other"), "com.global.ztmslg"))
     }
-}
-
 
     @Test fun acceptsOnlyTheLiveValidatedShooterCampReadOnlySequence() {
         assertNull(
@@ -122,3 +120,4 @@ class ScenarioSafetyPolicyTest {
             )
         )
     }
+}
