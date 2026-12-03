@@ -714,7 +714,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                     throw IllegalStateException("Daily quest claim step may run only once per task")
                 }
                 val maxClaims = step.optInt("max_claims", -1)
-                if (maxClaims != 5) throw IllegalArgumentException("Daily quest claim limit mismatch")
+                if (maxClaims != 1) throw IllegalArgumentException("Daily quest claim limit mismatch")
                 executeDailyQuestClaims(maxClaims, pnsToken)
             }
             "resolve_building_target" -> {
