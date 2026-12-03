@@ -42,6 +42,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
     private var buildingTargetObservations = JSONArray()
+    private var workerStepTrace = JSONArray()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -201,6 +202,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         try {
             capturedUiSnapshots.clear()
             buildingTargetObservations = JSONArray()
+            workerStepTrace = JSONArray()
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
             dailyQuestPlan = JSONArray()
@@ -251,7 +253,30 @@ class WorkerAccessibilityService : AccessibilityService() {
                 )
                 val step = steps.optJSONObject(i)
                     ?: throw IllegalArgumentException("Invalid PnS step #$i")
-                executeStep(step, token)
+                val stepStartedAtMs = System.currentTimeMillis()
+                val stepStartedElapsedMs = SystemClock.elapsedRealtime()
+                var stepOutcome = "completed"
+                var stepErrorCode: String? = null
+                try {
+                    executeStep(step, token)
+                } catch (error: Throwable) {
+                    stepOutcome = "failed"
+                    stepErrorCode = if (error is IllegalArgumentException) "invalid_step" else "step_failed"
+                    throw error
+                } finally {
+                    workerStepTrace.put(
+                        WorkerStepTrace.create(
+                            index = i,
+                            step = step,
+                            startedAtMs = stepStartedAtMs,
+                            startedElapsedMs = stepStartedElapsedMs,
+                            finishedAtMs = System.currentTimeMillis(),
+                            finishedElapsedMs = SystemClock.elapsedRealtime(),
+                            outcome = stepOutcome,
+                            errorCode = stepErrorCode
+                        )
+                    )
+                }
             }
 
             val result = JSONObject()
@@ -267,6 +292,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("daily_quest_board_scope_id", dailyQuestBoardScopeId ?: JSONObject.NULL)
                 .put("daily_quest_board_scope_status", dailyQuestBoardScopeStatus)
                 .put("building_target_observations", buildingTargetObservations)
+                .put("worker_step_trace", workerStepTrace)
+                .put("worker_step_trace_count", workerStepTrace.length())
                 .put("captured_snapshots", capturedUiSnapshots.size)
             val evidence = buildPnsEvidence()
             PnsWorkerClient.request(
@@ -327,6 +354,15 @@ class WorkerAccessibilityService : AccessibilityService() {
             evidence.put(JSONObject()
                 .put("evidence_type", "ui_snapshot")
                 .put("payload", payload))
+        }
+        if (workerStepTrace.length() > 0) {
+            evidence.put(
+                JSONObject()
+                    .put("evidence_type", "worker_step_trace")
+                    .put("payload", JSONObject()
+                        .put("schema_version", 1)
+                        .put("steps", workerStepTrace))
+            )
         }
         return evidence
     }
@@ -782,27 +818,41 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             "ensure_city" -> {
                 requireSelectedGameForeground()
-                fun currentCategory(): String {
+                val startupStartedElapsedMs = SystemClock.elapsedRealtime()
+                var backAttempted = false
+                var firstSnapshotRetained = false
+                while (true) {
+                    requireSelectedGameForeground()
                     val snapshot = captureGameUiSnapshot()
-                    capturedUiSnapshots.add(snapshot)
-                    return snapshot.optJSONObject("screen_classification")
+                    val category = snapshot.optJSONObject("screen_classification")
                         ?.optString("category", "unknown") ?: "unknown"
-                }
-                val initialCategory = currentCategory()
-                when (initialCategory) {
-                    "city" -> Unit
-                    "quests" -> {
-                        if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
-                            throw IllegalStateException("Не удалось вернуться из квестов в город")
+                    if (!firstSnapshotRetained || category == "city" || category == "quests") {
+                        capturedUiSnapshots.add(snapshot)
+                        firstSnapshotRetained = true
+                    }
+                    val elapsedMs = SystemClock.elapsedRealtime() - startupStartedElapsedMs
+                    when (GameStartupWaitPolicy.decide(category, elapsedMs)) {
+                        GameStartupWaitPolicy.Decision.READY -> break
+                        GameStartupWaitPolicy.Decision.RETURN_TO_CITY -> {
+                            if (backAttempted) {
+                                throw IllegalStateException("City normalization blocked: quest screen persisted after Back")
+                            }
+                            backAttempted = true
+                            if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
+                                throw IllegalStateException("Не удалось вернуться из квестов в город")
+                            }
+                            Thread.sleep(700L)
                         }
-                        Thread.sleep(700L)
-                        requireSelectedGameForeground()
-                        val returnedCategory = currentCategory()
-                        if (returnedCategory != "city") {
-                            throw IllegalStateException("City normalization failed: expected=city actual=$returnedCategory")
+                        GameStartupWaitPolicy.Decision.WAIT -> Thread.sleep(1_500L)
+                        GameStartupWaitPolicy.Decision.TIMEOUT -> {
+                            throw IllegalStateException(
+                                "Game startup did not reach city within ${GameStartupWaitPolicy.DEFAULT_TIMEOUT_MS} ms; last category=$category"
+                            )
+                        }
+                        GameStartupWaitPolicy.Decision.BLOCKED -> {
+                            throw IllegalStateException("City normalization blocked: actual=$category")
                         }
                     }
-                    else -> throw IllegalStateException("City normalization blocked: actual=$initialCategory")
                 }
             }
             "assert_screen" -> {
