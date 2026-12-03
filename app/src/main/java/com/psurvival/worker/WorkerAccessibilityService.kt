@@ -224,7 +224,8 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             val steps = payload.optJSONArray("steps")
                 ?: throw IllegalArgumentException("PnS task steps are missing")
-            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage)
+            val displaySize = realDisplaySize()
+            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage, displaySize.x, displaySize.y)
             if (safetyError != null) throw IllegalArgumentException(safetyError)
 
             for (i in 0 until steps.length()) {
@@ -321,7 +322,8 @@ class WorkerAccessibilityService : AccessibilityService() {
             val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
                 .getString("selected_game_package", "com.global.ztmslg")
                 .orEmpty().trim().ifBlank { "com.global.ztmslg" }
-            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage)
+            val displaySize = realDisplaySize()
+            val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, selectedPackage, displaySize.x, displaySize.y)
             if (safetyError != null) throw IllegalArgumentException(safetyError)
             val result = JSONObject().put("executed_steps", steps.length()).put("task_type", job.optString("task_type"))
                 .put("scenario", scenarioName)
