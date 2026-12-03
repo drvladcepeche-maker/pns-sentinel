@@ -326,7 +326,8 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     private fun buildPnsEvidence(): JSONArray {
         val evidence = JSONArray()
-        capturedUiSnapshots.take(5).forEach { snapshot ->
+        val snapshotLimit = if (workerStepTrace.length() > 0) 4 else 5
+        capturedUiSnapshots.take(snapshotLimit).forEach { snapshot ->
             val payload = JSONObject()
                 .put("package_name", snapshot.optString("package_name"))
                 .put("captured_at_ms", snapshot.optLong("captured_at_ms"))
@@ -358,8 +359,9 @@ class WorkerAccessibilityService : AccessibilityService() {
         if (workerStepTrace.length() > 0) {
             evidence.put(
                 JSONObject()
-                    .put("evidence_type", "worker_step_trace")
+                    .put("evidence_type", "worker_diagnostic")
                     .put("payload", JSONObject()
+                        .put("kind", "worker_step_trace")
                         .put("schema_version", 1)
                         .put("steps", workerStepTrace))
             )
