@@ -23,6 +23,21 @@ class ScenarioSafetyPolicyTest {
         .put(step("wait", mapOf("duration_ms" to 8_000)))
         .put(step("capture_ui"))
 
+    private fun shooterCamp(packageName: String = "com.global.ztmslg") = JSONArray()
+        .put(step("launch_app", mapOf("package_name" to packageName)))
+        .put(step("wait", mapOf("duration_ms" to 12_000)))
+        .put(step("assert_screen", mapOf("category" to "city")))
+        .put(step("tap_coordinates", mapOf("x" to 300, "y" to 970)))
+        .put(step("wait", mapOf("duration_ms" to 1_000)))
+        .put(step("tap_coordinates", mapOf("x" to 255, "y" to 1_060)))
+        .put(step("wait", mapOf("duration_ms" to 1_000)))
+        .put(step("assert_screen", mapOf("category" to "building")))
+        .put(step("capture_ui"))
+        .put(step("back"))
+        .put(step("wait", mapOf("duration_ms" to 500)))
+        .put(step("assert_screen", mapOf("category" to "city")))
+        .put(step("capture_ui"))
+
     private fun dailyQuests(packageName: String = "com.global.ztmslg") = JSONArray()
         .put(step("launch_app", mapOf("package_name" to packageName)))
         .put(step("wait", mapOf("duration_ms" to 8_000)))
@@ -72,3 +87,38 @@ class ScenarioSafetyPolicyTest {
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", cityCheck("com.example.other"), "com.global.ztmslg"))
     }
 }
+
+
+    @Test fun acceptsOnlyTheLiveValidatedShooterCampReadOnlySequence() {
+        assertNull(
+            ScenarioSafetyPolicy.validate(
+                "shooter_camp_roundtrip",
+                shooterCamp(),
+                "com.global.ztmslg",
+                720,
+                1650,
+            )
+        )
+        val alteredTarget = shooterCamp().put(
+            3,
+            step("tap_coordinates", mapOf("x" to 363, "y" to 625))
+        )
+        assertNotNull(
+            ScenarioSafetyPolicy.validate(
+                "shooter_camp_roundtrip",
+                alteredTarget,
+                "com.global.ztmslg",
+                720,
+                1650,
+            )
+        )
+        assertNotNull(
+            ScenarioSafetyPolicy.validate(
+                "shooter_camp_roundtrip",
+                shooterCamp(),
+                "com.global.ztmslg",
+                1080,
+                2400,
+            )
+        )
+    }
