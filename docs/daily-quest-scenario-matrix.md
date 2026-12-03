@@ -218,3 +218,4 @@ The cost OCR path was hardened against partial recognition: low-confidence numer
 ## Target identity resolver — 2026-12-03
 
 Android Worker now attaches APK-backed target identity metadata to each proposed intent. The resolver preserves the client mapping of troop quest IDs 3/4/5/6 to Fighter/Rider/Shooter/Transport and gathering IDs 24/25/26 to food/wood/steel; ID 20 is alliance help. It resolves building ID 1 only when the exact quest title names “Лагерь Стрелков” with a numeric target level. Generic building targets and technology quests without a specific technology name remain unresolved. The resolver does not infer a target from a guide waypoint and does not execute UI actions.
+The target resolver additionally cross-checks each resolved troop/resource/alliance identity against the exact quest-title markers before emitting metadata. A catalog ID alone is insufficient if the returned title does not match that family.
