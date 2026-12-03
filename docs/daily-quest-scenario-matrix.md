@@ -233,3 +233,19 @@ The cost OCR path was hardened against partial recognition: low-confidence numer
 
 Android Worker now attaches APK-backed target identity metadata to each proposed intent. The resolver preserves the client mapping of troop quest IDs 3/4/5/6 to Fighter/Rider/Shooter/Transport and gathering IDs 24/25/26 to food/wood/steel; ID 20 is alliance help. It resolves building ID 1 only when the exact quest title names “Лагерь Стрелков” with a numeric target level. Generic building targets and technology quests without a specific technology name remain unresolved. The resolver does not infer a target from a guide waypoint and does not execute UI actions.
 The target resolver additionally cross-checks each resolved troop/resource/alliance identity against the exact quest-title markers before emitting metadata. A catalog ID alone is insufficient if the returned title does not match that family.
+
+
+## Daily-board reset scope — 2026-12-03
+
+A fresh read-only capture of the Redmi 10C daily-quest tab exposed the explicit game label `Время Сброса` with countdown `21:14:46`. A later capture showed `21:14:13`; the countdown decreased between observations. This is direct in-board reset evidence, not a guessed local date or assumed reset hour.
+
+Added `DailyQuestBoardScopeTracker`:
+- Parses only the explicit `Время Сброса: HH:MM:SS` OCR label and validates the range.
+- Creates a random durable board-scope token in app-private SharedPreferences on first verified observation.
+- Preserves the same scope across Worker process recreation while the countdown progresses consistently.
+- Treats a large countdown increase as a reset candidate and requires a second consistent decreasing sample before rotating the scope.
+- Uses monotonic elapsed time; after device reboot, ambiguous progression remains fail-closed. A lower countdown conservatively retains the old scope rather than risking a false new scope.
+- Corrupt storage, read/write failure, missing timer, malformed timer or inconsistent countdown never returns a usable scope.
+- Does not use task ID, local calendar date or a guessed reset hour.
+
+The Worker now attaches `daily_quest_board_scope_id` and `daily_quest_board_scope_status` to the autonomous-plan result. This is scope-observation plumbing only: the durable dispatch ledger is still not wired, no gameplay adapter is enabled, and no gameplay action can be dispatched by this change.
