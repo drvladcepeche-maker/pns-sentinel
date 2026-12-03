@@ -88,3 +88,15 @@ The owner instructed that completed test stages not be repeated. No new tests we
 The Worker now assigns canonical APK IDs to exact recognized quest-family titles and keeps unresolved rows non-executable. Purchase families are kept distinct (crate ID 23, Ruins Shop ID 30, Alliance Shop ID 34). The free-reward screen guard was narrowed to inspect actual visible purchase/premium controls; purchase words in unrelated quest-row titles no longer suppress a separately verified free daily-point claim. Purchase objectives themselves remain blocked by their catalog classification.
 
 This does not complete the gameplay adapters or deploy the Orchestrator planner endpoint.
+
+## Worker plan-handshake integration — 2026-12-03
+
+The Android Worker now recognizes the daily_quests_autonomous scenario in its pinned scenario safety policy and advertises it in capability metadata. The PnS task contract is checked against the exact task type (execute_daily_quests_autonomous) and safety class (quest_execution). The Worker captures the live daily board, parses complete OCR progress rows, submits observations through the worker-authenticated pns-worker action plan_daily_quests, and stores the returned intents with per-quest status.
+
+**This is planning/dispatch plumbing, not gameplay completion.** Every proposed intent is currently returned as needs_observation with an explicit reviewed_ui_adapter_not_implemented:<operation> reason. No gameplay tap, resource spend, troop dispatch, purchase, or reward claim is issued by this new scenario. Already-complete rows and Orchestrator-blocked rows retain separate statuses.
+
+The live production pns-worker v2 source does not yet include plan_daily_quests; the GitHub feature-branch source does. Production deployment is intentionally deferred until the reviewed UI adapters and scenario integration are complete. Do not queue this autonomous scenario against the current production Worker API.
+
+The same source update corrected the Android task-type guard for the existing read-only Shooter Camp route to inspect_shooter_camp, matching the canonical PnS task contract.
+
+No tests were run, no APK was built or installed, no Edge Function was deployed, and no game action was executed for this update.
