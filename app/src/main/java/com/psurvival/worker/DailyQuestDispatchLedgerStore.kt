@@ -25,6 +25,7 @@ internal class DailyQuestDispatchLedgerStore(
 
     @Synchronized
     fun prepare(
+        scopeId: String,
         questId: String,
         operation: String,
         before: Long,
@@ -32,7 +33,7 @@ internal class DailyQuestDispatchLedgerStore(
     ): DailyQuestDispatchLedger.Receipt? {
         val ledger = load() ?: return null
         if (ledger.all().size >= maxReceipts) return null
-        val receipt = ledger.prepare(questId, operation, before, required) ?: return null
+        val receipt = ledger.prepare(scopeId, questId, operation, before, required) ?: return null
         return receipt.takeIf { persist(ledger) }
     }
 
@@ -56,9 +57,10 @@ internal class DailyQuestDispatchLedgerStore(
         transition { it.markBlocked(receiptId) }
 
     @Synchronized
-    fun retryAllowed(questId: String, operation: String, before: Long): Boolean {
+    fun retryAllowed(scopeId: String, questId: String, operation: String, before: Long): Boolean {
+        if (scopeId.isBlank()) return false
         val ledger = load() ?: return false
-        return ledger.retryAllowed(questId, operation, before)
+        return ledger.retryAllowed(scopeId, questId, operation, before)
     }
 
     @Synchronized
