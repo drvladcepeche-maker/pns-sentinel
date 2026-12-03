@@ -46,11 +46,22 @@ adb -s "$SERIAL" shell rm -rf "$STAGE"
 
 Record the following for each update: Git commit, Actions run and artifact ID, APK filename, package name, version name/code, local SHA-256, device SHA-256, `pm install` result, installed package/version verification, and whether Accessibility remains enabled/bound. Pairing codes must be generated only after installation and app readiness; the current PnS one-time code expires after five minutes.
 
-## Current Redmi 10C attempt — 2026-12-03
 
-- Target: Redmi 10C (`220333QNY`, device codename `rain`, Android 13 / SDK 33).
-- Intended package: `com.psurvival.worker.migrated`; intended client version: `1.0.7-pns-orchestrator`, version code 8.
-- CI artifact #799 (`15762036571`); APK SHA-256 `acf14508c6c3184de24b3aa52680e09a0deba525412e452b3149844ea6c018e3`.
-- APK was transferred to Termux shared Downloads and its SHA-256 matched the CI artifact. The graphical installer was opened, but no verified installation result was received.
-- On 2026-12-03 continuation, the currently paired Desktop Commander inventory exposed only Windows workstations and Debian; the Redmi 10C device endpoint was absent/removed. Debian ADB listed only an unrelated TV box as `offline`, not the Redmi 10C. Therefore the `/data/local/tmp` installation could not be executed or verified in this session. No installation success is claimed.
-- Existing Supabase Worker registration remains active and must not be revoked until the new client enrolls and sends a successful heartbeat.
+## Debian Desktop Commander ADB server
+
+On the Debian host paired through Desktop Commander, the active ADB server may be exposed on port **5038**, not the CLI default 5037. Always inspect the already-running servers before using ADB:
+
+```sh
+ps -ef | grep '[a]db'
+adb -P 5038 devices -l
+```
+
+For this host, use `ADB="adb -P 5038"` in the installation commands below, then invoke `$ADB -s "$SERIAL" ...`. Do not run `adb kill-server` against the shared Desktop Commander ADB server and do not assume an empty `adb devices` on port 5037 means USB is disconnected. Confirm the serial, model and state on port 5038 before staging anything.
+
+## Verified USB reconnection — 2026-12-03
+
+- Debian USB sysfs identified Xiaomi Redmi 10C, vendor/product `2717:ff08`, serial `b1c59069`.
+- The correct shared ADB server was port `5038`; `adb -P 5038 devices -l` reported serial `b1c59069` as `device`, model `220333QNY`, product `rain_ru`.
+- Installed package `com.psurvival.worker.migrated` is already version `1.0.9-pns-daily-quests-repeat-safe`, versionCode 10.
+- The previously staged target APK `1.0.7-pns-orchestrator`, versionCode 8, is older. It was **not** installed; no downgrade flags were used and no app data was changed. Obtain/build a forward-version APK that includes the orchestrator migration before performing the temp-stage update.
+
