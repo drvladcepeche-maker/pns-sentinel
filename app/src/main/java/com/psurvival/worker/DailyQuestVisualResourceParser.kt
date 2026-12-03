@@ -78,7 +78,10 @@ internal object DailyQuestVisualResourceParser {
         if (bitmap.width != 720 || bitmap.height != 1650) return null
         val words = ocr.optJSONArray("words") ?: return null
         val text = normalize(ocr.optString("text"))
-        if (!text.contains("обуч") && !text.contains("исслед") && !text.contains("наук")) return null
+        val hasTrainingOrResearchPanel = listOf(
+            "обучение", "тренировка", "тренировать", "исследование", "исследовать"
+        ).any { text.contains(it) }
+        if (!hasTrainingOrResearchPanel) return null
         val templates = linkedMapOf<String, IntArray>()
         for ((resource, centerX) in hudCenters) {
             templates[resource] = sample(bitmap, centerX, HUD_CENTER_Y) ?: return null
