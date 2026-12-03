@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { buildScenario, listScenarioNames, SCENARIOS } from "../scenarios.ts";
+import { buildPnsScenario, listPnsScenarioNames, PNS_SCENARIOS } from "../scenarios.ts";
 import {
   PNS_TASK_PAYLOAD_MAX_BYTES,
   PNS_TASK_TYPE_BY_SCENARIO,
@@ -9,7 +9,7 @@ import {
 
 function requestFor(scenarioName: PnsScenarioName) {
   const gamePackage = "com.global.ztmslg";
-  const steps = buildScenario(scenarioName, gamePackage);
+  const steps = buildPnsScenario(scenarioName, gamePackage);
   if (!steps) throw new Error("Expected reviewed scenario");
   return {
     schema_version: 1,
@@ -19,14 +19,14 @@ function requestFor(scenarioName: PnsScenarioName) {
       schema_version: 1,
       game_package: gamePackage,
       scenario_name: scenarioName,
-      safety_class: SCENARIOS[scenarioName].safety,
+      safety_class: PNS_SCENARIOS[scenarioName].safety,
       steps,
     },
   };
 }
 
 Deno.test("every reviewed scenario produces a valid PnS task contract", () => {
-  for (const name of listScenarioNames() as PnsScenarioName[]) {
+  for (const name of listPnsScenarioNames() as PnsScenarioName[]) {
     const result = validatePnsTaskCreate(requestFor(name));
     assertEquals(result.ok, true, name);
   }
