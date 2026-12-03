@@ -430,6 +430,7 @@ class WorkerAccessibilityService : AccessibilityService() {
      * before another tap is allowed. Uncertainty or premium context stops the loop.
      */
     private fun executeDailyQuestClaims(maxClaims: Int, token: String?) {
+        if (maxClaims != 1) throw IllegalArgumentException("Daily quest claim limit mismatch")
         requireSelectedGameForeground()
         if (!token.isNullOrBlank() && dailyQuestPlan.length() == 0) {
             runCatching {
@@ -446,156 +447,223 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         }
 
-        var nextSnapshot: JSONObject? = null
-        var nextSnapshotAlreadyCaptured = false
-        for (claimIndex in 0 until maxClaims) {
-            val snapshot = nextSnapshot ?: captureGameUiSnapshot()
-            if (!nextSnapshotAlreadyCaptured) capturedUiSnapshots.add(snapshot)
-            nextSnapshot = null
-            nextSnapshotAlreadyCaptured = false
-
-            val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
-            val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
-            if (category != "quests") {
-                dailyQuestStopReason = "quest_screen_not_confirmed"
-                return
-            }
-            val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
-            if (!normalized.contains("пункты за суточные квесты")) {
-                dailyQuestStopReason = "daily_quest_tab_not_confirmed"
-                return
-            }
-            val screenSafety = DailyQuestPlanner.decide(category, ocr, emptyList())
-            if (screenSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) {
-                dailyQuestStopReason = screenSafety.reason
-                return
-            }
-
-            val pointsBefore = DailyQuestClaimVerifier.parseDailyPoints(ocr)
-            if (pointsBefore == null) {
-                dailyQuestStopReason = "daily_points_counter_unreadable"
-                return
-            }
-            if (pointsBefore !in 0..145) {
-                dailyQuestStopReason = "daily_points_at_or_near_cap_claim_unverifiable"
-                return
-            }
-
-            val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
-            data class OcrWord(
-                val text: String,
-                val left: Float,
-                val top: Float,
-                val right: Float,
-                val bottom: Float,
-                val confidence: Double,
-            ) {
-                val centerY: Float get() = (top + bottom) / 2f
-            }
-            data class OcrLine(val items: MutableList<OcrWord>) {
-                val centerY: Float get() = items.map { it.centerY }.average().toFloat()
-                val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
-            }
-
-            val displaySize = realDisplaySize()
-            val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
-                val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
-                val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
-                val confidence = item.optDouble("confidence", -1.0)
-                if (confidence < 70.0) return@mapNotNull null
-                val left = bounds.optInt("left", -1)
-                val top = bounds.optInt("top", -1)
-                val right = bounds.optInt("right", -1)
-                val bottom = bounds.optInt("bottom", -1)
-                if (left < 0 || top < 0 || right <= left || bottom <= top) return@mapNotNull null
-                OcrWord(
-                    item.optString("text"),
-                    left * displaySize.x / 10000f,
-                    top * displaySize.y / 10000f,
-                    right * displaySize.x / 10000f,
-                    bottom * displaySize.y / 10000f,
-                    confidence,
-                )
-            }.sortedBy { it.centerY }
-
-            val lines = mutableListOf<OcrLine>()
-            for (word in parsedWords) {
-                val line = lines.firstOrNull { kotlin.math.abs(it.centerY - word.centerY) <= 12f }
-                if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
-            }
-
-            var targetY: Float? = null
-            var targetProgressText: String? = null
-            for (line in lines.sortedBy { it.centerY }) {
-                val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
-                val rewardLine = lines.firstOrNull { candidate ->
-                    candidate.centerY > line.centerY + 20f &&
-                        candidate.centerY < line.centerY + 65f &&
-                        candidate.text.contains("Награда", ignoreCase = true) &&
-                        candidate.text.contains("+5") &&
-                        candidate.text.contains("Пкт", ignoreCase = true)
-                } ?: continue
-                if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
-                val anchor = line.items.minByOrNull { it.left } ?: continue
-                if (anchor.left > displaySize.x * 0.35f) continue
-
-                // The verified +5 Pkt row is the anchor; the post-action counter
-                // must then increase by exactly five before another tap is allowed.
-                targetY = (line.centerY + 22f * displaySize.y / 1650f)
-                    .coerceIn(0f, (displaySize.y - 1).toFloat())
-                targetProgressText = progressWord.text.take(24)
-                break
-            }
-
-            val y = targetY
-            if (y == null) {
-                dailyQuestStopReason = "no_verified_completed_daily_point_reward"
-                return
-            }
-            val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
-            if (!tapCoordinates(x, y)) {
-                throw IllegalStateException("Daily quest reward tap was not completed by Android")
-            }
-
-            dailyQuestClaimsDispatched++
-            val receipt = JSONObject()
-                .put("claim_index", dailyQuestClaimsDispatched)
-                .put("attempt_index", claimIndex + 1)
-                .put("target_progress", targetProgressText ?: JSONObject.NULL)
-                .put("target_x_px", x.toDouble())
-                .put("target_y_px", y.toDouble())
-                .put("points_before", pointsBefore)
-                .put("status", "dispatched")
-                .put("dispatched_at_ms", System.currentTimeMillis())
-            dailyQuestClaimReceipts.put(receipt)
-            dailyQuestStopReason = "claim_dispatched_reobserve"
-
-            Thread.sleep(1_200L)
-            val postSnapshot = captureGameUiSnapshot()
-            capturedUiSnapshots.add(postSnapshot)
-            val postCategory = postSnapshot.optJSONObject("screen_classification")
-                ?.optString("category").orEmpty()
-            val postOcr = postSnapshot.optJSONObject("screenshot_ocr")
-                ?.optString("text").orEmpty()
-            val verification = DailyQuestClaimVerifier.verify(postCategory, postOcr, pointsBefore)
-            receipt.put("points_after", verification.pointsAfter ?: JSONObject.NULL)
-                .put("points_delta", verification.delta ?: JSONObject.NULL)
-                .put("verification", verification.status)
-                .put("verified_at_ms", System.currentTimeMillis())
-
-            if (!verification.uiConfirmed) {
-                receipt.put("status", "unconfirmed")
-                dailyQuestStopReason = verification.status
-                return
-            }
-
-            receipt.put("status", "ui_confirmed")
-            dailyQuestClaimsConfirmed++
-            dailyQuestStopReason = "claim_ui_postcondition_confirmed"
-            nextSnapshot = postSnapshot
-            nextSnapshotAlreadyCaptured = true
+        val dispatchLedger = DailyQuestDispatchLedgerStore(AndroidDailyQuestLedgerBackend(this))
+        if (!dispatchLedger.isHealthy()) {
+            dailyQuestStopReason = "daily_claim_dispatch_ledger_unhealthy"
+            return
         }
-        if (dailyQuestClaimsDispatched >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
+
+        val snapshot = captureGameUiSnapshot()
+        capturedUiSnapshots.add(snapshot)
+        val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
+        val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+        if (category != "quests") {
+            dailyQuestStopReason = "quest_screen_not_confirmed"
+            return
+        }
+        val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+        if (!normalized.contains("пункты за суточные квесты")) {
+            dailyQuestStopReason = "daily_quest_tab_not_confirmed"
+            return
+        }
+
+        val pointsBefore = DailyQuestClaimVerifier.parseDailyPoints(ocr)
+        if (pointsBefore == null) {
+            dailyQuestStopReason = "daily_points_counter_unreadable"
+            return
+        }
+        if (pointsBefore !in 0..145) {
+            dailyQuestStopReason = "daily_points_at_or_near_cap_claim_unverifiable"
+            return
+        }
+
+        val boardScope = DailyQuestBoardScopeTracker(AndroidDailyQuestBoardScopeBackend(this)).observe(ocr)
+        dailyQuestBoardScopeId = boardScope.scopeId
+        dailyQuestBoardScopeStatus = boardScope.status
+        val scopeId = boardScope.scopeId
+        if (scopeId.isNullOrBlank()) {
+            dailyQuestStopReason = "daily_board_scope_unverified:" + boardScope.status
+            return
+        }
+
+        val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
+        data class OcrWord(
+            val text: String,
+            val left: Float,
+            val top: Float,
+            val right: Float,
+            val bottom: Float,
+            val confidence: Double,
+        ) {
+            val centerY: Float get() = (top + bottom) / 2f
+        }
+        data class OcrLine(val items: MutableList<OcrWord>) {
+            val centerY: Float get() = items.map { it.centerY }.average().toFloat()
+            val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
+        }
+
+        val displaySize = realDisplaySize()
+        val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
+            val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
+            val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
+            val confidence = item.optDouble("confidence", -1.0)
+            if (confidence < 70.0) return@mapNotNull null
+            val left = bounds.optInt("left", -1)
+            val top = bounds.optInt("top", -1)
+            val right = bounds.optInt("right", -1)
+            val bottom = bounds.optInt("bottom", -1)
+            if (left < 0 || top < 0 || right <= left || bottom <= top) return@mapNotNull null
+            OcrWord(
+                item.optString("text"),
+                left * displaySize.x / 10000f,
+                top * displaySize.y / 10000f,
+                right * displaySize.x / 10000f,
+                bottom * displaySize.y / 10000f,
+                confidence,
+            )
+        }.sortedBy { it.centerY }
+
+        val lines = mutableListOf<OcrLine>()
+        for (word in parsedWords) {
+            val line = lines.firstOrNull { kotlin.math.abs(it.centerY - word.centerY) <= 12f }
+            if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
+        }
+
+        val questRows = DailyQuestPlanner.parseQuestRows(ocr)
+        var targetY: Float? = null
+        var targetProgressText: String? = null
+        var targetRow: DailyQuestPlanner.QuestRow? = null
+        for (line in lines.sortedBy { it.centerY }) {
+            val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
+            val rewardLine = lines.firstOrNull { candidate ->
+                candidate.centerY > line.centerY + 20f &&
+                    candidate.centerY < line.centerY + 65f &&
+                    candidate.text.contains("Награда", ignoreCase = true) &&
+                    candidate.text.contains("+5") &&
+                    candidate.text.contains("Пкт", ignoreCase = true)
+            } ?: continue
+            if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
+
+            val progress = Regex("""([0-9][0-9,]*)\s*/\s*([0-9][0-9,]*)""").find(progressWord.text) ?: continue
+            val current = progress.groupValues[1].replace(",", "").toLongOrNull() ?: continue
+            val required = progress.groupValues[2].replace(",", "").toLongOrNull() ?: continue
+            val row = questRows.firstOrNull {
+                it.current == current &&
+                    it.required == required &&
+                    it.state == DailyQuestPlanner.ProgressState.COMPLETE
+            } ?: continue
+            val allowedOperation = row.operation in setOf(
+                DailyQuestPlanner.QuestOperation.BUILD,
+                DailyQuestPlanner.QuestOperation.UPGRADE,
+                DailyQuestPlanner.QuestOperation.RESEARCH_TECHNOLOGY,
+                DailyQuestPlanner.QuestOperation.TRAIN,
+                DailyQuestPlanner.QuestOperation.GATHER,
+                DailyQuestPlanner.QuestOperation.COLLECT_PRODUCTION,
+                DailyQuestPlanner.QuestOperation.ALLIANCE_HELP
+            )
+            if (!allowedOperation) continue
+
+            val anchor = line.items.minByOrNull { it.left } ?: continue
+            if (anchor.left > displaySize.x * 0.35f) continue
+            targetY = (line.centerY + 22f * displaySize.y / 1650f)
+                .coerceIn(0f, (displaySize.y - 1).toFloat())
+            targetProgressText = progressWord.text.take(24)
+            targetRow = row
+            break
+        }
+
+        val y = targetY
+        val row = targetRow
+        if (y == null || row == null) {
+            dailyQuestStopReason = "no_verified_free_daily_point_reward"
+            return
+        }
+
+        val questId = DailyQuestPlanner.stableQuestReceiptId(row)
+        val ledgerReceipt = dispatchLedger.prepare(
+            scopeId = scopeId,
+            questId = questId,
+            operation = "claim-daily-points",
+            before = 0L,
+            required = 1L
+        )
+        if (ledgerReceipt == null) {
+            dailyQuestStopReason = "daily_claim_already_attempted_or_receipt_store_full"
+            return
+        }
+        val dispatchedReceipt = dispatchLedger.markDispatched(ledgerReceipt.id)
+        if (dispatchedReceipt == null) {
+            dailyQuestStopReason = "daily_claim_dispatch_ledger_write_failed"
+            return
+        }
+
+        val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
+        val receipt = JSONObject()
+            .put("claim_index", 1)
+            .put("attempt_index", 1)
+            .put("target_quest_title", row.title.take(100))
+            .put("target_catalog_id", row.catalogId ?: JSONObject.NULL)
+            .put("target_progress", targetProgressText ?: JSONObject.NULL)
+            .put("target_x_px", x.toDouble())
+            .put("target_y_px", y.toDouble())
+            .put("board_scope_id", scopeId)
+            .put("quest_id", questId)
+            .put("operation", "claim-daily-points")
+            .put("ledger_receipt_id", ledgerReceipt.id)
+            .put("ledger_state", dispatchedReceipt.state.name)
+            .put("ledger_before", 0)
+            .put("ledger_required", 1)
+            .put("points_before", pointsBefore)
+            .put("status", "prepared")
+        dailyQuestClaimReceipts.put(receipt)
+
+        if (!tapCoordinates(x, y)) {
+            val uncertain = dispatchLedger.markUncertain(ledgerReceipt.id)
+            receipt.put("status", "uncertain")
+                .put("ledger_state", uncertain?.state?.name ?: "DISPATCHED")
+            dailyQuestStopReason = "daily_claim_tap_dispatch_uncertain"
+            return
+        }
+
+        dailyQuestClaimsDispatched++
+        receipt.put("status", "dispatched")
+            .put("dispatched_at_ms", System.currentTimeMillis())
+        dailyQuestStopReason = "claim_dispatched_reobserve"
+
+        Thread.sleep(1_200L)
+        val postSnapshot = captureGameUiSnapshot()
+        capturedUiSnapshots.add(postSnapshot)
+        val postCategory = postSnapshot.optJSONObject("screen_classification")
+            ?.optString("category").orEmpty()
+        val postOcr = postSnapshot.optJSONObject("screenshot_ocr")
+            ?.optString("text").orEmpty()
+        val verification = DailyQuestClaimVerifier.verify(postCategory, postOcr, pointsBefore)
+        receipt.put("points_after", verification.pointsAfter ?: JSONObject.NULL)
+            .put("points_delta", verification.delta ?: JSONObject.NULL)
+            .put("verification", verification.status)
+            .put("verified_at_ms", System.currentTimeMillis())
+
+        if (!verification.uiConfirmed) {
+            val uncertain = dispatchLedger.markUncertain(ledgerReceipt.id)
+            receipt.put("status", "unconfirmed")
+                .put("ledger_state", uncertain?.state?.name ?: "DISPATCHED")
+            dailyQuestStopReason = verification.status
+            return
+        }
+
+        val verifiedReceipt = dispatchLedger.markVerified(ledgerReceipt.id, observedProgress = 1L)
+        if (verifiedReceipt == null) {
+            val uncertain = dispatchLedger.markUncertain(ledgerReceipt.id)
+            receipt.put("status", "ui_confirmed_ledger_write_failed")
+                .put("ledger_state", uncertain?.state?.name ?: "DISPATCHED")
+            dailyQuestStopReason = "daily_claim_ledger_verification_write_failed"
+            return
+        }
+
+        receipt.put("status", "ui_confirmed")
+            .put("ledger_state", verifiedReceipt.state.name)
+        dailyQuestClaimsConfirmed++
+        dailyQuestStopReason = "claim_ui_postcondition_confirmed"
     }
 
 
