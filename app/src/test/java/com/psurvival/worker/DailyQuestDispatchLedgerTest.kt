@@ -38,17 +38,26 @@ class DailyQuestDispatchLedgerTest {
         val first = DailyQuestDispatchLedger()
         val receipt = first.prepare("daily-board-2026-12-03", "quest-4", "research_technology", 0, 1)!!
         first.markDispatched(receipt.id)
-        val restored = DailyQuestDispatchLedger.fromJson(first.toJson())
+        val restored = DailyQuestDispatchLedger.restoreStrict(first.toJson())!!
         assertFalse(restored.retryAllowed("daily-board-2026-12-03", "quest-4", "research_technology", 0))
         assertEquals(DailyQuestDispatchLedger.State.DISPATCHED, restored.all().single().state)
     }
 
     @Test fun invalidOrBlockedPlansCannotBeDispatched() {
         val ledger = DailyQuestDispatchLedger()
-        assertNull(ledger.prepare("", "upgrade_building", 0, 1))
+        assertNull(ledger.prepare("", "quest-5", "upgrade_building", 0, 1))
         assertNull(ledger.prepare("daily-board-2026-12-03", "quest-5", "upgrade_building", 1, 1))
         val receipt = ledger.prepare("daily-board-2026-12-03", "quest-5", "upgrade_building", 0, 1)!!
         assertNotNull(ledger.markBlocked(receipt.id))
         assertNull(ledger.markDispatched(receipt.id))
     }
+    @Test fun sameQuestCanBePreparedInANewDailyBoardScope() {
+        val ledger = DailyQuestDispatchLedger()
+        val first = ledger.prepare("board-day-1", "quest-9", "upgrade_building", 0, 1)!!
+        ledger.markDispatched(first.id)
+        assertFalse(ledger.retryAllowed("board-day-1", "quest-9", "upgrade_building", 0))
+        assertTrue(ledger.retryAllowed("board-day-2", "quest-9", "upgrade_building", 0))
+        assertNotNull(ledger.prepare("board-day-2", "quest-9", "upgrade_building", 0, 1))
+    }
+
 }
