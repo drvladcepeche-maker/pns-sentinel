@@ -816,6 +816,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
 
         var ordinaryResourceCosts: JSONObject? = null
+        var resourceLayoutSupported = false
         val ocr = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             JSONObject()
                 .put("status", "unsupported")
@@ -826,9 +827,12 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val bitmap = captureGameScreenshot()
                 try {
                     requireSelectedGameForeground()
+                    resourceLayoutSupported = bitmap.width == 720 && bitmap.height == 1650
                     val recognized = recognizeScreenshot(bitmap)
-                    ordinaryResourceCosts = DailyQuestVisualResourceParser.parseBuildingCosts(bitmap, recognized)
-                        ?: DailyQuestVisualResourceParser.parseRatioCosts(bitmap, recognized)
+                    if (resourceLayoutSupported) {
+                        ordinaryResourceCosts = DailyQuestVisualResourceParser.parseBuildingCosts(bitmap, recognized)
+                            ?: DailyQuestVisualResourceParser.parseRatioCosts(bitmap, recognized)
+                    }
                     recognized
                 } finally {
                     bitmap.recycle()
@@ -849,7 +853,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         }
         val screenClassification = GameScreenClassifier.classify(classifierText)
-        val resourceAmounts = if (ocr.optString("status") == "ok") {
+        val resourceAmounts = if (ocr.optString("status") == "ok" && resourceLayoutSupported) {
             val labelled = DailyQuestResourceParser.parseExplicitAmounts(ocr.optString("text"))
             if (DailyQuestResourceParser.hasAllOrdinaryResources(labelled)) labelled
             else DailyQuestResourceParser.parseHudAmounts(ocr.optJSONArray("words")) ?: labelled
