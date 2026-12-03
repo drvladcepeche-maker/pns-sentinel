@@ -414,3 +414,10 @@ The merged source includes the APK-derived quest catalog mapping and the existin
 3. Preserve strict target identity, exact ordinary-resource cost/balance checks, queue checks, one-action dispatch receipts and post-action verification. The known Recruitment Base level 6 versus Shooter Camp level 16 mismatch remains a hard stop for that particular building target until the exact target is resolved.
 4. Keep gathering, alliance help, held quest types and blocked quest types at their existing matrix classifications; do not infer missing selectors or costs.
 5. Update the live worker registry only after the updated client is installed and its authenticated heartbeat reports the new capability declaration. Source changes alone do not change the live Worker.
+
+
+### Scenario catalog reconciliation — 2026-12-03
+
+The existing `shooter_camp_roundtrip` route was consolidated from the legacy Telegram scenario catalog into the PnS-owned scenario catalog as `inspect_shooter_camp`. The PnS task contract and Android `ScenarioSafetyPolicy` now agree on the exact read-only 16-step route. Because it uses physical coordinates, the Worker rejects execution unless the display is exactly 720×1650 (Redmi 10C). The route opens the Shooter Camp card and returns to city; it does not upgrade or spend resources.
+
+The PnS task-contract source also had three literal escaped-newline artifacts corrected. This is source-only; the production Orchestrator v8 has not been redeployed.
