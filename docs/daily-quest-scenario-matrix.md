@@ -176,3 +176,14 @@ The building guide led to a highlighted Recruitment Base at level 6. Selecting i
 - No one-action dispatch receipts, post-action progress loop, per-quest outcome reporting or replan loop are wired.
 - The production Orchestrator v8 and production Worker v2 do not contain the feature-branch `plan_daily_quests` contract. Do not claim production planning integration.
 - Live Redmi 10C acceptance is mandatory for each adapter. A green unit-test/CI result is not device validation.
+
+
+## Implementation update — 2026-12-03
+
+- The scenario engine and matrix are now integrated into the canonical Orchestrator umbrella branch through PR #38, merge commit `dcb90e778034442a95657e8e2158826d8fe4ff46`.
+- `DailyQuestPlanner.kt` now maps exact recognized task-family titles to APK catalog IDs (`apk_<id>`). Rows without an exact catalog match retain an OCR-derived identity and `unknown`/blocked operation status.
+- Purchase families are separated by catalog identity: ID 23 is “buy one crate”, ID 30 is “buy in Ruins Shop”, and ID 34 is “buy in Alliance Shop”. Unresolved rare-earth-shop purchase text remains blocked without inventing a catalog ID.
+- Resource type 5 remains UNKNOWN. Production stimulation remains UNKNOWN and is not mapped to free collection. Held tasks remain UNKNOWN; combat, consumable and purchase tasks remain FORBIDDEN.
+- The Worker source capability declaration now advertises `read_only=false` and `bounded_claims_only=false`. The live Worker registry still reports the previously installed client capability until a new APK is installed and sends an authenticated heartbeat.
+- The existing OCR/resource/target resolvers, action policy and dispatch ledger are present. The Orchestrator plan is still declarative; wiring it to the Worker executor and implementing the documented UI adapters remains the next development work.
+- Per the owner’s instruction, the completed test stage was not rerun in this continuation.
