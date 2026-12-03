@@ -130,3 +130,17 @@ This is an isolated persistence primitive only. It is not yet instantiated or ca
 The receipt identity now includes a required nonblank `scope_id` in addition to quest ID, operation and before-progress. Tests prove that an unchanged action cannot be replayed within one board scope, while the same quest/progress can be prepared under a distinct later-board scope. The permissive legacy restore path was removed; durable snapshots use strict restore only.
 
 The scope generator is still intentionally unimplemented. Do not use task ID (task retries must share a scope), arbitrary local device date, or an unverified reset assumption. Derive scope only after the daily-board/reset identity is established from reliable game evidence. Until then, no adapter may call the ledger or dispatch gameplay.
+
+
+## Daily-board scope identity — 2026-12-03
+
+The Redmi 10C daily-quest tab exposes an explicit `Время Сброса: HH:MM:SS` countdown. Two read-only captures showed 21:14:46 and then 21:14:13. The Worker now uses this game-provided countdown as the board-generation signal through `DailyQuestBoardScopeTracker`.
+
+Scope rules:
+- A first valid observation creates and synchronously persists a random scope token in app-private SharedPreferences.
+- Consistent countdown progression retains the scope across Worker process restarts.
+- A large countdown increase is only a reset candidate; a second observation must confirm the new countdown is decreasing before a new scope is issued.
+- Missing/malformed timer text, corrupted storage, read/write failure, inconsistent progression or unresolved reboot state returns no scope.
+- No local date, task ID, client-supplied scope, assumed reset hour or inferred timezone is used.
+
+The Worker includes the resulting scope ID/status in the autonomous planning result. This does not yet authorize dispatch: `DailyQuestDispatchLedgerStore` remains a separate persistence primitive and is not wired into the action path. Every gameplay adapter remains unavailable until independently reviewed and connected to fresh preflight, durable receipt, bounded dispatch and postcondition verification.
