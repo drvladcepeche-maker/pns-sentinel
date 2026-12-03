@@ -209,6 +209,12 @@ The PnS-owned read-only `inspect_shooter_camp` route and Android `ScenarioSafety
 
 The target identity is resolved; the upgrade action is not. Exact level-13→14 cost, current balance snapshot, construction queue availability, prerequisite state, confirmation screen and postcondition remain unobserved. Therefore the building-upgrade intent remains `NEEDS_OBSERVATION`; no upgrade adapter or dispatch is enabled. No upgrade was tapped and no resources were spent.
 
+### Shooter Camp selector revalidation — 2026-12-03 (later live check)
+
+A later read-only check through the existing Debian ADB host (port 5038; Redmi 10C serial `b1c59069`) found the game on the city screen with the same daily objective. Replaying the previously recorded first tap at (300, 970) did **not** reproduce the expected Shooter Camp action menu/details route. The resulting OCR instead showed “Базовые Атрибуты”, “Скорость Марша +10%” and a free directed-movement attribute; this is not the expected Shooter Camp title/details evidence. Android Back returned to the city. No “Details” tap was attempted after the mismatch; no upgrade, resource spend or gameplay task occurred.
+
+This supersedes the earlier assumption that the coordinate route is currently stable. The quest text still identifies Shooter Camp as the intended target, but the current building selector is not validated. Android `ScenarioSafetyPolicy` now rejects `shooter_camp_roundtrip` with `Shooter Camp selector requires fresh live revalidation`; the stale coordinate macro cannot run. The route must be remapped from a fresh city screenshot and target-specific evidence before any further panel navigation. Exact level-13→14 cost, balance, construction queue, prerequisites, confirmation and postcondition remain unobserved; upgrade remains blocked.
+
 ## Worker planner integration checkpoint — 2026-12-03
 
 The Android source now accepts the pinned daily_quests_autonomous scenario and performs the authenticated Orchestrator planner handshake via the PnS Worker API. It records the returned declarative intents and per-quest dispositions. Proposed actions are deliberately marked needs_observation because the reviewed building, technology, troop-training, gathering and alliance-help UI adapters are not yet implemented. This scenario therefore does not perform gameplay actions and must not be reported as quest completion.
