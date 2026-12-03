@@ -34,6 +34,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     private var dailyQuestClaimsCompleted = 0
     private var dailyQuestStopReason = "not_run"
     private var dailyQuestPlan = JSONArray()
+    private var dailyQuestExecution = JSONArray()
     @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
@@ -198,6 +199,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
             dailyQuestPlan = JSONArray()
+            dailyQuestExecution = JSONArray()
             val payload = task.optJSONObject("payload")
                 ?: throw IllegalArgumentException("PnS task payload is missing")
             val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
@@ -209,12 +211,17 @@ class WorkerAccessibilityService : AccessibilityService() {
                 "city_check" to "observe_city",
                 "quests_overview" to "inspect_quests",
                 "daily_quests" to "execute_daily_quests",
+                "daily_quests_autonomous" to "execute_daily_quests_autonomous",
                 "events_overview" to "inspect_events",
                 "heroes_overview" to "inspect_heroes",
                 "world_map_overview" to "inspect_world_map",
-                "shooter_camp_roundtrip" to "inspect_building"
+                "shooter_camp_roundtrip" to "inspect_shooter_camp"
             )
-            val expectedSafetyClass = if (scenarioName == "daily_quests") "bounded_claims" else "read_only"
+            val expectedSafetyClass = when (scenarioName) {
+                "daily_quests" -> "bounded_claims"
+                "daily_quests_autonomous" -> "quest_execution"
+                else -> "read_only"
+            }
             if (payload.optInt("schema_version", -1) != 1 ||
                 payload.optString("safety_class") != expectedSafetyClass ||
                 payload.optString("game_package") != selectedPackage ||
@@ -248,6 +255,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
                 .put("daily_quest_plan", dailyQuestPlan)
+                .put("daily_quest_execution", dailyQuestExecution)
                 .put("captured_snapshots", capturedUiSnapshots.size)
             val evidence = buildPnsEvidence()
             PnsWorkerClient.request(
@@ -482,7 +490,85 @@ class WorkerAccessibilityService : AccessibilityService() {
         if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
     }
 
+
+    /**
+     * Orchestrator handshake for autonomous quests. Plans are recorded, not
+     * executed: each proposed operation still needs a reviewed APK/OCR UI adapter.
+     */
+    private fun executeDailyQuestAutonomous(maxActions: Int, token: String?) {
+        requireSelectedGameForeground()
+        if (token.isNullOrBlank()) {
+            dailyQuestStopReason = "orchestrator_worker_token_missing"
+            return
+        }
+        val snapshot = captureGameUiSnapshot()
+        capturedUiSnapshots.add(snapshot)
+        val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
+        val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+        if (category != "quests" ||
+            !ocr.contains("Суточный", ignoreCase = true) ||
+            !ocr.contains("пункты за суточные квесты", ignoreCase = true)
+        ) {
+            dailyQuestStopReason = "daily_quest_board_not_confirmed"
+            return
+        }
+        val rows = DailyQuestPlanner.parseQuestRows(ocr)
+        if (rows.isEmpty() || rows.size > 30) {
+            dailyQuestStopReason = "quest_rows_missing_or_out_of_bounds"
+            return
+        }
+        val plan = PnsWorkerClient.planDailyQuests(token, DailyQuestPlanner.toOrchestratorObservations(rows))
+        if (plan.length() != rows.size) {
+            throw IllegalStateException("Orchestrator plan row count does not match observed quest board")
+        }
+        dailyQuestPlan = plan
+        dailyQuestExecution = JSONArray()
+        for (index in 0 until plan.length()) {
+            val intent = plan.optJSONObject(index)
+                ?: throw IllegalStateException("Invalid Orchestrator intent at index $index")
+            val disposition = intent.optString("disposition")
+            val operation = intent.optString("operation").ifBlank { "unknown" }
+            val status: String
+            val reason: String
+            when (disposition) {
+                "already_complete" -> {
+                    status = "completed"
+                    reason = "quest_progress_already_complete"
+                }
+                "blocked" -> {
+                    status = "blocked_by_policy"
+                    reason = intent.optString("reason").ifBlank { "orchestrator_blocked_intent" }
+                }
+                "proposed" -> {
+                    status = "needs_observation"
+                    reason = if (index >= maxActions) "autonomous_plan_action_limit_reached"
+                        else "reviewed_ui_adapter_not_implemented:" + operation
+                }
+                else -> {
+                    status = "blocked_by_policy"
+                    reason = "unknown_orchestrator_disposition"
+                }
+            }
+            dailyQuestExecution.put(JSONObject()
+                .put("quest_id", intent.optString("quest_id"))
+                .put("operation", operation)
+                .put("target", intent.optString("target"))
+                .put("status", status)
+                .put("reason", reason)
+                .put("expected_progress", intent.optJSONObject("expected_progress") ?: JSONObject()))
+        }
+        dailyQuestStopReason = "planning_complete_gameplay_adapters_pending"
+    }
+
     private fun executeStep(step: JSONObject, pnsToken: String? = null) {        when (step.optString("type")) {
+            "daily_quest_autonomous" -> {
+                if (dailyQuestPlan.length() != 0 || dailyQuestExecution.length() != 0) {
+                    throw IllegalStateException("Autonomous planner may run only once per task")
+                }
+                val maxActions = step.optInt("max_actions", -1)
+                if (maxActions != 12) throw IllegalArgumentException("Autonomous action limit mismatch")
+                executeDailyQuestAutonomous(maxActions, pnsToken)
+            }
             "daily_quest_claims" -> {
                 if (dailyQuestClaimsCompleted != 0 || dailyQuestStopReason != "not_run") {
                     throw IllegalStateException("Daily quest claim step may run only once per task")
