@@ -75,8 +75,9 @@ internal class DailyQuestDispatchLedgerStore(
         return updated.takeIf { persist(ledger) }
     }
 
-    private fun load(): DailyQuestDispatchLedger? =
+    private fun load(): DailyQuestDispatchLedger? = runCatching {
         DailyQuestDispatchLedger.restoreStrict(backend.read(), maxReceipts)
+    }.getOrNull()
 
     private fun persist(ledger: DailyQuestDispatchLedger): Boolean {
         val encoded = ledger.toJson()
