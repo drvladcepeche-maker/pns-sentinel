@@ -15,6 +15,7 @@ internal object ScenarioSafetyPolicy {
         val screenAssertions: Map<Int, String> = emptyMap(),
         val waits: Map<Int, Long> = emptyMap(),
         val dailyClaimMax: Int? = null,
+        val requiredDisplaySize: Pair<Int, Int>? = null,
     )
 
     private fun inspectPreset(word: String, category: String) = Preset(
@@ -52,15 +53,51 @@ internal object ScenarioSafetyPolicy {
         "events_overview" to inspectPreset("События", "events"),
         "heroes_overview" to inspectPreset("Герои", "heroes"),
         "world_map_overview" to inspectPreset("Карта", "map"),
-
+        "shooter_camp_roundtrip" to Preset(
+            stepTypes = listOf(
+                "launch_app", "wait", "assert_screen", "tap_coordinates",
+                "wait", "tap_coordinates", "wait", "assert_screen",
+                "capture_ui", "back", "back", "wait", "tap_coordinates",
+                "wait", "assert_screen", "capture_ui",
+            ),
+            tapCoordinates = mapOf(
+                3 to (363 to 625),
+                5 to (234 to 730),
+                12 to (200 to 900),
+            ),
+            screenAssertions = mapOf(
+                2 to "city",
+                7 to "building",
+                14 to "city",
+            ),
+            waits = mapOf(
+                1 to 8_000L,
+                4 to 1_000L,
+                6 to 1_000L,
+                11 to 500L,
+                13 to 800L,
+            ),
+            requiredDisplaySize = 720 to 1650,
+        ),
     )
 
-    fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
+    fun validate(
+        scenarioName: String,
+        steps: JSONArray,
+        selectedGamePackage: String,
+        displayWidth: Int? = null,
+        displayHeight: Int? = null,
+    ): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
         if (scenarioName == "custom") return "Custom scenarios are disabled for the PnS worker"
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
+        preset.requiredDisplaySize?.let { required ->
+            if (displayWidth != required.first || displayHeight != required.second) {
+                return "Built-in scenario requires display ${required.first}x${required.second}"
+            }
+        }
 
         for (index in preset.stepTypes.indices) {
             val step = steps.optJSONObject(index)
