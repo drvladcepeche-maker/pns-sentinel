@@ -15,7 +15,7 @@ class DailyQuestClaimVerifierTest {
     }
 
     @Test fun recognizesDailyPointsLabelAcrossOcrLineBreaks() {
-        assertTrue(DailyQuestClaimVerifier.hasDailyPointsLabel("Пункты\\nза Суточные\\nКвесты: 15"))
+        assertTrue(DailyQuestClaimVerifier.hasDailyPointsLabel("Пункты\nза Суточные\nКвесты: 15"))
     }
 
     @Test fun confirmsOnlyAnExactFivePointIncreaseOnTheQuestScreen() {
