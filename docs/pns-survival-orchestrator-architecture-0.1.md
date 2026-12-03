@@ -165,3 +165,15 @@ Rollback pauses new PnS task creation and returns to the preserved legacy path. 
 ## Status
 
 Architecture 0.1 is a source-backed design draft. No schema migration, Edge Function deployment, credential issuance, Worker update, task enqueue, gameplay action or production mutation has been performed by this document.
+
+
+## Owner decision update — 2026-12-03
+
+This update supersedes the earlier read-only-only operating scope in sections 6 and 8.
+
+- The project owner confirmed that developer-support permission for personal research/development is accepted as the project's working basis. The corresponding Osiris Memory authorization record is `psurvival-bot / Project_Authorization_and_Autonomous_Execution.md`. Do not repeatedly request the lost support correspondence during ordinary technical work.
+- The Android Worker must support full game-interface interaction. Read-only mode was the completed initial test phase, not the target operating mode.
+- Worker capability metadata is `read_only=false` and `bounded_claims_only=false` in the current source branch. The live Worker registry remains on the last reported client capabilities until the updated APK is installed and sends a new authenticated heartbeat.
+- Full UI capability does not mean that unknown quest types, unknown targets, purchases, or unverified action costs may be inferred. The APK-derived quest catalog and `docs/daily-quest-scenario-matrix.md` remain the exact action classification and adapter requirements.
+- The owner states that the project's test stages have already passed and explicitly directed that they not be repeated in this continuation. No new test run is claimed.
+- PR #38 was merged into the umbrella branch on 2026-12-03; this does not itself deploy Edge Functions or install a new Android APK.
