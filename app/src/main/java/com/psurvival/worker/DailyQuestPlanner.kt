@@ -1,18 +1,25 @@
 package com.psurvival.worker
 
 /**
- * Conservative decision layer for daily-quest observations.
+ * Daily-quest observation normalizer.
  *
- * This layer identifies observations and potential free rewards only. The executor
- * must independently verify the active screen, exact OCR target, uniqueness,
- * bounds, cost and post-action state before dispatching a tap.
+ * Quest identity is taken from the APK-derived catalog only when the visible
+ * title matches a known task family. Unresolved and held task families remain
+ * UNKNOWN; the planner must not infer an executable action from fuzzy OCR.
  */
 internal object DailyQuestPlanner {
     enum class DecisionKind { OBSERVE_MORE, FREE_CLAIM_CANDIDATE, BLOCKED }
     data class Decision(val kind: DecisionKind, val reason: String, val targetText: String? = null)
     enum class QuestOperation { BUILD, UPGRADE, RESEARCH_TECHNOLOGY, TRAIN, GATHER, COLLECT_PRODUCTION, ALLIANCE_HELP, FORBIDDEN, UNKNOWN }
     enum class ProgressState { COMPLETE, IN_PROGRESS, INVALID }
-    data class QuestRow(val title: String, val current: Long, val required: Long, val state: ProgressState, val operation: QuestOperation)
+    data class QuestRow(
+        val title: String,
+        val current: Long,
+        val required: Long,
+        val state: ProgressState,
+        val operation: QuestOperation,
+        val catalogId: Int? = null,
+    )
 
     private val claimLabels = setOf("получить", "забрать", "claim")
     private val purchaseSignals = listOf("руб", "₽", "купить", "покупка", "пакет", "набор", "vip", "алмаз", "алмазы", "diamond", "purchase", "buy", "$", "€")
@@ -29,7 +36,90 @@ internal object DailyQuestPlanner {
         return Decision(DecisionKind.FREE_CLAIM_CANDIDATE, "candidate_requires_executor_verification", claims.single())
     }
 
-    /** Parses rows with a numeric progress fraction. Unreviewed task families stay UNKNOWN. */
+    /**
+     * Canonical APK quest IDs:
+     * 1 building, 2 technology, 3-6 troop classes, 8/9/17/18 consumables,
+     * 10-15 social/hero/combat, 19-21 alliance/supply, 23-38 special tasks.
+     * Held or unresolved rows deliberately map to UNKNOWN.
+     */
+    private fun classifyQuest(title: String): Pair<Int?, QuestOperation> {
+        val value = normalize(title)
+        fun has(vararg markers: String) = markers.any { value.contains(normalize(it)) }
+
+        return when {
+            has("купите ящик", "покупка в руинном магазине", "купить в руинном магазине") ->
+                23 to QuestOperation.FORBIDDEN
+            has("покупка в магазине альянса", "купить в магазине альянса") ->
+                34 to QuestOperation.FORBIDDEN
+            has("покупка в руинах", "купить в магазине руин") ->
+                30 to QuestOperation.FORBIDDEN
+            has("ускорьте предметами", "используйте ускорители", "используйте ускорение", "use speedups") ->
+                8 to QuestOperation.FORBIDDEN
+            has("используйте ресурсный предмет", "use resource item") ->
+                9 to QuestOperation.FORBIDDEN
+            has("используйте выносливость", "используйте 20 энергии", "use stamina") ->
+                17 to QuestOperation.FORBIDDEN
+            has("используйте очки действия", "use action points") ->
+                18 to QuestOperation.FORBIDDEN
+            has("испытание руин", "участвуйте в руинах", "participate in ruins trial") ->
+                14 to QuestOperation.FORBIDDEN
+            has("логово зомби", "победите зомби", "defeat zombie lair") ->
+                15 to QuestOperation.FORBIDDEN
+            has("дуэли героев", "дуэль героев", "hero duel") ->
+                32 to QuestOperation.FORBIDDEN
+            has("главном испытании", "главное испытание", "main challenge") ->
+                35 to QuestOperation.FORBIDDEN
+            has("улучшите лагерь стрелков", "улучшите здание", "upgrade building") ->
+                1 to QuestOperation.UPGRADE
+            has("улучшите технологию", "исследуйте технологию", "research technology") ->
+                2 to QuestOperation.RESEARCH_TECHNOLOGY
+            has("обучите боец", "обучите бойцов", "train fighter") ->
+                3 to QuestOperation.TRAIN
+            has("обучите наездник", "обучите наездников", "train rider") ->
+                4 to QuestOperation.TRAIN
+            has("обучите стрелок", "обучите стрелков", "train shooter") ->
+                5 to QuestOperation.TRAIN
+            has("обучите транспорт", "обучите транспорт", "train transport") ->
+                6 to QuestOperation.TRAIN
+            has("соберите еду", "сбор еды", "gather food") ->
+                24 to QuestOperation.GATHER
+            has("соберите дерево", "сбор дерева", "gather wood") ->
+                25 to QuestOperation.GATHER
+            has("соберите сталь", "сбор стали", "gather steel") ->
+                26 to QuestOperation.GATHER
+            has("соберите газ", "сбор газа", "gather gas", "resource type 5") ->
+                27 to QuestOperation.UNKNOWN
+            has("помогите союзникам", "помощь альянсу", "help allies", "alliance help") ->
+                20 to QuestOperation.ALLIANCE_HELP
+            has("наем в ноевой таверне", "наём в ноевой таверне", "recruit in noah") ->
+                10 to QuestOperation.UNKNOWN
+            has("похвалите игрока", "похвала игрока", "praise a player") ->
+                11 to QuestOperation.UNKNOWN
+            has("улучшите героя", "улучшение героя", "upgrade hero") ->
+                12 to QuestOperation.UNKNOWN
+            has("улучшите чип", "улучшение чипа", "upgrade chip") ->
+                13 to QuestOperation.UNKNOWN
+            has("склад снабжения", "припасы со склада", "supply warehouse") ->
+                19 to QuestOperation.UNKNOWN
+            has("пожертвуйте в технологию альянса", "вклад в технологию альянса", "donate to alliance technology") ->
+                21 to QuestOperation.UNKNOWN
+            has("улучшите экипировку", "улучшение экипировки", "upgrade equipment") ->
+                28 to QuestOperation.UNKNOWN
+            has("стимулируйте производство ресурсного здания", "стимулируйте производство", "stimulate resource building production") ->
+                29 to QuestOperation.UNKNOWN
+            has("улучшите модуль", "улучшение модуля", "upgrade module") ->
+                33 to QuestOperation.UNKNOWN
+            has("биомодификатор", "biomodifier research") ->
+                36 to QuestOperation.UNKNOWN
+            has("создайте нано оружие", "создайте нанооружие", "nano weapon") ->
+                37 to QuestOperation.UNKNOWN
+            has("тренировочная симуляция", "training simulation") ->
+                38 to QuestOperation.UNKNOWN
+            else -> null to QuestOperation.UNKNOWN
+        }
+    }
+
+    /** Parses rows with a complete numeric progress fraction; incomplete OCR rows are discarded. */
     fun parseQuestRows(ocrText: String): List<QuestRow> {
         return ocrText.lineSequence().mapNotNull { rawLine ->
             val line = rawLine.trim()
@@ -42,28 +132,15 @@ internal object DailyQuestPlanner {
             val required = fraction[1].trim().replace(",", "").toLongOrNull() ?: return@mapNotNull null
             val title = line.substring(0, open).trim().trim('-', '•', ':')
             if (title.isBlank() || required <= 0L || current < 0L) return@mapNotNull null
-            val normalized = normalize(title)
-            val operation = when {
-                listOf("купите", "совершите покупку", "покупка в руинном магазине", "покупка в редкоземельном магазине", "покупка в магазине альянса", "купить", "purchase", "buy", "ускорьте предметами", "используйте ресурсный предмет", "используйте выносливость", "используйте очки действия", "use speedups", "use resource item", "use stamina", "use action points")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.FORBIDDEN
-                // Stimulation is not collection: the APK catalog marks it as resource-spending.
-                listOf("стимулируйте производство ресурсного здания", "stimulate resource building production")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.UNKNOWN
-                listOf("помогите союзникам", "помощь альянсу", "help allies", "alliance help")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.ALLIANCE_HELP
-                listOf("соберите", "сбор ресурсов", "gather", "collect resources")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.GATHER
-                listOf("улучшите технологию", "исследуйте технологию", "research technology")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.RESEARCH_TECHNOLOGY
-                listOf("улучшите здание", "улучшение здания", "upgrade building")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.UPGRADE
-                listOf("постройте", "строительство", "build")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.BUILD
-                listOf("обучите", "тренировка войск", "train troops")
-                    .any { normalized.contains(normalize(it)) } -> QuestOperation.TRAIN
-                else -> QuestOperation.UNKNOWN
-            }
-            QuestRow(title, current, required, if (current >= required) ProgressState.COMPLETE else ProgressState.IN_PROGRESS, operation)
+            val (catalogId, operation) = classifyQuest(title)
+            QuestRow(
+                title = title,
+                current = current,
+                required = required,
+                state = if (current >= required) ProgressState.COMPLETE else ProgressState.IN_PROGRESS,
+                operation = operation,
+                catalogId = catalogId,
+            )
         }.toList()
     }
 
@@ -81,12 +158,15 @@ internal object DailyQuestPlanner {
                 QuestOperation.FORBIDDEN -> "forbidden"
                 QuestOperation.UNKNOWN -> "unknown"
             }
-            val identityMaterial = normalize(row.title) + "|" + row.required + "|" + index
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(identityMaterial.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+            val questId = row.catalogId?.let { "apk_$it" } ?: run {
+                val identityMaterial = normalize(row.title) + "|" + row.required + "|" + index
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(identityMaterial.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                "ocr_" + digest.take(24)
+            }
             observations.put(org.json.JSONObject()
-                .put("quest_id", "ocr_" + digest.take(24))
+                .put("quest_id", questId)
                 .put("title", row.title.take(200))
                 .put("current", row.current)
                 .put("required", row.required)
