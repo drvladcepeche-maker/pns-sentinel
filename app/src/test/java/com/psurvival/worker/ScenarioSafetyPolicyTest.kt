@@ -38,6 +38,12 @@ class ScenarioSafetyPolicyTest {
         .put(step("assert_screen", mapOf("category" to "city")))
         .put(step("capture_ui"))
 
+    private fun shooterCampSelectorObservation(packageName: String = "com.global.ztmslg") = JSONArray()
+        .put(step("launch_app", mapOf("package_name" to packageName)))
+        .put(step("wait", mapOf("duration_ms" to 12_000)))
+        .put(step("assert_screen", mapOf("category" to "city")))
+        .put(step("resolve_building_target", mapOf("building_name" to "Лагерь Стрелков", "expected_level" to 13)))
+
     private fun dailyQuests(packageName: String = "com.global.ztmslg") = JSONArray()
         .put(step("launch_app", mapOf("package_name" to packageName)))
         .put(step("wait", mapOf("duration_ms" to 8_000)))
@@ -97,5 +103,31 @@ class ScenarioSafetyPolicyTest {
                 1650,
             )
         )
+    }
+
+    @Test fun acceptsOnlyReadOnlyShooterCampSelectorObservation() {
+        assertNull(ScenarioSafetyPolicy.validate(
+            "shooter_camp_selector_observation",
+            shooterCampSelectorObservation(),
+            "com.global.ztmslg",
+            720,
+            1650,
+        ))
+        val altered = shooterCampSelectorObservation()
+        altered.put(3, step("resolve_building_target", mapOf("building_name" to "Казармы", "expected_level" to 13)))
+        assertNotNull(ScenarioSafetyPolicy.validate(
+            "shooter_camp_selector_observation",
+            altered,
+            "com.global.ztmslg",
+            720,
+            1650,
+        ))
+        assertNotNull(ScenarioSafetyPolicy.validate(
+            "shooter_camp_selector_observation",
+            shooterCampSelectorObservation(),
+            "com.global.ztmslg",
+            1080,
+            2400,
+        ))
     }
 }
