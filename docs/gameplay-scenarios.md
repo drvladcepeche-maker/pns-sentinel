@@ -102,3 +102,12 @@ Do not commit raw logcat, screenshots containing account identifiers, APKs, toke
 - [Reddit beginner guide](https://www.reddit.com/r/PuzzlesandSurvival/comments/mqhtc7) emphasizes active alliances and their research/event rewards. It is an older player guide and should be treated as strategic context, not a current UI specification.
 
 Design implications: keep routines short and auditable; prioritize repeatable low-risk checks (launch, screen navigation, reminders); do not automate purchases, premium-currency spending, battle dispatches or irreversible choices; require explicit device observation before using selectors or coordinates. Reviews cannot establish API behavior or current screen layout.
+
+
+## PnS Orchestrator scenario consolidation — 2026-12-03
+
+The existing `shooter_camp_roundtrip` route from the legacy Telegram scenario catalog is now also registered in the PnS-owned scenario catalog as task type `inspect_shooter_camp`. It remains a read-only route: city → building card → return to city; it does not upgrade the building or spend resources.
+
+The route uses the existing verified Redmi 10C coordinates and is now guarded by an exact 720×1650 display-size check in the Android `ScenarioSafetyPolicy`. It must not run on another display resolution. The PnS task contract's three accidental literal escaped-newline sequences were also corrected while registering the scenario.
+
+This source consolidation does not mean the updated scenario is deployed or that a new device run was performed. The owner directed that completed test stages not be repeated.
