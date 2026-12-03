@@ -34,13 +34,18 @@ internal object DailyQuestBuildingTargetResolver {
         screenCategory: String,
         imageWidth: Int,
         imageHeight: Int,
+        capturedAtElapsedMs: Long,
+        nowElapsedMs: Long,
         buildingName: String,
         expectedLevel: Int,
         lines: List<TextBox>,
         words: List<TextBox>,
-        minimumConfidence: Double = 70.0
+        minimumConfidence: Double = 70.0,
+        maxAgeMs: Long = 3_000L
     ): Target? {
         if (screenCategory != "city" || imageWidth !in 320..4096 || imageHeight !in 480..8192 ||
+            capturedAtElapsedMs < 0L || nowElapsedMs < capturedAtElapsedMs ||
+            maxAgeMs !in 1L..10_000L || nowElapsedMs - capturedAtElapsedMs > maxAgeMs ||
             buildingName.isBlank() || expectedLevel !in 1..99 ||
             minimumConfidence !in 0.0..100.0
         ) return null
