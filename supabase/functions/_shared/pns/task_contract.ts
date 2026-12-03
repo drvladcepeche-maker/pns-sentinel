@@ -172,6 +172,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       "game_package must be a valid Android package name.",
     );
   }
+  // Safety is derived from the reviewed preset, never trusted from caller input.
   const expectedSafety =
     typeof payload.scenario_name === "string" &&
       Object.hasOwn(SCENARIOS, payload.scenario_name)
