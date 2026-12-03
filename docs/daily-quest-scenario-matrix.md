@@ -4,6 +4,10 @@ Date: 2026-12-02
 Status: research-backed design; UI adapters remain unimplemented unless explicitly marked verified.  
 Target: Redmi 10C (220333QNY, Android 13), game package `com.global.ztmslg`.
 
+## Owner authorization — 2026-12-03
+
+The owner explicitly authorizes ordinary in-game resource expenditure required by supported daily-quest actions. This removes the need to request a separate approval for each otherwise eligible food/wood/steel/gas cost. It is not a blanket authorization to spend without bounds: every action still requires a fresh, complete, exact cost snapshot; a complete current balance; a unique target; verified queue/march capacity; one bounded dispatch; and post-action verification. Unknown, partial, ambiguous or unaffordable costs remain blocked. Purchases, premium currency, rare materials, consumables, speedups, combat and unrelated actions remain outside this authorization.
+
 ## Authority and evidence hierarchy
 
 1. **Live Redmi 10C board and post-action progress** are authoritative for the quests currently issued to this account.
