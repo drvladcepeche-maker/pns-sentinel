@@ -49,6 +49,16 @@ internal object ScenarioSafetyPolicy {
             waits = mapOf(1 to 8_000L, 4 to 1_200L, 7 to 1_200L),
             dailyClaimMax = 5,
         ),
+        "daily_quests_autonomous" to Preset(
+            stepTypes = listOf(
+                "launch_app", "wait", "ensure_city", "tap_ocr_word",
+                "wait", "assert_screen", "tap_ocr_word", "wait",
+                "assert_screen", "daily_quest_autonomous", "capture_ui",
+            ),
+            ocrTaps = mapOf(3 to "Квесты", 6 to "Суточный"),
+            screenAssertions = mapOf(5 to "quests", 8 to "quests"),
+            waits = mapOf(1 to 8_000L, 4 to 1_200L, 7 to 1_200L),
+        ),
         "quests_overview" to inspectPreset("Квесты", "quests"),
         "events_overview" to inspectPreset("События", "events"),
         "heroes_overview" to inspectPreset("Герои", "heroes"),
@@ -126,6 +136,9 @@ internal object ScenarioSafetyPolicy {
             if (preset.dailyClaimMax != null && index == 9 &&
                 step.optInt("max_claims", -1) != preset.dailyClaimMax
             ) return "Daily quest claim limit mismatch"
+            if (scenarioName == "daily_quests_autonomous" && index == 9 &&
+                step.optInt("max_actions", -1) != 12
+            ) return "Daily quest autonomous action limit mismatch"
             preset.ocrTaps[index]?.let { expected ->
                 if (step.optString("text") != expected) {
                     return "Built-in scenario OCR target mismatch at index $index"
