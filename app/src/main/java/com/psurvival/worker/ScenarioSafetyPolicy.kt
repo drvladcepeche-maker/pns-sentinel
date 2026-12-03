@@ -97,6 +97,9 @@ internal object ScenarioSafetyPolicy {
     ): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
         if (scenarioName == "custom") return "Custom scenarios are disabled for the PnS worker"
+        if (scenarioName == "shooter_camp_roundtrip") {
+            return "Shooter Camp selector requires fresh live revalidation"
+        }
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
