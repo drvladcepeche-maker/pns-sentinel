@@ -134,6 +134,14 @@ internal class DailyQuestBoardScopeTracker(
     }
 
     private fun persist(snapshot: Snapshot): Boolean {
+        if (!isValidScopeId(snapshot.scopeId) ||
+            snapshot.remainingSeconds !in 0L..MAX_COUNTDOWN_SECONDS ||
+            snapshot.observedElapsedMs < 0L ||
+            (snapshot.pendingResetRemainingSeconds != null &&
+                snapshot.pendingResetRemainingSeconds !in 0L..MAX_COUNTDOWN_SECONDS) ||
+            (snapshot.pendingResetElapsedMs != null && snapshot.pendingResetElapsedMs < 0L) ||
+            (snapshot.pendingResetRemainingSeconds == null) != (snapshot.pendingResetElapsedMs == null)
+        ) return false
         val json = JSONObject()
             .put("version", 1)
             .put("scope_id", snapshot.scopeId)
@@ -146,7 +154,9 @@ internal class DailyQuestBoardScopeTracker(
         return runCatching { backend.write(json.toString()) }.getOrDefault(false)
     }
 
-    private fun decodeStrict(raw: String): Snapshot? = runCatching {
+    private fun decodeStrict(raw: String): Snapshot? {
+        if (raw.length > 4_096) return null
+        return runCatching {
         val json = JSONObject(raw)
         if (json.optInt("version", -1) != 1) return null
         val scopeId = json.optString("scope_id")
@@ -165,7 +175,8 @@ internal class DailyQuestBoardScopeTracker(
         if (pendingRemaining != null && pendingRemaining !in 0L..MAX_COUNTDOWN_SECONDS) return null
         if (pendingElapsed != null && pendingElapsed < 0L) return null
         Snapshot(scopeId, remaining, elapsed, pendingRemaining, pendingElapsed)
-    }.getOrNull()
+        }.getOrNull()
+    }
 
     companion object {
         private const val MAX_COUNTDOWN_SECONDS = 23L * 60L * 60L + 59L * 60L + 59L
