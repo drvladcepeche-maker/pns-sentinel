@@ -30,9 +30,7 @@ internal object DailyQuestClaimVerifier {
         if (pointsBefore !in 0..145) return Verification("points_before_out_of_range")
         if (screenCategory != "quests") return Verification("post_claim_screen_not_quests")
         val normalized = ocrText.lowercase(Locale.ROOT).replace('ё', 'е')
-        if (!normalized.contains("суточный") ||
-            !normalized.contains("пункты за суточные квесты")
-        ) {
+        if (!normalized.contains("пункты за суточные квесты")) {
             return Verification("post_claim_daily_tab_not_confirmed")
         }
         val pointsAfter = parseDailyPoints(ocrText)
