@@ -2,6 +2,10 @@
 
 Status: engineering work in progress; this document does not claim gameplay execution is complete.
 
+## Owner authorization — 2026-12-03
+
+The owner explicitly authorizes ordinary in-game resource expenditure required by supported daily-quest actions. No per-action confirmation is needed for an otherwise eligible, fully observed food/wood/steel/gas cost. This does not bypass the independent worker gate: exact fresh cost, complete current balance, unique target, verified queue/march capacity, bounded one-action dispatch and post-action verification remain mandatory. Unknown or incomplete costs remain blocked. Purchases, premium currency, rare materials, consumables, speedups, combat and unrelated actions remain outside this authorization.
+
 ## Required control flow
 
 1. Orchestrator observes the quest catalogue and current quest progress.
