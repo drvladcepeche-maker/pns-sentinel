@@ -81,3 +81,10 @@ The Worker client source now advertises full game-interface capability (`read_on
 The remaining gap is unchanged in substance: `plan_daily_quests` returns declarative intents, but the Android Worker does not yet dispatch the building, technology, troop-training, gathering or alliance-help adapters. Implement these from the existing matrix and APK/OCR evidence; do not treat planner output as execution or invent selectors/costs. The known building-target mismatch (Recruitment Base level 6 versus the quest's Shooter Camp level 16) remains unresolved and must block that specific action.
 
 The owner instructed that completed test stages not be repeated. No new tests were run for this continuation.
+
+
+### 2026-12-03 parser follow-up
+
+The Worker now assigns canonical APK IDs to exact recognized quest-family titles and keeps unresolved rows non-executable. Purchase families are kept distinct (crate ID 23, Ruins Shop ID 30, Alliance Shop ID 34). The free-reward screen guard was narrowed to inspect actual visible purchase/premium controls; purchase words in unrelated quest-row titles no longer suppress a separately verified free daily-point claim. Purchase objectives themselves remain blocked by their catalog classification.
+
+This does not complete the gameplay adapters or deploy the Orchestrator planner endpoint.
