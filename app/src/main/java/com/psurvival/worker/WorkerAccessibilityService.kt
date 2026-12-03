@@ -523,6 +523,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
         dailyQuestPlan = plan
         dailyQuestExecution = JSONArray()
+        var proposedIntentCount = 0
         for (index in 0 until plan.length()) {
             val intent = plan.optJSONObject(index)
                 ?: throw IllegalStateException("Invalid Orchestrator intent at index $index")
@@ -540,8 +541,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                     reason = intent.optString("reason").ifBlank { "orchestrator_blocked_intent" }
                 }
                 "proposed" -> {
+                    proposedIntentCount++
                     status = "needs_observation"
-                    reason = if (index >= maxActions) "autonomous_plan_action_limit_reached"
+                    reason = if (proposedIntentCount > maxActions) "autonomous_plan_action_limit_reached"
                         else "reviewed_ui_adapter_not_implemented:" + operation
                 }
                 else -> {
