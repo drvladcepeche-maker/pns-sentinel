@@ -65,7 +65,7 @@ def main():
         while time.monotonic() - started < args.duration:
             wall = dt.datetime.now(dt.timezone.utc)
             mono_ns = time.monotonic_ns()
-            socket_text = adb(["shell", "ss", "-tnp"], args.adb_port, args.serial)
+            socket_text = adb(["shell", "ss", "-tnpe"], args.adb_port, args.serial)
             socket_lines = []
             for line in socket_text.splitlines():
                 match = re.search(r"\buid[:=](\d+)", line)
