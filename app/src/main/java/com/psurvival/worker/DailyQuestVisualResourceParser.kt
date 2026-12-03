@@ -49,13 +49,13 @@ internal object DailyQuestVisualResourceParser {
             val token = word.optString("text").trim()
             val numericLike = Regex("""^[0-9][0-9,.]*[kKmMbBкКмМ]?$""").matches(token)
             if (!numericLike) continue
-            if (confidence < 70.0) return null
             val left = bounds.optInt("left", -1)
             val top = bounds.optInt("top", -1)
             val right = bounds.optInt("right", -1)
             val bottom = bounds.optInt("bottom", -1)
             if (left < 0 || top <= headingBottom || top > 9000 || right <= left || bottom <= top) continue
             if (left > 4200) continue
+            if (confidence < 70.0) return null
             val amount = parseAmount(token) ?: return null
             val amountCenterX = (left + right) / 2
             val amountCenterY = (top + bottom) / 2
@@ -91,12 +91,12 @@ internal object DailyQuestVisualResourceParser {
             val token = word.optString("text").trim()
             val ratioLike = Regex("""^[0-9][0-9,.]*[kKmMbBкКмМ]?/[0-9][0-9,.]*[kKmMbBкКмМ]?$""").matches(token)
             if (!ratioLike) continue
-            if (word.optDouble("confidence", -1.0) < 70.0) return null
             val left = bounds.optInt("left", -1)
             val top = bounds.optInt("top", -1)
             val right = bounds.optInt("right", -1)
             val bottom = bounds.optInt("bottom", -1)
             if (left < 0 || top !in 1800..9000 || right <= left || bottom <= top || left > 5000) continue
+            if (word.optDouble("confidence", -1.0) < 70.0) return null
             val ratio = Regex("""^([0-9][0-9,.]*[kKmMbBкКмМ]?)/([0-9][0-9,.]*[kKmMbBкКмМ]?)$""")
                 .matchEntire(token) ?: return null
             val cost = parseAmount(ratio.groupValues[2]) ?: return null
