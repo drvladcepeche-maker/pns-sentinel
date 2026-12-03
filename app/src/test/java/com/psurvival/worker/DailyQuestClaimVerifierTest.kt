@@ -17,7 +17,7 @@ class DailyQuestClaimVerifierTest {
     @Test fun confirmsOnlyAnExactFivePointIncreaseOnTheQuestScreen() {
         val result = DailyQuestClaimVerifier.verify(
             "quests",
-            "Суточный\nПункты за Суточные Квесты: 15",
+            "Пункты за Суточные Квесты: 15",
             10
         )
         assertTrue(result.uiConfirmed)
@@ -52,7 +52,7 @@ class DailyQuestClaimVerifierTest {
         )
         assertEquals(
             "post_claim_daily_tab_not_confirmed",
-            DailyQuestClaimVerifier.verify("quests", "Основной\nПункты за Суточные Квесты: 15", 10).status
+            DailyQuestClaimVerifier.verify("quests", "Основной\nПункты за Основные Квесты: 15", 10).status
         )
         assertEquals(
             "post_claim_points_unreadable",
