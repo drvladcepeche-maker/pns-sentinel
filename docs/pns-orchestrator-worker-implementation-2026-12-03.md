@@ -71,6 +71,8 @@ There is intentionally no endpoint for first-owner bootstrap. Initial
 `pnsw_<64 hex>` device token. Only the SHA-256 token hash is queried; raw tokens
 are never stored or logged.
 
+For rollout compatibility, the endpoint accepts both the existing base64url Worker token format and new 64-character lowercase-hex tokens. Existing Worker registrations remain valid; new enrollments issue hex tokens.
+
 Implemented actions:
 
 - `enroll` — exchanges a single-use pairing code for a device token, returned

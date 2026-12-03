@@ -15,7 +15,7 @@ import {
 } from "../_shared/pns/runtime.ts";
 
 const MAX_REQUEST_BYTES = 160 * 1024;
-const TOKEN_PATTERN = /^pnsw_[0-9a-f]{64}$/;
+const TOKEN_PATTERN = /^pnsw_(?:[0-9a-f]{64}|[A-Za-z0-9_-]{40,100})$/;
 const WORKER_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const EVIDENCE_TYPES = new Set([
   "ui_snapshot",

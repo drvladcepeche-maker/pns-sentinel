@@ -4,7 +4,7 @@ import { buildScenario } from "../scenarios.ts";
 const OWNER_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const TASK_ID = "11111111-1111-4111-8111-111111111111";
 const WORKER_ID = "http-test-worker";
-const WORKER_TOKEN = `pnsw_${"a".repeat(64)}`;
+const WORKER_TOKEN = `pnsw_${"A".repeat(43)}`; // Legacy base64url token remains valid during rotation.
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
