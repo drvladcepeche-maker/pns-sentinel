@@ -1,4 +1,16 @@
 project_id = "xevqbgjtxuveeqaiacvm"
 
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public", "psurvival"]
+extra_search_path = ["public", "extensions"]
+
 [functions.telegram-bot]
+verify_jwt = false
+
+[functions.pns-orchestrator]
+verify_jwt = true
+
+[functions.pns-worker]
 verify_jwt = false

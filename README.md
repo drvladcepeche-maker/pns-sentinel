@@ -2,6 +2,17 @@
 
 A Telegram bot backend with persistent Supabase profiles and task queue, a device-authenticated worker API, and an Android AccessibilityService worker. The Android client executes explicitly queued UI steps; real Telegram delivery and end-to-end game-task acceptance remain separate gates.
 
+## PnS-owned Orchestrator API (feature branch)
+
+The PnS Orchestrator is being separated from the legacy Telegram bot and its legacy `psurvival-worker` queue. The new source-only endpoints are:
+
+- `POST /functions/v1/pns-orchestrator` — Supabase Auth operator API; owner-scoped task management and Worker pairing/revocation.
+- `POST /functions/v1/pns-worker` — device-token Worker API; pairing enrollment, heartbeat, task claim/lease, progress and structured report.
+
+The API contract is in `docs/pns-survival-orchestrator-api-contract-0.1.md`. The initial queue/schema migration is `20261201000000_pns_survival_orchestrator.sql`; the follow-up cancellation/progress RPC migration is `20261203000000_pns_orchestrator_cancel_task.sql`.
+
+These PnS endpoints and migrations are local feature-branch work only. They are not deployed and their migrations have not been applied to the production Supabase project. The Android Worker still uses the legacy endpoint until the dedicated client migration and isolated integration tests are complete. First-owner enrollment remains a manual administrative gate.
+
 ## Architecture
 
 - Telegram sends updates to a Supabase Edge Function webhook.
@@ -53,7 +64,7 @@ The Telegram function intentionally uses `--no-verify-jwt` because Telegram does
 
 ## Automated validation
 
-GitHub Actions type-checks both Edge Functions, runs unit tests for webhook-secret comparison, verifies the Telegram webhook, and checks that the worker API health endpoint is configured and rejects unauthenticated POST requests.
+GitHub Actions type-checks both Edge Functions, runs unit tests for webhook-secret comparison and daily-step validation, verifies the Telegram webhook on the default branch, and checks that the worker API health endpoint is configured and rejects unauthenticated POST requests.
 
 ## Current scope and limitations
 
@@ -69,9 +80,9 @@ GitHub Actions type-checks both Edge Functions, runs unit tests for webhook-secr
 - Telegram send failures are checked against both HTTP status and the Bot API JSON `ok` field; failures return HTTP 502 so Telegram can retry delivery.
 - A GET request to the function endpoint returns a basic health/configuration response.
 - The health endpoint does not prove that a real Telegram chat received a reply; that requires a live message roundtrip.
-- The parallel Android AccessibilityService client is installed on the Redmi 10C as `com.psurvival.worker.migrated` (`1.0.1-migration`, versionCode 2). The signed APK was verified in CI and its SHA-256 matches the APK pulled read-only from the installed package. The service is enabled and bound. The latest CI debug APK is for build validation only and must not be installed as a release.
+- The parallel Android AccessibilityService client is installed on the Redmi 10C as `com.psurvival.worker.migrated` (`1.0.3-migration-ocr`, versionCode 4). The signed APK SHA-256 and release certificate fingerprint were verified; Russian OCR and the city classifier passed live read-only acceptance. The foreground-package interaction guard is being added on the feature branch and has not yet been installed on the phone. A live Telegram owner-message roundtrip remains unverified; behavior under screen locks, app switching, process restarts, and network loss still requires dedicated acceptance tests.
 - The Android client requires installation, private worker configuration, and enabling its Accessibility service in Android Settings. On the Redmi 10C, the installed package/version and active Accessibility binding were verified. A live Telegram owner-message roundtrip remains unverified; behavior under screen locks, app restarts, and network loss still requires dedicated acceptance tests.
-- Configure a routine in a private Telegram chat with `/set daily_steps [{"type":"launch_app","package_name":"com.global.ztmslg"},{"type":"wait","duration_ms":3000}]`. Supported step types also include normalized `tap_relative`/`tap_point`, `swipe`, and bounded `capture_ui` snapshots. Coordinate and screen selectors must be calibrated and verified on the target device. Screen-specific actions must be tuned to the actual game UI.
+- Configure a routine in a private Telegram chat with `/set daily_steps [{"type":"launch_app","package_name":"com.global.ztmslg"},{"type":"wait","duration_ms":3000},{"type":"assert_screen","category":"city"}]`. Supported steps also include `tap_text`, `tap_ocr_word` (one unique high-confidence OCR word), `tap_description`, normalized `tap_relative`/`tap_point`, `swipe`, `assert_screen` and bounded `capture_ui` snapshots. Launches are restricted to the selected game package. Coordinate and screen selectors must be calibrated and verified on the target device.
 - Supabase Edge Functions are short-lived request handlers, not a persistent Android emulator or 24/7 gameplay host.
 
 

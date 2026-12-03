@@ -3,6 +3,10 @@ name: Signed Android worker APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - integration/migrated-worker-ocr-parity
+      - release/worker-1.0.6-quests
+      - feat/pns-worker-api-v3-client-0.1
     tags:
       - "android-v*"
 
@@ -26,6 +30,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Download and verify pinned Russian OCR model
+        run: bash scripts/download-russian-ocr-model.sh
 
       - name: Validate signing secrets
         env:
@@ -56,6 +63,12 @@ jobs:
         run: |
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Verify packaged Russian OCR model
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -p "$APK" assets/tessdata/rus.traineddata > "$RUNNER_TEMP/rus.traineddata"
+          echo "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225  $RUNNER_TEMP/rus.traineddata" | sha256sum --check -
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4

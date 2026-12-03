@@ -1,6 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
+import { resolveDailyRoutine, validateDailySteps } from "./daily_steps.ts";
+import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
+import { isCommandAddressedToBot, isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
+import { formatWorkerStatus, type WorkerDeviceStatus } from "./worker_status.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
 
@@ -151,93 +155,33 @@ async function readProfileSettings(telegramUserId: number): Promise<ProfileSetti
   return rows[0]?.settings ?? {};
 }
 
-function validateDailySteps(value: unknown): string | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 30) {
-    return "daily_steps должен быть JSON-массивом из 1–30 шагов.";
-  }
-  for (const [index, step] of value.entries()) {
-    if (!step || typeof step !== "object" || Array.isArray(step)) return `Шаг ${index + 1}: ожидается JSON-объект.`;
-    const item = step as Record<string, unknown>;
-    switch (item.type) {
-      case "wait":
-        if (typeof item.duration_ms !== "number" || !Number.isInteger(item.duration_ms) || item.duration_ms < 250 || item.duration_ms > 10000) {
-          return `Шаг ${index + 1}: duration_ms должен быть целым числом 250–10000.`;
-        }
-        break;
-      case "back":
-        break;
-      case "tap_text":
-        if (typeof item.text !== "string" || !item.text.trim() || item.text.length > 120) return `Шаг ${index + 1}: нужен text длиной до 120 символов.`;
-        break;
-      case "tap_description":
-        if (typeof item.description !== "string" || !item.description.trim() || item.description.length > 120) return `Шаг ${index + 1}: нужен description длиной до 120 символов.`;
-        break;
-      case "tap_coordinates":
-      case "tap_relative":
-        if (!Number.isInteger(item.x) || !Number.isInteger(item.y) || (item.x as number) < 0 || (item.y as number) < 0 || (item.x as number) > 10000 || (item.y as number) > 10000) {
-          return `Шаг ${index + 1}: x и y должны быть целыми координатами 0–10000.`;
-        }
-        break;
-      case "tap_point":
-        if (typeof item.name !== "string" || !/^[a-z0-9_]{1,40}$/.test(item.name)) return `Шаг ${index + 1}: tap_point требует name.`;
-        if (!Number.isInteger(item.x) || !Number.isInteger(item.y) || (item.x as number) < 0 || (item.y as number) < 0 || (item.x as number) > 10000 || (item.y as number) > 10000) {
-          return `Шаг ${index + 1}: tap_point требует x и y в диапазоне 0–10000.`;
-        }
-        break;
-      case "swipe":
-        for (const coordinate of ["start_x", "start_y", "end_x", "end_y"]) {
-          if (!Number.isInteger(item[coordinate]) || (item[coordinate] as number) < 0 || (item[coordinate] as number) > 10000) return `Шаг ${index + 1}: swipe требует координаты 0–10000.`;
-        }
-        if (item.duration_ms !== undefined && (!Number.isInteger(item.duration_ms) || (item.duration_ms as number) < 100 || (item.duration_ms as number) > 10000)) return `Шаг ${index + 1}: duration_ms должен быть 100–10000.`;
-        break;
-      case "capture_ui":
-        break;
-      case "launch_app":
-        if (typeof item.package_name !== "string" || !/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(item.package_name)) {
-          return `Шаг ${index + 1}: package_name должен быть идентификатором Android-пакета.`;
-        }
-        break;
-      default:
-        return `Шаг ${index + 1}: неизвестный тип. Допустимы wait, back, tap_text, tap_description, tap_coordinates, tap_relative, tap_point, swipe, capture_ui, launch_app.`;
-    }
-  }
-  return null;
-}
-
 async function setProfileSetting(telegramUserId: number, key: string, rawValue: string): Promise<string> {
+  if (key !== "game_package" && key !== "daily_steps") return "Допустимые ключи: game_package, daily_steps."; 
+  const settings = await readProfileSettings(telegramUserId);
   let value: unknown;
   if (key === "game_package") {
-    if (!/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(rawValue)) return "game_package должен быть идентификатором Android-пакета.";
+    if (!/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(rawValue)) return "game_package должен быть идентификатором Android-пакета."; 
     value = rawValue;
-  } else if (key === "daily_steps") {
-    try { value = JSON.parse(rawValue); } catch { return "daily_steps должен содержать корректный JSON-массив."; }
-    const validation = validateDailySteps(value);
-    if (validation) return validation;
   } else {
-    return "Допустимые ключи: game_package, daily_steps.";
+    try { value = JSON.parse(rawValue); } catch { return "daily_steps должен содержать корректный JSON-массив."; }
+    const selectedGamePackage = typeof settings.game_package === "string" && settings.game_package.trim()
+      ? settings.game_package.trim()
+      : "com.global.ztmslg";
+    const validation = validateDailySteps(value, selectedGamePackage);
+    if (validation) return validation;
   }
-
-  const settings = await readProfileSettings(telegramUserId);
   settings[key] = value;
-  const query = new URLSearchParams({ telegram_user_id: `eq.${telegramUserId}` });
+  const query = new URLSearchParams({ telegram_user_id: "eq." + telegramUserId });
   const updated = await databaseRequest<Array<{ telegram_user_id: number }>>(
-    `psurvival_bot_profiles?${query.toString()}`,
+    "psurvival_bot_profiles?" + query.toString(),
     "PATCH",
     { settings, updated_at: new Date().toISOString() },
   );
   if (!updated?.length) throw new Error("profile_setting_update_failed");
   return key === "daily_steps"
-    ? `Сохранён сценарий из ${(value as unknown[]).length} шагов.`
-    : `Сохранён пакет игры: ${String(value)}.`;
+    ? "Сохранён сценарий из " + (value as unknown[]).length + " шагов."
+    : "Сохранён пакет игры: " + String(value) + ".";
 }
-
-const SCENARIOS: Record<string, { title: string; points: string[] }> = {
-  launch: { title: "Запуск игры", points: [] },
-  daily_rewards: { title: "Ежедневные награды", points: ["daily_rewards"] },
-  alliance: { title: "Альянс", points: ["alliance"] },
-  tavern: { title: "Таверна Ноя", points: ["tavern"] },
-  mail: { title: "Почта", points: ["mail"] },
-};
 
 async function savePoint(telegramUserId: number, name: string, x: number, y: number): Promise<void> {
   const settings = await readProfileSettings(telegramUserId);
@@ -266,26 +210,44 @@ async function listUserJobs(telegramUserId: number): Promise<StoredJob[]> {
 }
 
 function formatJobSummary(job: StoredJob): string {
-  const line = `• ${job.task_type}: ${job.status} (${job.id.slice(0, 8)})`;
-  const result = job.result;
-  if (!result || typeof result !== "object") return line;
+  const result = job.result && typeof job.result === "object" ? job.result : {};
+  const scenario = typeof result.scenario === "string" ? result.scenario : job.task_type;
+  const executed = Number.isInteger(result.executed_steps) ? Number(result.executed_steps) : null;
+  let output = `• ${scenario}: ${job.status} (${job.id.slice(0, 8)})`;
+  if (executed !== null) output += `; шагов: ${executed}`;
+  if (job.last_error) output += `\n  Ошибка: ${job.last_error.slice(0, 220)}`;
+
   const snapshots = Array.isArray(result.ui_snapshots) ? result.ui_snapshots : [];
-  const first = snapshots[0];
-  if (!first || typeof first !== "object") return line;
-  const labels = Array.isArray((first as Record<string, unknown>).labels)
-    ? (first as Record<string, unknown>).labels as unknown[]
-    : [];
-  const visible = labels.slice(0, 5).flatMap((item) => {
-    if (!item || typeof item !== "object") return [];
-    const row = item as Record<string, unknown>;
-    const value = [row.text, row.description].find((v) => typeof v === "string" && v.trim());
-    return typeof value === "string" ? [value.trim().slice(0, 70)] : [];
-  });
-  if (!visible.length) return line + "\n  UI snapshot: labels unavailable (Unity may not expose accessibility text).";
-  return line + "\n  UI: " + visible.join(" · ");
+  const sections = snapshots.slice(0, 5).map((snapshot, index) => {
+    if (!snapshot || typeof snapshot !== "object") return "";
+    const row = snapshot as Record<string, unknown>;
+    const classification = row.screen_classification && typeof row.screen_classification === "object"
+      ? row.screen_classification as Record<string, unknown>
+      : {};
+    const category = typeof classification.category === "string" ? classification.category : "unknown";
+    const confidence = typeof classification.confidence === "number"
+      ? ` (${Math.round(classification.confidence * 100)}%)`
+      : "";
+    const ocr = row.screenshot_ocr && typeof row.screenshot_ocr === "object"
+      ? row.screenshot_ocr as Record<string, unknown>
+      : {};
+    const ocrText = typeof ocr.text === "string" ? ocr.text.replace(/\s+/g, " ").trim().slice(0, 650) : "";
+    const labels = Array.isArray(row.labels) ? row.labels : [];
+    const visible = labels.slice(0, 8).flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const label = item as Record<string, unknown>;
+      const value = [label.text, label.description].find((v) => typeof v === "string" && v.trim());
+      return typeof value === "string" ? [value.trim().slice(0, 80)] : [];
+    });
+    const detail = ocrText || visible.join(" · ") || "текст интерфейса не распознан";
+    return `\n  Экран ${index + 1}: ${category}${confidence}\n  ${detail}`;
+  }).filter(Boolean);
+  if (sections.length) output += sections.join("");
+  else if (job.status === "succeeded") output += "\n  Интерфейсные снимки не приложены.";
+  return output.slice(0, 3500);
 }
 
-async function enqueueDailyJob(telegramUserId: number, chatId: number, updateId: number, steps: unknown[]): Promise<StoredJob> {
+async function enqueueDailyJob(telegramUserId: number, chatId: number, updateId: number, steps: unknown[], scenarioName = "custom"): Promise<StoredJob> {
   const idempotencyKey = `telegram_update_${updateId}`;
   const rows = await databaseRequest<StoredJob[]>(
     "psurvival_bot_jobs?on_conflict=telegram_user_id,idempotency_key",
@@ -294,7 +256,7 @@ async function enqueueDailyJob(telegramUserId: number, chatId: number, updateId:
       telegram_user_id: telegramUserId,
       chat_id: chatId,
       task_type: "daily_routine",
-      payload: { requested_via: "telegram", steps },
+      payload: { requested_via: "telegram", scenario: scenarioName, steps },
       status: "queued",
       idempotency_key: idempotencyKey,
     }],
@@ -517,7 +479,14 @@ Deno.serve(async (req: Request) => {
   const text = typeof message?.text === "string" ? message.text.trim() : "";
   if (chatId === undefined || !text) return json({ ok: true, ignored: true });
 
-  if (telegramUserId !== undefined && Number.isSafeInteger(telegramUserId)) {
+  const parsedCommand = parseTelegramCommand(text);
+  if (parsedCommand && !isCommandAddressedToBot(parsedCommand.addressedTo, "PnsSurvival_bot")) {
+    return json({ ok: true, ignored: true, reason: "command_addressed_to_another_bot" });
+  }
+  const command = parsedCommand?.name ?? "";
+  const commandArgs = parsedCommand?.args ?? "";
+
+  if (isPrivateTelegramChat(telegramUserId, chatId)) {
     try {
       await saveProfile(telegramUserId, chatId);
     } catch (error) {
@@ -525,10 +494,10 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const commandMatch = text.match(/^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i);
-  const command = commandMatch?.[1]?.toLowerCase() ?? "";
   let reply: string;
-  switch (command) {
+  if (!isCommandAllowedInChat(command, telegramUserId, chatId)) {
+    reply = "Команда доступна только в личном чате.";
+  } else switch (command) {
     case "myid":
       reply = telegramUserId !== undefined && chatId === telegramUserId
         ? `Ваш Telegram ID: ${telegramUserId}. Передавать его следует только для настройки TELEGRAM_OWNER_USER_ID.`
@@ -538,7 +507,7 @@ Deno.serve(async (req: Request) => {
       reply = "Бот подключён. Это облачный прототип для Puzzles & Survival. Используй /help для списка команд.";
       break;
     case "help":
-      reply = "Команды бота:\n/start — проверить подключение\n/help — список команд\n/status — проверить облачный вебхук\n/settings — показать сохранённые настройки\n/set — изменить настройку\n/tasks — последние задания\n/daily — поставить сохранённый сценарий в очередь\n/scenarios — список готовых сценариев\n/scenario <имя> — запустить сценарий\n/point <имя> <x> <y> — откалибровать точку\n/register_worker — зарегистрировать Android-исполнитель\n/rotate_worker — перевыпустить токен исполнителя\n/about — возможности прототипа\n/telegram_match — проверить номера контактов через серверную MTProto-сессию (только владелец)\n/telegram_status — состояние проверки контактов\n/sherlock <username> — поиск публичных профилей по username\n/sherlock_status — последние поисковые задания Sherlock\n/sherlock_history — история поисков Sherlock";
+      reply = "Команды бота:\n/start — проверить подключение\n/help — список команд\n/status — проверить облачный вебхук\n/settings — показать сохранённые настройки\n/set — изменить настройку\n/tasks — последние задания\n/daily — поставить сохранённый сценарий в очередь\n/scenarios — список готовых сценариев\n/scenario <имя> — запустить готовый сценарий\n/worker_status — состояние Android Worker\n/point <имя> <x> <y> — откалибровать точку\n/register_worker — зарегистрировать Android-исполнитель\n/rotate_worker — перевыпустить токен исполнителя\n/about — возможности прототипа\n/telegram_match — проверить номера контактов через серверную MTProto-сессию (только владелец)\n/telegram_status — состояние проверки контактов\n/sherlock <username> — поиск публичных профилей по username\n/sherlock_status — последние поисковые задания Sherlock\n/sherlock_history — история поисков Sherlock";
       break;
     case "settings": {
       if (telegramUserId === undefined || !serviceKey()) {
@@ -592,35 +561,73 @@ Deno.serve(async (req: Request) => {
       catch { reply = "Не удалось сохранить точку в Supabase."; }
       break;
     }
-    case "scenarios":
-      reply = "Сценарии (для точек сначала нужна калибровка):\n" +
-        Object.entries(SCENARIOS).map(([name, item]) => `• ${name} — ${item.title}`).join("\n") +
-        "\nКалибровка: /point daily_rewards x y, /point alliance x y, /point tavern x y, /point mail x y. Значения x/y — 0–10000.";
+    case "scenarios": {
+      const packageName = "com.global.ztmslg";
+      reply = "Готовые безопасные сценарии (только навигация и чтение):\n" +
+        listScenarioNames().map((name) => {
+          const scenario = SCENARIOS[name];
+          const steps = buildScenario(name, packageName) ?? [];
+          return `• ${name} — ${scenario.title} (${steps.length} шагов)\n  ${scenario.description}`;
+        }).join("\n") +
+        "\nЗапуск: /scenario <имя>. Для статуса задания: /tasks.";
       break;
+    }
     case "scenario": {
-      if (telegramUserId === undefined || !serviceKey()) { reply = "Очередь заданий недоступна."; break; }
-      const name = text.replace(/^\/scenario(?:@[a-z0-9_]+)?\s*/i, "").trim().toLowerCase();
+      if (!isPrivateTelegramChat(telegramUserId, chatId) || !serviceKey()) {
+        reply = "Запуск сценариев доступен только в личном чате при подключённом хранилище.";
+        break;
+      }
+      const name = commandArgs.toLowerCase();
       const scenario = SCENARIOS[name];
-      if (!scenario) { reply = "Неизвестный сценарий. Используй /scenarios."; break; }
+      if (!scenario) {
+        reply = "Неизвестный сценарий. Используй /scenarios; задание не создано.";
+        break;
+      }
       try {
         const settings = await readProfileSettings(telegramUserId);
-        const points = settings.points && typeof settings.points === "object" && !Array.isArray(settings.points)
-          ? settings.points as Record<string, unknown> : {};
-        const missing = scenario.points.filter((point) => !points[point] || typeof points[point] !== "object");
-        if (missing.length) {
-          reply = `Сценарий ${name} не поставлен в очередь: не откалиброваны точки ${missing.join(", ")}.\nОткрой игру и отправь /point <имя> <x> <y> для каждой точки. Координаты — доли экрана 0–10000; точные координаты определяешь ты на устройстве.`;
+        const packageName = typeof settings.game_package === "string" && settings.game_package.trim()
+          ? settings.game_package.trim()
+          : "com.global.ztmslg";
+        const steps = buildScenario(name, packageName);
+        if (!steps) {
+          reply = "Не удалось собрать сценарий. Задание не создано.";
           break;
         }
-        const packageName = typeof settings.game_package === "string" ? settings.game_package : "com.global.ztmslg";
-        const steps: unknown[] = [{ type: "launch_app", package_name: packageName }, { type: "wait", duration_ms: 5000 }];
-        for (const pointName of scenario.points) {
-          const point = points[pointName] as Record<string, unknown>;
-          steps.push({ type: "tap_relative", x: point.x, y: point.y });
-          steps.push({ type: "wait", duration_ms: 1500 });
+        const validation = validateDailySteps(steps, packageName);
+        if (validation) {
+          reply = "Сценарий не прошёл проверку безопасности: " + validation + " Задание не создано.";
+          break;
         }
-        const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps);
-        reply = `Сценарий ${name} (${scenario.title}) поставлен в очередь. ID: ${job.id}; статус: ${job.status}.\nОн выполнит запуск игры и нажатие по откалиброванной точке входа. Дальнейшие действия внутри экранов нужно калибровать отдельно.`;
-      } catch { reply = "Не удалось создать сценарий. Проверь Supabase и повтори попытку."; }
+        const job = await enqueueDailyJob(telegramUserId, telegramUserId, updateId, steps, name);
+        reply = `Сценарий «${scenario.title}» поставлен в очередь. ID: ${job.id}; статус: ${job.status}; шагов: ${steps.length}.\nРежим: только навигация и чтение. Результат выполнения смотри в /tasks.`;
+      } catch {
+        reply = "Не удалось создать сценарий. Проверь Supabase и повтори попытку.";
+      }
+      break;
+    }
+    case "worker_status": {
+      if (!isPrivateTelegramChat(telegramUserId, chatId)) {
+        reply = "Команда доступна только в личном чате.";
+        break;
+      }
+      if (!serviceKey()) {
+        reply = "Хранилище Worker недоступно: отсутствует серверный ключ Supabase.";
+        break;
+      }
+      try {
+        const query = new URLSearchParams({
+          select: "worker_id,label,enabled,last_seen_at,capabilities",
+          owner_telegram_user_id: `eq.${telegramUserId}`,
+          order: "updated_at.desc",
+          limit: "1",
+        });
+        const devices = await databaseRequest<WorkerDeviceStatus[]>(
+          `psurvival_bot_devices?${query.toString()}`,
+        );
+        reply = formatWorkerStatus(devices[0] ?? null);
+      } catch {
+        reply = "Не удалось прочитать состояние Android Worker из Supabase.";
+      }
       break;
     }
     case "tasks": {
@@ -645,17 +652,16 @@ Deno.serve(async (req: Request) => {
       }
       try {
         const settings = await readProfileSettings(telegramUserId);
-        const configuredSteps = Array.isArray(settings.daily_steps) ? settings.daily_steps : [];
-        const launchOnly = configuredSteps.length === 0 && typeof settings.game_package === "string";
-        const steps = configuredSteps.length
-          ? configuredSteps
-          : launchOnly ? [{ type: "launch_app", package_name: settings.game_package as string }] : [];
+        const routine = resolveDailyRoutine(settings);
+        if (routine.error) {
+          reply = routine.steps.length === 0
+            ? routine.error + " Сначала задай /set game_package или /set daily_steps."
+            : "Сохранённый сценарий не прошёл проверку безопасности: " + routine.error + " Задание не создано. Исправь его через /set daily_steps.";
+          break;
+        }
+        const steps = routine.steps;
         const job = await enqueueDailyJob(telegramUserId, chatId, updateId, steps);
-        reply = configuredSteps.length
-          ? `Задание daily_routine сохранено в Supabase. ID: ${job.id}. Статус: ${job.status}. Шагов сценария: ${steps.length}.`
-          : launchOnly
-          ? `Задание сохранено (ID: ${job.id}): исполнитель только запустит игру ${String(settings.game_package)}. Для последовательности игровых действий задай /set daily_steps.`
-          : `Задание сохранено в очереди (ID: ${job.id}), но сценарий не настроен. Задай /set game_package com.example.game или /set daily_steps с JSON-массивом шагов.`;
+        reply = `Задание daily_routine сохранено в Supabase. ID: ${job.id}. Статус: ${job.status}. Шагов сценария: ${steps.length}.`;
       } catch (error) {
         console.error("job enqueue failed", error instanceof Error ? error.message : "unknown");
         reply = "Не удалось сохранить задание. Проверь состояние базы и повтори попытку.";
