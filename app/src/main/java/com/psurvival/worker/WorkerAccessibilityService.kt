@@ -461,7 +461,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 return
             }
             val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
-            if (!normalized.contains("суточный") || !normalized.contains("пункты за суточные квесты")) {
+            if (!normalized.contains("пункты за суточные квесты")) {
                 dailyQuestStopReason = "daily_quest_tab_not_confirmed"
                 return
             }
