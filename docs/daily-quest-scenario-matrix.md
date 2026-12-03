@@ -200,3 +200,11 @@ The building guide led to a highlighted Recruitment Base at level 6. Selecting i
 ## Existing Shooter Camp inspection route — 2026-12-03
 
 The previously existing `shooter_camp_roundtrip` route is now part of the PnS-owned scenario catalog as task type `inspect_shooter_camp`. It opens the Shooter Camp building card and returns to city without upgrading or spending resources. The exact coordinate sequence is guarded to the verified Redmi 10C display size 720×1650. This route can be used as the next source-backed inspection step to compare the actual Shooter Camp panel against the daily quest target; no device run was performed in this continuation.
+
+## Worker planner integration checkpoint — 2026-12-03
+
+The Android source now accepts the pinned daily_quests_autonomous scenario and performs the authenticated Orchestrator planner handshake via the PnS Worker API. It records the returned declarative intents and per-quest dispositions. Proposed actions are deliberately marked needs_observation because the reviewed building, technology, troop-training, gathering and alliance-help UI adapters are not yet implemented. This scenario therefore does not perform gameplay actions and must not be reported as quest completion.
+
+The current production pns-worker v2 does not expose plan_daily_quests; the GitHub feature-branch source does. Deployment remains deferred until the Worker executor and all required scenario adapters are ready. The current live Worker must not be sent this scenario.
+
+The Android Worker task-type guard for shooter_camp_roundtrip now matches the canonical inspect_shooter_camp type. The scenario remains read-only and has not been run as part of this source change. No tests were run and no production or device changes were made.
