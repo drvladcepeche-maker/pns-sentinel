@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.Bitmap
 import android.view.Display
 import android.os.Build
+import android.os.SystemClock
 import com.googlecode.tesseract.android.TessBaseAPI
 import android.os.Handler
 import android.os.Looper
@@ -40,6 +41,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var lastPnsWorkerHeartbeatAt = 0L
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
+    private val buildingTargetObservations = JSONArray()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -198,6 +200,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val taskId = task.optString("id")
         try {
             capturedUiSnapshots.clear()
+            buildingTargetObservations.clear()
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
             dailyQuestPlan = JSONArray()
@@ -219,7 +222,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                 "events_overview" to "inspect_events",
                 "heroes_overview" to "inspect_heroes",
                 "world_map_overview" to "inspect_world_map",
-                "shooter_camp_roundtrip" to "inspect_shooter_camp"
+                "shooter_camp_roundtrip" to "inspect_shooter_camp",
+                "shooter_camp_selector_observation" to "inspect_shooter_camp_selector"
             )
             val expectedSafetyClass = when (scenarioName) {
                 "daily_quests" -> "bounded_claims"
@@ -262,6 +266,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("daily_quest_execution", dailyQuestExecution)
                 .put("daily_quest_board_scope_id", dailyQuestBoardScopeId ?: JSONObject.NULL)
                 .put("daily_quest_board_scope_status", dailyQuestBoardScopeStatus)
+                .put("building_target_observations", buildingTargetObservations)
                 .put("captured_snapshots", capturedUiSnapshots.size)
             val evidence = buildPnsEvidence()
             PnsWorkerClient.request(
@@ -330,6 +335,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         val jobId = job.optString("id")
         try {
             capturedUiSnapshots.clear()
+            buildingTargetObservations.clear()
             val payload = job.optJSONObject("payload") ?: JSONObject()
             val steps = payload.optJSONArray("steps") ?: JSONArray()
             val scenarioName = payload.optString("scenario", "custom").ifBlank { "custom" }
@@ -350,6 +356,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 capturedUiSnapshots.forEach { snapshots.put(it) }
                 result.put("ui_snapshots", snapshots)
             }
+            result.put("building_target_observations", buildingTargetObservations)
             api(token, JSONObject().put("action", "complete").put("job_id", jobId).put("result", result))
         } catch (error: Throwable) {
             runCatching {
@@ -582,6 +589,22 @@ class WorkerAccessibilityService : AccessibilityService() {
         dailyQuestStopReason = "planning_complete_gameplay_adapters_pending"
     }
 
+    private fun parseBuildingTargetOcrBoxes(ocr: JSONObject, key: String): List<DailyQuestBuildingTargetResolver.TextBox> {
+        val items = ocr.optJSONArray(key) ?: return emptyList()
+        return (0 until items.length()).mapNotNull { index ->
+            val item = items.optJSONObject(index) ?: return@mapNotNull null
+            val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
+            DailyQuestBuildingTargetResolver.TextBox(
+                text = item.optString("text"),
+                left = bounds.optInt("left", -1),
+                top = bounds.optInt("top", -1),
+                right = bounds.optInt("right", -1),
+                bottom = bounds.optInt("bottom", -1),
+                confidence = item.optDouble("confidence", -1.0)
+            )
+        }
+    }
+
     private fun executeStep(step: JSONObject, pnsToken: String? = null) {        when (step.optString("type")) {
             "daily_quest_autonomous" -> {
                 if (dailyQuestPlan.length() != 0 || dailyQuestExecution.length() != 0) {
@@ -598,6 +621,40 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val maxClaims = step.optInt("max_claims", -1)
                 if (maxClaims != 5) throw IllegalArgumentException("Daily quest claim limit mismatch")
                 executeDailyQuestClaims(maxClaims, pnsToken)
+            }
+            "resolve_building_target" -> {
+                requireSelectedGameForeground()
+                val buildingName = step.optString("building_name").trim()
+                val expectedLevel = step.optInt("expected_level", -1)
+                if (buildingName != "Лагерь Стрелков" || expectedLevel != 13) {
+                    throw IllegalArgumentException("Building selector observation is restricted to the live Shooter Camp level-13 target")
+                }
+                val snapshot = captureGameUiSnapshot()
+                capturedUiSnapshots.add(snapshot)
+                val ocr = snapshot.optJSONObject("screenshot_ocr") ?: JSONObject()
+                val target = DailyQuestBuildingTargetResolver.resolve(
+                    screenCategory = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty(),
+                    imageWidth = ocr.optInt("image_width", -1),
+                    imageHeight = ocr.optInt("image_height", -1),
+                    capturedAtElapsedMs = snapshot.optLong("captured_elapsed_ms", -1L),
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    buildingName = buildingName,
+                    expectedLevel = expectedLevel,
+                    lines = parseBuildingTargetOcrBoxes(ocr, "lines"),
+                    words = parseBuildingTargetOcrBoxes(ocr, "words")
+                )
+                val observation = JSONObject()
+                    .put("building_name", buildingName)
+                    .put("expected_level", expectedLevel)
+                    .put("status", if (target == null) "unresolved" else "resolved")
+                    .put("reason", if (target == null) "fresh_unique_label_and_level_not_found" else target.evidence)
+                if (target != null) {
+                    observation.put("x", target.x)
+                        .put("y", target.y)
+                        .put("label_text", target.labelText)
+                        .put("level_text", target.levelText)
+                }
+                buildingTargetObservations.put(observation)
             }
             "wait" -> {
                 val millis = step.optLong("duration_ms", 1000L).coerceIn(250L, 10_000L)
@@ -836,6 +893,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
 
         var ordinaryResourceCosts: JSONObject? = null
+        var screenshotCapturedElapsedMs: Long? = null
         var resourceLayoutSupported = false
         val ocr = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             JSONObject()
@@ -845,6 +903,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             runCatching {
                 requireSelectedGameForeground()
                 val bitmap = captureGameScreenshot()
+                screenshotCapturedElapsedMs = SystemClock.elapsedRealtime()
                 try {
                     requireSelectedGameForeground()
                     resourceLayoutSupported = bitmap.width == 720 && bitmap.height == 1650
@@ -887,6 +946,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("right", windowBounds.right)
                 .put("bottom", windowBounds.bottom))
             .put("captured_at_ms", System.currentTimeMillis())
+            .put("captured_elapsed_ms", screenshotCapturedElapsedMs ?: JSONObject.NULL)
             .put("node_count", visited)
             .put("labels", labels)
             .put("screenshot_ocr", ocr)
