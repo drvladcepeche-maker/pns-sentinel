@@ -187,3 +187,11 @@ The building guide led to a highlighted Recruitment Base at level 6. Selecting i
 - The Worker source capability declaration now advertises `read_only=false` and `bounded_claims_only=false`. The live Worker registry still reports the previously installed client capability until a new APK is installed and sends an authenticated heartbeat.
 - The existing OCR/resource/target resolvers, action policy and dispatch ledger are present. The Orchestrator plan is still declarative; wiring it to the Worker executor and implementing the documented UI adapters remains the next development work.
 - Per the owner’s instruction, the completed test stage was not rerun in this continuation.
+
+
+### 2026-12-03 parser and claim-screen correction
+
+- Exact recognized quest families now use APK catalog identities `apk_<id>`; unresolved rows keep OCR-derived identities and are not promoted to actions.
+- Purchase IDs are distinct: 23 = crate, 30 = Ruins Shop, 34 = Alliance Shop. Unresolved rare-earth-shop purchase text remains blocked without a fabricated catalog ID.
+- The quest board may display purchase objectives alongside free daily-point rewards. The free-claim screen guard now checks actual visible purchase/premium controls rather than treating purchase words in unrelated quest-row titles as proof that the entire board is a shop. Each purchase quest row remains individually FORBIDDEN.
+- Source commits: parser catalog mapping `65dbfd594ba0b766e610c14d0fa4b6927a848499`; free-claim context correction `31e194d0a26a22230a920d6d30fc620bb0435f68`.
