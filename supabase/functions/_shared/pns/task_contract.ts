@@ -7,6 +7,7 @@ export const PNS_TASK_TYPE_BY_SCENARIO = {
   city_check: "observe_city",
   screen_snapshot: "observe_screen",
   quests_overview: "inspect_quests",
+  daily_quests: "execute_daily_quests",
   events_overview: "inspect_events",
   heroes_overview: "inspect_heroes",
   world_map_overview: "inspect_world_map",
@@ -24,7 +25,7 @@ export type PnsTaskCreateRequest = {
     schema_version: typeof PNS_TASK_SCHEMA_VERSION;
     game_package: string;
     scenario_name: PnsScenarioName;
-    safety_class: "read_only";
+    safety_class: "read_only" | "bounded_claims";
     steps: ScenarioStep[];
   };
 };
@@ -82,7 +83,8 @@ function byteLength(value: unknown): number {
 
 /**
  * Validates a PnS task request before it reaches persistence.
- * V1 accepts only reviewed, read-only named presets; arbitrary/custom steps fail closed.
+ * V1 accepts only reviewed named presets; daily_quests is the sole bounded-claims scenario.
+ * Arbitrary/custom steps fail closed.
  */
 export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   const errors: PnsValidationError[] = [];

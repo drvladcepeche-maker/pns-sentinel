@@ -83,6 +83,34 @@ class GameScreenClassifierTest {
         assertFalse(result.getBoolean("actionable"))
     }
 
+
+    @Test fun classifiesQuestFromAccessibilityLabelsWhenOcrIsWeak() {
+        val result = GameScreenClassifier.classify(
+            "Квесты Ежедневные задания Получить Награда"
+        )
+        assertEquals("quests", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun keepsCityClassificationWhenQuestTabIsOnlyPersistentNavigationText() {
+        val result = GameScreenClassifier.classify(
+            "Стройка Улучшите Лагерь Стрелков Наука Транспортный Завод " +
+                "Мир Герои Квесты Сумка Почта Альянс ЕЩЁ"
+        )
+        assertEquals("city", result.getString("category"))
+    }
+
+    @Test fun recognizesTheObservedDailyQuestTabFromLiveOcr() {
+        val result = GameScreenClassifier.classify(
+            "Квест Основной Суточный Активность Квест Альянса " +
+                "Пункты за Суточные Квесты 0 Время Сброса " +
+                "Помогите Союзникам 10 раз 10/10 Награда +5 Пкт " +
+                "Соберите Сталь 318744/6000 Награда +5 Пкт " +
+                "Улучшите Здание 0/1 Награда +5 Пкт"
+        )
+        assertEquals("quests", result.getString("category"))
+    }
+
     @Test fun leavesScarlettPurchaseOfferUnknown() {
         val result = GameScreenClassifier.classify(
             "Набор Скарлетт 3 дня Макс эффект Скорость строительства " +
@@ -96,5 +124,22 @@ class GameScreenClassifierTest {
         val result = GameScreenClassifier.classify("")
         assertEquals("unknown", result.getString("category"))
         assertEquals("empty_ocr_text", result.getString("reason"))
+    }
+
+    @Test fun recognizesObservedShooterCampDetailsScreen() {
+        val result = GameScreenClassifier.classify(
+            "Лагерь Стрелков Данные здания Тут обучаются Стрелки " +
+                "Улучшите здание чтобы открыть более продвинутых юнитов " +
+                "Эффект Уровень Разблокирует Арбалетчик Пистолетчик Стрелец"
+        )
+        assertEquals("building", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun leavesObservedStartupOcrGarbageUnknown() {
+        val result = GameScreenClassifier.classify("@37САМЕ$ ... 6 РОЧ ...")
+        assertEquals("unknown", result.getString("category"))
+        assertEquals("no_matching_evidence", result.getString("reason"))
+        assertFalse(result.getBoolean("actionable"))
     }
 }

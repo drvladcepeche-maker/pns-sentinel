@@ -13,6 +13,10 @@ import {
   serviceKey,
   sha256Hex,
 } from "../_shared/pns/runtime.ts";
+import {
+  planDailyQuestActions,
+  validateQuestObservations,
+} from "../_shared/pns/quest_action_planner.ts";
 
 const MAX_REQUEST_BYTES = 160 * 1024;
 const TOKEN_PATTERN = /^pnsw_(?:[0-9a-f]{64}|[A-Za-z0-9_-]{40,100})$/;
@@ -172,16 +176,42 @@ export const createPnsWorkerHandler = async (req: Request) => {
     const worker = await authenticateWorker(req);
     if (!worker) return json({ ok: false, error: "unauthorized" }, 401);
 
+    if (action === "plan_daily_quests") {
+      if (
+        !hasExactKeys(body, ["action", "observations"]) ||
+        !validateQuestObservations(body.observations)
+      ) {
+        return json({ ok: false, error: "invalid_quest_observations" }, 400);
+      }
+      return json({
+        ok: true,
+        planner: "pns_daily_quest_intents_v1",
+        plan: planDailyQuestActions(body.observations),
+      });
+    }
+
     if (action === "heartbeat") {
-      if (!hasExactKeys(body, ["action"])) {
+      if (!hasExactKeys(body, ["action"], ["capabilities"])) {
         return json({ ok: false, error: "invalid_request_fields" }, 400);
       }
       const ok = await rpc<boolean>("pns_heartbeat_worker", {
         p_worker_id: worker.worker_id,
       });
-      return ok
-        ? json({ ok: true, worker_id: worker.worker_id })
-        : json({ ok: false, error: "worker_disabled" }, 403);
+      if (!ok) return json({ ok: false, error: "worker_disabled" }, 403);
+      if (body.capabilities !== undefined) {
+        if (
+          !isRecord(body.capabilities) ||
+          new TextEncoder().encode(JSON.stringify(body.capabilities)).length > 4096
+        ) {
+          return json({ ok: false, error: "invalid_capabilities" }, 400);
+        }
+        await db(
+          `pns_workers?worker_id=eq.${encodeURIComponent(worker.worker_id)}&owner_id=eq.${encodeURIComponent(worker.owner_id)}`,
+          "PATCH",
+          { capabilities: body.capabilities, updated_at: new Date().toISOString() },
+        );
+      }
+      return json({ ok: true, heartbeat: true, worker_id: worker.worker_id });
     }
 
     if (action === "claim") {
@@ -208,6 +238,7 @@ export const createPnsWorkerHandler = async (req: Request) => {
           scenario_name: payload.scenario_name,
           safety_class: payload.safety_class,
           steps: payload.steps,
+          payload,
           attempt: claimed.attempts,
           max_attempts: claimed.max_attempts,
           lease_expires_at: claimed.lease_expires_at,

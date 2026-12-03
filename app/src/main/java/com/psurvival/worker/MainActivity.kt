@@ -19,16 +19,16 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.UUID
-import org.json.JSONObject
 
 private data class GameTarget(val label: String, val packageName: String) {
     override fun toString(): String = "$label  ·  $packageName"
 }
 
 class MainActivity : Activity() {
-    private lateinit var pairingCode: EditText
-    private lateinit var workerInfo: TextView
+    private lateinit var pnsPairingCode: EditText
+    private var pairingInProgress = false
+    private lateinit var workerId: EditText
+    private lateinit var token: EditText
     private lateinit var status: TextView
     private lateinit var gameTargetSpinner: Spinner
     private lateinit var gameAdapter: ArrayAdapter<GameTarget>
@@ -51,26 +51,91 @@ class MainActivity : Activity() {
             textSize = 24f
         })
         root.addView(TextView(this).apply {
-            text = "Введи одноразовый код сопряжения, выданный PnS Orchestrator. Токен устройства будет получен автоматически и сохранён локально."
+            text = "Старые Telegram Worker ID и токен используются только для совместимости. Новый PnS Worker регистрируется одноразовым кодом в разделе ниже."
             textSize = 14f
         })
-        pairingCode = EditText(this).apply {
-            hint = "Код сопряжения pnsp_…"
+        root.addView(TextView(this).apply {
+            text = "Новый PnS Orchestrator"
+            textSize = 20f
+        })
+        root.addView(TextView(this).apply {
+            text = "Введи одноразовый код сопряжения из PnS Operator. После регистрации токен нового Worker будет храниться зашифрованным Android Keystore. Старый Telegram Worker остаётся отдельным."
+            textSize = 14f
+        })
+        pnsPairingCode = EditText(this).apply {
+            hint = "Одноразовый код pnsp_…"
             setSingleLine(true)
-            setText("")
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        root.addView(pairingCode, matchWidth())
+        root.addView(pnsPairingCode, matchWidth())
         root.addView(Button(this).apply {
-            text = "Сопрячь устройство с Orchestrator"
-            setOnClickListener { pairWithOrchestrator() }
+            text = "Зарегистрировать телефон в новом PnS Worker"
+            setOnClickListener {
+                val code = pnsPairingCode.text.toString().trim()
+                if (code.isEmpty()) {
+                    status.text = "Сначала вставь одноразовый код сопряжения из PnS Operator."
+                } else if (pairingInProgress) {
+                    status.text = "Регистрация PnS Worker уже выполняется."
+                } else {
+                    pairingInProgress = true
+                    Thread {
+                        val result = runCatching {
+                            PnsWorkerClient.enroll(applicationContext, code)
+                        }
+                        runOnUiThread {
+                            pairingInProgress = false
+                            if (result.isSuccess) {
+                                pnsPairingCode.setText("")
+                                status.text = "Новый PnS Worker зарегистрирован: ${result.getOrThrow().workerId}. Токен сохранён в Android Keystore."
+                            } else {
+                                status.text = result.exceptionOrNull()?.message ?: "Не удалось зарегистрировать PnS Worker."
+                            }
+                        }
+                    }.start()
+                }
+            }
         }, matchWidth())
-        workerInfo = TextView(this).apply {
-            val savedId = prefs.getString("worker_id", "").orEmpty()
-            text = if (savedId.isBlank()) "Worker ещё не сопряжён" else "Текущий Worker ID: $savedId"
-            textSize = 12f
-            setTextIsSelectable(true)
+        val existingPnsWorker = PnsWorkerClient.workerId(this)
+        if (existingPnsWorker.isNotBlank()) {
+            root.addView(TextView(this).apply {
+                text = "Новый PnS Worker: $existingPnsWorker"
+                textSize = 13f
+            }, matchWidth())
         }
-        root.addView(workerInfo, matchWidth())
+
+        root.addView(TextView(this).apply {
+            text = "Legacy Telegram Worker (отдельный контур)"
+            textSize = 18f
+        }, matchWidth())
+        root.addView(TextView(this).apply {
+            text = "Эти поля относятся только к старому Telegram API. Для нового PnS Orchestrator они не используются."
+            textSize = 13f
+        }, matchWidth())
+        workerId = EditText(this).apply {
+            hint = "Worker ID"
+            setSingleLine(true)
+            setText(prefs.getString("worker_id", ""))
+        }
+        root.addView(workerId, matchWidth())
+        token = EditText(this).apply {
+            hint = "Worker token"
+            setSingleLine(true)
+            setText(prefs.getString("token", ""))
+        }
+        root.addView(token, matchWidth())
+        val save = Button(this).apply {
+            text = "Сохранить настройки"
+            setOnClickListener {
+                prefs.edit()
+                    .putString("worker_id", workerId.text.toString().trim())
+                    .putString("token", token.text.toString().trim())
+                    .putString("selected_game_package", selectedGamePackage())
+                    .apply()
+                status.text = "Настройки сохранены. Теперь включи службу доступности ниже."
+            }
+        }
+        root.addView(save, matchWidth())
 
         root.addView(TextView(this).apply {
             text = "Экземпляр игры"
@@ -226,12 +291,11 @@ class MainActivity : Activity() {
             setOnClickListener {
                 Thread {
                     val result = runCatching {
-                        val connection = URL("${BuildConfig.SUPABASE_URL}/functions/v1/pns-worker")
+                        val connection = URL("https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/psurvival-worker")
                             .openConnection() as HttpURLConnection
                         connection.requestMethod = "GET"
                         connection.connectTimeout = 8000
                         connection.readTimeout = 8000
-                        connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                         val code = connection.responseCode
                         connection.disconnect()
                         "API ответил HTTP $code"
@@ -250,78 +314,6 @@ class MainActivity : Activity() {
             addView(root)
         }
         setContentView(scrollView)
-    }
-
-    private fun pairWithOrchestrator() {
-        val code = pairingCode.text.toString().trim()
-        if (!Regex("^pnsp_[0-9a-f]{24}$").matches(code)) {
-            status.text = "Код должен иметь формат pnsp_ и 24 шестнадцатеричных символа."
-            return
-        }
-        val gamePackage = selectedGamePackage()
-        val prefs = getSharedPreferences("worker", MODE_PRIVATE)
-        pairingCode.isEnabled = false
-        status.text = "Выполняется одноразовое сопряжение…"
-        Thread {
-            val workerId = "pns_android_${UUID.randomUUID()}"
-            val capabilities = JSONObject()
-                .put("protocol", "pns-worker/0.1")
-                .put("app_version", BuildConfig.VERSION_NAME)
-                .put("game_package", gamePackage)
-                .put("features", org.json.JSONArray()
-                    .put("task_claim")
-                    .put("task_heartbeat")
-                    .put("task_report")
-                    .put("ui_snapshot")
-                    .put("screenshot_ocr"))
-            val body = JSONObject()
-                .put("action", "enroll")
-                .put("pairing_code", code)
-                .put("worker_id", workerId)
-                .put("capabilities", capabilities)
-            val result = runCatching {
-                val connection = URL("${BuildConfig.SUPABASE_URL}/functions/v1/pns-worker")
-                    .openConnection() as HttpURLConnection
-                try {
-                    connection.requestMethod = "POST"
-                    connection.connectTimeout = 10_000
-                    connection.readTimeout = 20_000
-                    connection.doOutput = true
-                    connection.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    val codeStatus = connection.responseCode
-                    val stream = if (codeStatus in 200..299) connection.inputStream else connection.errorStream
-                    val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
-                    if (codeStatus !in 200..299 || !parsed.optBoolean("ok")) {
-                        val error = parsed.optString("error").ifBlank { "HTTP $codeStatus" }
-                        throw IllegalStateException("Сопряжение отклонено: $error")
-                    }
-                    val returnedId = parsed.optString("worker_id")
-                    val workerToken = parsed.optString("worker_token")
-                    if (returnedId != workerId || !PnsWorkerTokenValidator.isNewEnrollmentToken(workerToken)) {
-                        throw IllegalStateException("Сервер вернул некорректные данные Worker")
-                    }
-                    prefs.edit()
-                        .putString("worker_id", returnedId)
-                        .putString("token", workerToken)
-                        .putString("selected_game_package", gamePackage)
-                        .apply()
-                    "Сопряжение завершено. Worker ID: $returnedId. Включи службу доступности, если она ещё выключена."
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrElse { "Ошибка сопряжения: ${it.message ?: "неизвестная ошибка"}" }
-            runOnUiThread {
-                pairingCode.isEnabled = true
-                if (result.startsWith("Сопряжение завершено")) {
-                    pairingCode.setText("")
-                    workerInfo.text = "Текущий Worker ID: ${prefs.getString("worker_id", "").orEmpty()}"
-                }
-                status.text = result
-            }
-        }.start()
     }
 
     private fun discoverGameTargets(): List<GameTarget> {

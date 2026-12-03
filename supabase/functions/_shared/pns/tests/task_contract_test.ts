@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { buildScenario, listScenarioNames } from "../scenarios.ts";
+import { buildScenario, listScenarioNames, SCENARIOS } from "../scenarios.ts";
 import {
   PNS_TASK_PAYLOAD_MAX_BYTES,
   PNS_TASK_TYPE_BY_SCENARIO,
@@ -19,7 +19,7 @@ function requestFor(scenarioName: PnsScenarioName) {
       schema_version: 1,
       game_package: gamePackage,
       scenario_name: scenarioName,
-      safety_class: "read_only",
+      safety_class: SCENARIOS[scenarioName].safety,
       steps,
     },
   };
@@ -39,6 +39,24 @@ Deno.test("quests task uses the actual in-game menu selector", () => {
     text: "Квесты",
   });
   assertEquals(validatePnsTaskCreate(request).ok, true);
+});
+
+Deno.test("daily quests is the only bounded-claims scenario", () => {
+  const request = requestFor("daily_quests");
+  assertEquals(request.task_type, "execute_daily_quests");
+  assertEquals(request.payload.safety_class, "bounded_claims");
+  assertEquals(request.payload.steps[2], { type: "ensure_city" });
+  assertEquals(request.payload.steps[6], {
+    type: "tap_ocr_word",
+    text: "Суточный",
+  });
+  assertEquals(request.payload.steps[9], {
+    type: "daily_quest_claims",
+    max_claims: 1,
+  });
+  assertEquals(validatePnsTaskCreate(request).ok, true);
+  request.payload.safety_class = "read_only" as never;
+  assertEquals(validatePnsTaskCreate(request).ok, false);
 });
 
 Deno.test("unknown task types fail closed", () => {

@@ -117,8 +117,11 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
         );
       }
       if (resource === "pns_workers" && req.method === "PATCH") {
-        workerEnabled = false;
-        return jsonResponse([{ worker_id: WORKER_ID }]);
+        const patch = await req.json() as Record<string, unknown>;
+        if (patch.enabled === false || patch.revoked_at !== undefined) {
+          workerEnabled = false;
+        }
+        return jsonResponse([{ worker_id: WORKER_ID, ...patch }]);
       }
       if (resource.startsWith("pns_tasks")) return jsonResponse([]);
       return jsonResponse({ message: "unhandled mock route" }, 404);
@@ -273,10 +276,16 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
         "content-type": "application/json",
         authorization: `Bearer ${WORKER_TOKEN}`,
       },
-      body: JSON.stringify({ action: "heartbeat" }),
+      body: JSON.stringify({
+        action: "heartbeat",
+        capabilities: { protocol: "pns-worker-v0.1", bounded_claims_only: false },
+      }),
     });
     assertEquals(heartbeat.status, 200);
-    assertEquals((await heartbeat.json()).worker_id, WORKER_ID);
+    const heartbeatBody = await heartbeat.json();
+    assertEquals(heartbeatBody.worker_id, WORKER_ID);
+    assertEquals(heartbeatBody.heartbeat, true);
+    assert(databaseQueries.some((query) => query.startsWith("PATCH /rest/v1/pns_workers")));
     assert(databaseQueries.some((query) => query.includes("token_hash=eq.")));
 
     const claim = await fetch(workerUrl, {
@@ -291,6 +300,29 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
     const claimBody = await claim.json();
     assertEquals(claimBody.task.id, TASK_ID);
     assertEquals(claimBody.task.scenario_name, "quests_overview");
+    assertEquals(claimBody.task.payload.scenario_name, "quests_overview");
+
+    const planner = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({
+        action: "plan_daily_quests",
+        observations: [{
+          quest_id: "q1",
+          title: "Улучшите Здание 1 раз(а)",
+          current: 0,
+          required: 1,
+          recognized_operation: "upgrade",
+        }],
+      }),
+    });
+    assertEquals(planner.status, 200);
+    const plannerBody = await planner.json();
+    assertEquals(plannerBody.planner, "pns_daily_quest_intents_v1");
+    assertEquals(plannerBody.plan[0].operation, "upgrade_building");
 
     const revokeWorker = await fetch(operatorUrl, {
       method: "POST",
