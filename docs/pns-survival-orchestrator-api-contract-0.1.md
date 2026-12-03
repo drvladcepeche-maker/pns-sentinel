@@ -304,3 +304,11 @@ Live deployment status (2026-12-03): CI run #798 passed; incremental
 `pns_pairing_rate_limits` migration is applied in `psurvival`; Edge Functions
 `pns-orchestrator` v9 and `pns-worker` v3 are active. Android client update and
 device re-pairing remain in progress.
+
+
+## API v4 integration — daily quests and device client
+
+- Android client sends the Supabase publishable key in `apikey` and the PnS device token in `Authorization: Bearer`; the Worker Edge Function keeps `verify_jwt=false` and validates the device token in its handler.
+- `daily_quests` is the sole state-changing scenario currently exposed: task type `execute_daily_quests`, safety class `bounded_claims`, fixed navigation sequence, and at most one verified claim dispatch. All arbitrary/modified steps fail closed.
+- Worker action `plan_daily_quests` accepts up to 30 schema-validated OCR observations and returns declarative policy-filtered intents. It does not execute building, research, training, gathering, or spending actions.
+- The app reports `bounded_claims_only=true`; autonomous gameplay is not advertised or accepted until every UI adapter is separately reviewed and tested.
