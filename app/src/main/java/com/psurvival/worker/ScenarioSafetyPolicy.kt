@@ -14,6 +14,7 @@ internal object ScenarioSafetyPolicy {
         val ocrTaps: Map<Int, String> = emptyMap(),
         val screenAssertions: Map<Int, String> = emptyMap(),
         val waits: Map<Int, Long> = emptyMap(),
+        val dailyClaimMax: Int? = null,
     )
 
     private fun inspectPreset(word: String, category: String) = Preset(
@@ -36,30 +37,27 @@ internal object ScenarioSafetyPolicy {
             stepTypes = listOf("launch_app", "wait", "capture_ui"),
             waits = mapOf(1 to 8_000L),
         ),
+        "daily_quests" to Preset(
+            stepTypes = listOf(
+                "launch_app", "wait", "ensure_city", "tap_ocr_word",
+                "wait", "assert_screen", "tap_ocr_word", "wait",
+                "assert_screen", "daily_quest_claims", "capture_ui",
+            ),
+            ocrTaps = mapOf(3 to "Квесты", 6 to "Суточный"),
+            screenAssertions = mapOf(5 to "quests", 8 to "quests"),
+            waits = mapOf(1 to 8_000L, 4 to 1_200L, 7 to 1_200L),
+            dailyClaimMax = 5,
+        ),
         "quests_overview" to inspectPreset("Квесты", "quests"),
         "events_overview" to inspectPreset("События", "events"),
         "heroes_overview" to inspectPreset("Герои", "heroes"),
         "world_map_overview" to inspectPreset("Карта", "map"),
-        "shooter_camp_roundtrip" to Preset(
-            stepTypes = listOf(
-                "launch_app", "wait", "assert_screen", "tap_coordinates",
-                "wait", "tap_coordinates", "wait", "assert_screen",
-                "capture_ui", "back", "back", "wait", "tap_coordinates",
-                "wait", "assert_screen", "capture_ui",
-            ),
-            tapCoordinates = mapOf(
-                3 to (363 to 625),
-                5 to (234 to 730),
-                12 to (200 to 900),
-            ),
-            screenAssertions = mapOf(2 to "city", 7 to "building", 14 to "city"),
-            waits = mapOf(1 to 8_000L, 4 to 1_000L, 6 to 1_000L, 11 to 500L, 13 to 800L),
-        ),
+
     )
 
     fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
-        if (scenarioName == "custom") return null
+        if (scenarioName == "custom") return "Custom scenarios are disabled for the PnS worker"
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
@@ -88,6 +86,9 @@ internal object ScenarioSafetyPolicy {
                     step.optInt("y", Int.MIN_VALUE) != expected.second
                 ) return "Built-in scenario tap target mismatch at index $index"
             }
+            if (preset.dailyClaimMax != null && index == 9 &&
+                step.optInt("max_claims", -1) != preset.dailyClaimMax
+            ) return "Daily quest claim limit mismatch"
             preset.ocrTaps[index]?.let { expected ->
                 if (step.optString("text") != expected) {
                     return "Built-in scenario OCR target mismatch at index $index"

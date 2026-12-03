@@ -1,0 +1,72 @@
+# Autonomous daily-quest execution — implementation contract
+
+Status: engineering work in progress; this document does not claim gameplay execution is complete.
+
+## Required control flow
+
+1. Orchestrator observes the quest catalogue and current quest progress.
+2. Orchestrator sends a declarative plan of intents, not Android coordinates or a fixed click macro.
+3. Worker captures a fresh game state and independently classifies the screen and target.
+4. Worker maps the intent to a reviewed operation adapter.
+5. Worker checks the action's exact ordinary-resource cost against a fresh, verified balance.
+6. Worker blocks purchases, premium currency, rare resources, speedups, healing/teleport consumables, unknown costs, ambiguous targets and unknown screens.
+7. Worker executes one bounded action, captures the resulting state and verifies the expected quest-progress delta.
+8. Worker reports each intent as completed, skipped or blocked with reason and evidence.
+9. Orchestrator decides the next intent from the updated state. Worker never invents the next task.
+
+## Declarative operation vocabulary
+
+Initial allowlist:
+- `start_building`
+- `upgrade_building`
+- `research_technology`
+- `train_troops`
+- `gather_resources`
+- `alliance_help`
+- `claim_free_reward`
+- `collect_production`
+
+An allowlisted operation is not automatically executable. It still requires a verified adapter for the current game UI, unique target, known cost, fresh resource balance, allowed screen and post-action verification. Unsupported or ambiguous intents are reported blocked; no fallback coordinate taps.
+
+## Independent worker safety gate
+
+`DailyQuestActionPolicy` is the first implementation slice. It is deliberately a policy gate only, not a UI executor. It rejects unknown operations, purchases, premium/rare resource use, consumables, unverified costs/balances, insufficient resources, ambiguous targets and unknown screens. Passing the gate only authorizes a reviewed UI adapter to consider the action; it does not assert that the action occurred.
+
+## Completion criteria
+
+The product goal is not met until each listed operation has:
+- live UI recognition on Redmi 10C;
+- exact target selector and bounded interaction;
+- pre-action resource verification;
+- post-action state and quest-progress verification;
+- idempotent action receipt so uncertainty never causes duplicate dispatch;
+- completed/skipped/blocked report to Orchestrator;
+- tests for positive, ambiguous, insufficient-resource, purchase and premium-resource cases.
+
+A successful reward-claim-only run is not evidence that gameplay execution works.
+
+## Live Redmi 10C observation — 2026-12-02
+
+The currently installed game build was inspected without executing any quest action. The daily board OCR showed:
+- building upgrade: 0/1;
+- hero duel: 0/3;
+- technology upgrade: 0/1;
+- train four troop categories: each 0/250;
+- use a resource item: 0/1;
+- tavern recruitment: 0/5.
+
+The Android OCR parser now distinguishes building upgrades, technology research and troop training, and recognizes gathering and alliance-help language. Hero duel, resource-item use and tavern recruitment remain unsupported/blocked until a reviewed safe adapter and cost policy exist. In particular, the resource-item quest is not permission to consume an item, and tavern recruitment is not permission to spend currency.
+
+A read-only inspection opened the research/building detail screen and returned to the city. No upgrade, research, training, item use, recruitment, purchase or reward claim was triggered during this inspection.
+
+## Orchestrator planner endpoint
+
+The development branch now exposes owner-authenticated `action: "plan_daily_quests"` in `pns-orchestrator`. It accepts a bounded array of exact-schema quest observations, validates operation labels and progress fields, and returns declarative intents from the Orchestrator planner. It does not accept UI coordinates or arbitrary worker steps.
+
+This is the first server-side planning interface, not yet the complete autonomous loop. The Android Worker is not yet submitting its observations to this endpoint, and the returned plan is not yet being dispatched as executable task commands. That integration remains a release blocker.
+
+## Ordinary-resource observation parser
+
+`DailyQuestResourceParser` now extracts only explicit, text-labelled food, wood, steel and gas amounts. It rejects icon-only counters, ambiguous multiple-number rows, missing labels and incomplete snapshots. Compact K/M/B suffixes are parsed with exact integer arithmetic. The service attaches the parsed snapshot and a completeness flag to each UI evidence record.
+
+This is evidence collection, not yet authorization to spend resources. The action executor must still capture a fresh screen immediately before an action, identify the exact cost, compare all cost fields to the fresh balance, and fail closed if any value is missing or ambiguous. No resource-spending action is enabled by this parser alone.

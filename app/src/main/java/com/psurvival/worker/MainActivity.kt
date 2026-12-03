@@ -25,6 +25,8 @@ private data class GameTarget(val label: String, val packageName: String) {
 }
 
 class MainActivity : Activity() {
+    private lateinit var pnsPairingCode: EditText
+    private var pairingInProgress = false
     private lateinit var workerId: EditText
     private lateinit var token: EditText
     private lateinit var status: TextView
@@ -49,9 +51,67 @@ class MainActivity : Activity() {
             textSize = 24f
         })
         root.addView(TextView(this).apply {
-            text = "Вставь Worker ID и токен из личного чата Telegram. Токен хранится локально в настройках приложения."
+            text = "Старые Telegram Worker ID и токен используются только для совместимости. Новый PnS Worker регистрируется одноразовым кодом в разделе ниже."
             textSize = 14f
         })
+        root.addView(TextView(this).apply {
+            text = "Новый PnS Orchestrator"
+            textSize = 20f
+        })
+        root.addView(TextView(this).apply {
+            text = "Введи одноразовый код сопряжения из PnS Operator. После регистрации токен нового Worker будет храниться зашифрованным Android Keystore. Старый Telegram Worker остаётся отдельным."
+            textSize = 14f
+        })
+        pnsPairingCode = EditText(this).apply {
+            hint = "Одноразовый код pnsp_…"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        root.addView(pnsPairingCode, matchWidth())
+        root.addView(Button(this).apply {
+            text = "Зарегистрировать телефон в новом PnS Worker"
+            setOnClickListener {
+                val code = pnsPairingCode.text.toString().trim()
+                if (code.isEmpty()) {
+                    status.text = "Сначала вставь одноразовый код сопряжения из PnS Operator."
+                } else if (pairingInProgress) {
+                    status.text = "Регистрация PnS Worker уже выполняется."
+                } else {
+                    pairingInProgress = true
+                    Thread {
+                        val result = runCatching {
+                            PnsWorkerClient.enroll(applicationContext, code)
+                        }
+                        runOnUiThread {
+                            pairingInProgress = false
+                            if (result.isSuccess) {
+                                pnsPairingCode.setText("")
+                                status.text = "Новый PnS Worker зарегистрирован: ${result.getOrThrow().workerId}. Токен сохранён в Android Keystore."
+                            } else {
+                                status.text = result.exceptionOrNull()?.message ?: "Не удалось зарегистрировать PnS Worker."
+                            }
+                        }
+                    }.start()
+                }
+            }
+        }, matchWidth())
+        val existingPnsWorker = PnsWorkerClient.workerId(this)
+        if (existingPnsWorker.isNotBlank()) {
+            root.addView(TextView(this).apply {
+                text = "Новый PnS Worker: $existingPnsWorker"
+                textSize = 13f
+            }, matchWidth())
+        }
+
+        root.addView(TextView(this).apply {
+            text = "Legacy Telegram Worker (отдельный контур)"
+            textSize = 18f
+        }, matchWidth())
+        root.addView(TextView(this).apply {
+            text = "Эти поля относятся только к старому Telegram API. Для нового PnS Orchestrator они не используются."
+            textSize = 13f
+        }, matchWidth())
         workerId = EditText(this).apply {
             hint = "Worker ID"
             setSingleLine(true)
