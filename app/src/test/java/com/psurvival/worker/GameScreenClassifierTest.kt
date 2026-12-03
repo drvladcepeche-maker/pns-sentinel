@@ -142,3 +142,4 @@ class GameScreenClassifierTest {
         assertEquals("no_matching_evidence", result.getString("reason"))
         assertFalse(result.getBoolean("actionable"))
     }
+}
