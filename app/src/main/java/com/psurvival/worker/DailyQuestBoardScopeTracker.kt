@@ -63,9 +63,20 @@ internal class DailyQuestBoardScopeTracker(
             ?: return Observation(null, "scope_storage_corrupt")
 
         if (now < previous.observedElapsedMs) {
-            // A reboot reset elapsedRealtime. A lower countdown cannot create a
-            // duplicate scope; it conservatively preserves the existing board.
-            // A higher countdown is only a reset candidate, never accepted yet.
+            // A reboot reset elapsedRealtime. If a reset candidate was already
+            // pending on this boot, require one more decreasing-timer sample.
+            val pendingRemaining = previous.pendingResetRemainingSeconds
+            val pendingElapsed = previous.pendingResetElapsedMs
+            if (pendingRemaining != null && pendingElapsed != null && now >= pendingElapsed) {
+                val pendingExpected = (pendingRemaining - (now - pendingElapsed) / 1000L).coerceAtLeast(0L)
+                if (abs(remaining - pendingExpected) <= toleranceSeconds) {
+                    val next = Snapshot(newScopeId(), remaining, now)
+                    return if (persist(next)) Observation(next.scopeId, "new_board_scope_confirmed_after_reboot")
+                    else Observation(null, "scope_storage_write_failed")
+                }
+            }
+            // A lower countdown conservatively preserves the existing scope.
+            // If it is higher, start/restart a candidate; never accept it once.
             if (remaining <= previous.remainingSeconds + toleranceSeconds) {
                 val reanchored = Snapshot(previous.scopeId, remaining, now)
                 return if (persist(reanchored)) {
