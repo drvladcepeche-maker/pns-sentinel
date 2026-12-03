@@ -32,7 +32,9 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var activeJobId: String? = null
     @Volatile private var activePnsTaskId: String? = null
     @Volatile private var lastPnsHeartbeatAt = 0L
-    private var dailyQuestClaimsCompleted = 0
+    private var dailyQuestClaimsDispatched = 0
+    private var dailyQuestClaimsConfirmed = 0
+    private var dailyQuestClaimReceipts = JSONArray()
     private var dailyQuestStopReason = "not_run"
     private var dailyQuestPlan = JSONArray()
     private var dailyQuestExecution = JSONArray()
@@ -203,7 +205,9 @@ class WorkerAccessibilityService : AccessibilityService() {
             capturedUiSnapshots.clear()
             buildingTargetObservations = JSONArray()
             workerStepTrace = JSONArray()
-            dailyQuestClaimsCompleted = 0
+            dailyQuestClaimsDispatched = 0
+            dailyQuestClaimsConfirmed = 0
+            dailyQuestClaimReceipts = JSONArray()
             dailyQuestStopReason = "not_run"
             dailyQuestPlan = JSONArray()
             dailyQuestExecution = JSONArray()
@@ -285,7 +289,11 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("scenario_name", scenarioName)
                 .put("safety_class", expectedSafetyClass)
                 .put("executed_steps", steps.length())
-                .put("daily_claims_completed", dailyQuestClaimsCompleted)
+                .put("daily_claims_completed", dailyQuestClaimsConfirmed)
+                .put("daily_claims_dispatched", dailyQuestClaimsDispatched)
+                .put("daily_claims_confirmed", dailyQuestClaimsConfirmed)
+                .put("daily_quest_claim_receipts", dailyQuestClaimReceipts)
+                .put("daily_claim_confirmation_method", "visible_daily_points_delta_plus_5")
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
                 .put("daily_quest_plan", dailyQuestPlan)
                 .put("daily_quest_execution", dailyQuestExecution)
@@ -365,7 +373,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                     .put("payload", JSONObject()
                         .put("kind", "worker_step_trace")
                         .put("schema_version", 1)
-                        .put("steps", workerStepTrace))
+                        .put("steps", workerStepTrace)
+                        .put("daily_claims_dispatched", dailyQuestClaimsDispatched)
+                        .put("daily_claims_ui_confirmed", dailyQuestClaimsConfirmed)
+                        .put("daily_quest_claim_receipts", dailyQuestClaimReceipts))
             )
         }
         return evidence
@@ -434,18 +445,19 @@ class WorkerAccessibilityService : AccessibilityService() {
                 dailyQuestStopReason = "orchestrator_plan_unavailable:" + (error.message ?: "unknown").take(120)
             }
         }
-        var previousOcrText: String? = null
-        repeat(maxClaims) {
-            val snapshot = captureGameUiSnapshot()
-            capturedUiSnapshots.add(snapshot)
+
+        var nextSnapshot: JSONObject? = null
+        var nextSnapshotAlreadyCaptured = false
+        for (claimIndex in 0 until maxClaims) {
+            val snapshot = nextSnapshot ?: captureGameUiSnapshot()
+            if (!nextSnapshotAlreadyCaptured) capturedUiSnapshots.add(snapshot)
+            nextSnapshot = null
+            nextSnapshotAlreadyCaptured = false
+
             val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
             val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
             if (category != "quests") {
                 dailyQuestStopReason = "quest_screen_not_confirmed"
-                return
-            }
-            if (previousOcrText != null && ocr == previousOcrText) {
-                dailyQuestStopReason = "post_claim_state_unchanged"
                 return
             }
             val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
@@ -456,6 +468,16 @@ class WorkerAccessibilityService : AccessibilityService() {
             val screenSafety = DailyQuestPlanner.decide(category, ocr, emptyList())
             if (screenSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) {
                 dailyQuestStopReason = screenSafety.reason
+                return
+            }
+
+            val pointsBefore = DailyQuestClaimVerifier.parseDailyPoints(ocr)
+            if (pointsBefore == null) {
+                dailyQuestStopReason = "daily_points_counter_unreadable"
+                return
+            }
+            if (pointsBefore !in 0..145) {
+                dailyQuestStopReason = "daily_points_at_or_near_cap_claim_unverifiable"
                 return
             }
 
@@ -503,6 +525,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
 
             var targetY: Float? = null
+            var targetProgressText: String? = null
             for (line in lines.sortedBy { it.centerY }) {
                 val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
                 val rewardLine = lines.firstOrNull { candidate ->
@@ -516,13 +539,11 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val anchor = line.items.minByOrNull { it.left } ?: continue
                 if (anchor.left > displaySize.x * 0.35f) continue
 
-                // On the observed 720x1650 PnS layout, the gold "Получить" button
-                // is right-aligned in each daily-task row, 22 px below the title line.
-                // Its caption is visually legible to a human but omitted by Tesseract;
-                // we therefore require the completed fraction + adjacent +5 Pkt reward
-                // and use the verified row geometry, never the red "Перейти" button.
+                // The verified +5 Pkt row is the anchor; the post-action counter
+                // must then increase by exactly five before another tap is allowed.
                 targetY = (line.centerY + 22f * displaySize.y / 1650f)
                     .coerceIn(0f, (displaySize.y - 1).toFloat())
+                targetProgressText = progressWord.text.take(24)
                 break
             }
 
@@ -535,12 +556,45 @@ class WorkerAccessibilityService : AccessibilityService() {
             if (!tapCoordinates(x, y)) {
                 throw IllegalStateException("Daily quest reward tap was not completed by Android")
             }
-            previousOcrText = ocr
-            dailyQuestClaimsCompleted++
-            dailyQuestStopReason = "daily_point_claim_tapped_reobserve"
+
+            dailyQuestClaimsDispatched++
+            val receipt = JSONObject()
+                .put("claim_index", dailyQuestClaimsDispatched)
+                .put("target_progress", targetProgressText ?: JSONObject.NULL)
+                .put("target_x_px", x.toDouble())
+                .put("target_y_px", y.toDouble())
+                .put("points_before", pointsBefore)
+                .put("status", "dispatched")
+                .put("dispatched_at_ms", System.currentTimeMillis())
+            dailyQuestClaimReceipts.put(receipt)
+            dailyQuestStopReason = "claim_dispatched_reobserve"
+
             Thread.sleep(1_200L)
+            val postSnapshot = captureGameUiSnapshot()
+            capturedUiSnapshots.add(postSnapshot)
+            val postCategory = postSnapshot.optJSONObject("screen_classification")
+                ?.optString("category").orEmpty()
+            val postOcr = postSnapshot.optJSONObject("screenshot_ocr")
+                ?.optString("text").orEmpty()
+            val verification = DailyQuestClaimVerifier.verify(postCategory, postOcr, pointsBefore)
+            receipt.put("points_after", verification.pointsAfter ?: JSONObject.NULL)
+                .put("points_delta", verification.delta ?: JSONObject.NULL)
+                .put("verification", verification.status)
+                .put("verified_at_ms", System.currentTimeMillis())
+
+            if (!verification.uiConfirmed) {
+                receipt.put("status", "unconfirmed")
+                dailyQuestStopReason = verification.status
+                return
+            }
+
+            receipt.put("status", "ui_confirmed")
+            dailyQuestClaimsConfirmed++
+            dailyQuestStopReason = "claim_ui_postcondition_confirmed"
+            nextSnapshot = postSnapshot
+            nextSnapshotAlreadyCaptured = true
         }
-        if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
+        if (dailyQuestClaimsDispatched >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
     }
 
 
@@ -655,7 +709,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 executeDailyQuestAutonomous(maxActions, pnsToken)
             }
             "daily_quest_claims" -> {
-                if (dailyQuestClaimsCompleted != 0 || dailyQuestStopReason != "not_run") {
+                if (dailyQuestClaimsDispatched != 0 || dailyQuestClaimsConfirmed != 0 || dailyQuestStopReason != "not_run") {
                     throw IllegalStateException("Daily quest claim step may run only once per task")
                 }
                 val maxClaims = step.optInt("max_claims", -1)
