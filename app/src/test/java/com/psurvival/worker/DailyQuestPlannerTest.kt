@@ -135,7 +135,7 @@ class DailyQuestPlannerTest {
         assertTrue(first.startsWith("quest-"))
         assertTrue(first.all { it.isLetterOrDigit() || it in "._:-" })
 
-        val differentQuest = row.copy(title = "Соберите Сталь 6000 раз(а)")
+        val differentQuest = row.copy(title = "Соберите Сталь 6000 раз(а)", catalogId = 21)
         assertNotEquals(first, DailyQuestPlanner.stableQuestReceiptId(differentQuest))
     }
 
