@@ -529,6 +529,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                 ?: throw IllegalStateException("Invalid Orchestrator intent at index $index")
             val disposition = intent.optString("disposition")
             val operation = intent.optString("operation").ifBlank { "unknown" }
+            val targetIdentity = DailyQuestTargetResolver.resolve(
+                intent.optString("quest_id"),
+                intent.optString("target")
+            )
             val status: String
             val reason: String
             when (disposition) {
@@ -543,8 +547,11 @@ class WorkerAccessibilityService : AccessibilityService() {
                 "proposed" -> {
                     proposedIntentCount++
                     status = "needs_observation"
-                    reason = if (proposedIntentCount > maxActions) "autonomous_plan_action_limit_reached"
-                        else "reviewed_ui_adapter_not_implemented:" + operation
+                    reason = when {
+                        proposedIntentCount > maxActions -> "autonomous_plan_action_limit_reached"
+                        targetIdentity == null -> "target_identity_not_resolved_from_apk_and_live_title"
+                        else -> "reviewed_ui_adapter_not_implemented:" + operation
+                    }
                 }
                 else -> {
                     status = "blocked_by_policy"
@@ -555,6 +562,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("quest_id", intent.optString("quest_id"))
                 .put("operation", operation)
                 .put("target", intent.optString("target"))
+                .put("target_identity", targetIdentity?.toJson() ?: JSONObject())
+                .put("target_identity_status", if (targetIdentity == null) "unresolved" else "resolved_from_apk_catalog")
                 .put("status", status)
                 .put("reason", reason)
                 .put("expected_progress", intent.optJSONObject("expected_progress") ?: JSONObject()))
