@@ -50,7 +50,11 @@ internal class DailyQuestDispatchLedger private constructor(
     @Synchronized
     fun markVerified(receiptId: String, observedProgress: Long): Receipt? =
         update(receiptId) { receipt ->
-            if (receipt.state != State.DISPATCHED || observedProgress <= receipt.before) {
+            if (receipt.state != State.DISPATCHED) {
+                null
+            } else if (observedProgress < 0L) {
+                receipt.copy(state = State.UNCERTAIN)
+            } else if (observedProgress <= receipt.before) {
                 receipt.copy(state = State.UNCERTAIN, after = observedProgress)
             } else {
                 receipt.copy(state = State.VERIFIED, after = observedProgress)
