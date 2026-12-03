@@ -67,7 +67,7 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
       { type: "tap_ocr_word", text: "Суточный" },
       { type: "wait", duration_ms: 1200 },
       { type: "assert_screen", category: "quests" },
-      { type: "daily_quest_claims", max_claims: 5 },
+      { type: "daily_quest_claims", max_claims: 1 },
       { type: "capture_ui" },
     ],
   },
