@@ -326,3 +326,27 @@ changes remain local and uncommitted.
   Consequently, the temp-staging install was not executed and installation is
   not verified. Resume only when the Redmi 10C appears as an authorized ADB
   device; do not target the TV box or issue a pairing code prematurely.
+
+
+## Addendum — Redmi 10C USB rediscovered on Debian (2026-12-03)
+
+- Correction to the preceding blocker note: the Redmi 10C is physically attached
+  to Debian over USB. USB sysfs identifies Xiaomi `2717:ff08`, serial
+  `b1c59069`; model `220333QNY`, Android 13, codename `rain`.
+- Desktop Commander’s shared ADB server on this Debian host listens on port
+  `5038`. The default `adb devices` / port `5037` is a separate server and
+  returns an empty list. Use `adb -P 5038 devices -l` and `adb -P 5038 -s
+  b1c59069 ...`. Never kill the shared server; do not infer USB disconnection
+  from the default port.
+- Verified state on port 5038: serial `b1c59069` is `device`, not offline or
+  unauthorized.
+- The installed package `com.psurvival.worker.migrated` is already
+  `1.0.9-pns-daily-quests-repeat-safe`, versionCode 10. The planned migration
+  APK `1.0.7-pns-orchestrator`, versionCode 8, is older. It was not installed;
+  do not force a downgrade or clear app data.
+- Next technical step: produce/obtain a forward-version APK (versionCode above
+  10) that contains the orchestrator enrollment and worker protocol migration,
+  then use the canonical temp-staging runbook through ADB port 5038. Only after
+  successful installation and app readiness may a one-time pairing code be
+  created. Keep the existing Worker registration active until new heartbeat
+  verification.
