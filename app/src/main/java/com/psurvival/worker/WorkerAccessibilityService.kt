@@ -112,7 +112,7 @@ class WorkerAccessibilityService : AccessibilityService() {
     private fun settings(): String? {
         val token = getSharedPreferences("worker", MODE_PRIVATE)
             .getString("token", "").orEmpty().trim()
-        return token.takeIf { Regex("^pnsw_[0-9a-f]{64}$").matches(it) }
+        return token.takeIf { PnsWorkerTokenValidator.isValidForAuthentication(it) }
     }
 
     @Synchronized

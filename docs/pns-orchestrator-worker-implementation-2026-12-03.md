@@ -67,11 +67,12 @@ There is intentionally no endpoint for first-owner bootstrap. Initial
 
 ## Worker endpoint behavior
 
-`pns-worker` has gateway JWT verification disabled and enforces a
-`pnsw_<64 hex>` device token. Only the SHA-256 token hash is queried; raw tokens
-are never stored or logged.
+`pns-worker` has gateway JWT verification disabled and enforces a `pnsw_`
+device token in either the current 64-character lowercase-hex format or the
+legacy base64url format (40–100 characters). Only the SHA-256 token hash is
+queried; raw tokens are never stored or logged.
 
-For rollout compatibility, the endpoint accepts both the existing base64url Worker token format and new 64-character lowercase-hex tokens. Existing Worker registrations remain valid; new enrollments issue hex tokens.
+For rollout compatibility, the endpoint and Android Worker credential loader accept both the existing base64url Worker token format and new 64-character lowercase-hex tokens. New enrollments continue to issue hex tokens, and the pairing-response validator remains strict hex.
 
 Implemented actions:
 

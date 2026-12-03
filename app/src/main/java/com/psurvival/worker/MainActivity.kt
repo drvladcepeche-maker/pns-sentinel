@@ -300,7 +300,7 @@ class MainActivity : Activity() {
                     }
                     val returnedId = parsed.optString("worker_id")
                     val workerToken = parsed.optString("worker_token")
-                    if (returnedId != workerId || !Regex("^pnsw_[0-9a-f]{64}$").matches(workerToken)) {
+                    if (returnedId != workerId || !PnsWorkerTokenValidator.isNewEnrollmentToken(workerToken)) {
                         throw IllegalStateException("Сервер вернул некорректные данные Worker")
                     }
                     prefs.edit()
