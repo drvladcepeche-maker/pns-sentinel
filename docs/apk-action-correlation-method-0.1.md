@@ -42,7 +42,7 @@ The extracted Lua/IL2CPP catalog currently contains:
 - 3,721 pairs with both send and handler evidence, 13 send-only, 319 handler-only, and 197 constants without a matched call.
 - A 22-command Worker-relevant subset across TASK, BUILDING, COLLEGETECH, FIGHTER, UNIONHELP, WORLDMAP, WORLD_COLLECT, UNIONRESOURCE and MAP.
 
-The 22-command subset is a prioritised starting set, not the whole game protocol. The full catalog is in the analysis artifacts `lua-command-protocol-map.json`, `lua-command-protocol-map.csv`, and `game-protocol-command-index-2026-12-03.json`.
+The 22-command subset is a prioritised starting set, not the whole game protocol. The full catalog is in the analysis artifacts `lua-command-protocol-map.json`, `lua-command-protocol-map.csv`, and `game-protocol-command-index-2026-12-03.json`. The repository also contains `docs/pns-worker-action-command-candidates-2026-12-03.md` and `docs/apk-split-sdk-inventory-2026-12-03.md` for the action-domain and five-split/SDK inventories.
 
 The JuFeng client request frame has the confirmed marker `91 20 13 14`, a big-endian frame length, and a 21-byte fixed request envelope before the payload. The reconstructed fields include sequence number, module/destination ID, command ID, flag, and duplicated payload lengths. Some payload paths use Base64/zlib or command-scoped transforms. Response envelope parsing is only partially reconstructed; server response bodies are not treated as decoded evidence.
 
@@ -51,10 +51,12 @@ The JuFeng client request frame has the confirmed marker `91 20 13 14`, a big-en
 The feature branch now adds:
 
 - `GameStartupWaitPolicy`: an unknown/loading screen is treated as transient for up to 45 seconds. The Worker waits without tapping. It may press Back only once after positively classifying the known quests screen. Other known screens remain blocked.
-- `WorkerStepTrace`: records per-step index/type/class, wall-clock and monotonic start/end times, duration, outcome, and a narrow allowlist of safe target identifiers. Arbitrary OCR text, chat text, form contents, and raw step payloads are not copied into the trace.
-- Successful task results include `worker_step_trace`. Failed tasks attach the partial trace inside the backend's existing `worker_diagnostic` evidence type with payload kind `worker_step_trace`, preserving the API evidence allowlist and five-item limit. When the trace is present, the Worker reserves one evidence slot for it and includes at most four UI snapshots.
+- `WorkerStepTrace`: records per-step index/type/class, device wall-clock and elapsed-realtime start/end, duration, outcome, and a narrow allowlist of safe target identifiers. Arbitrary OCR text, chat text, form contents, and raw step payloads are not copied into the trace.
+- `WorkerEvidenceSnapshotSelector`: keeps the first UI observation and the newest snapshots when the five-item evidence cap is reached, so early navigation frames cannot evict the post-action screen.
+- Successful task results include `worker_step_trace`. Failed tasks attach the partial trace and claim receipts inside the backend's existing `worker_diagnostic` evidence type with payload kind `worker_step_trace`, preserving the API evidence allowlist and five-item limit. When the trace is present, the Worker reserves one evidence slot for it and includes at most four UI snapshots.
+- The daily-quest path is now one claim per task, end-to-end across server scenario builder and Android policy. It requires a verified board scope from the visible reset countdown, a durable `DailyQuestDispatchLedgerStore` receipt marked `DISPATCHED` before the tap, and an exact +5 daily-points UI delta before the receipt can become `VERIFIED`. Ambiguous results become `UNCERTAIN` and block replay for the same quest in the same board scope. Only recognized non-premium quest operation families are eligible; claims are skipped at 146–150 daily points. `daily_claims_dispatched` and `daily_claims_confirmed` are separate; the legacy `daily_claims_completed` field now means UI-confirmed, not merely tapped.
 
-CI run #754 (run ID `47039674093`) passed on exact application-code head `2d054fe475faea47cd3fc7178ba41e770f4288bc`: Android unit tests, debug APK assembly/upload, and Edge validation passed. Artifact `psurvival-worker-debug-apk` (ID `15686598016`, SHA-256 `c472ddf0fb0d2fe32499a6f8e4184454f8f62a8826403fbd32cfa6fe2da01d5d`) is a CI debug build only. The instrumentation has not been installed or exercised on the live Worker, so runtime trace behavior is not yet verified.
+CI run #792 (run ID `47043095043`) passed on exact head `53844978f529f20a4ed97cb3fd10307d2daeb6c2`: Android unit tests, debug APK assembly/upload, Edge validation, Python syntax checks, and unauthenticated endpoint rejection passed. Artifact `psurvival-worker-debug-apk` (ID `15688827376`, SHA-256 `579e0f79a17bff43c358368ad5269e3378011952d5750525a3b673d1a0224a44`) is a CI debug build only. It has not been installed or exercised on the live Worker; runtime trace behavior remains unverified.
 
 ## Passive device observer
 
@@ -64,9 +66,9 @@ Run from the paired Debian ADB host:
 python3 scripts/pns-network-sampler.py --serial b1c59069 --adb-port 5038 --duration 90 --interval 1 --output /tmp/pns-network-samples.jsonl
 ```
 
-The sampler records one-second TCP socket metadata for the game and Worker UIDs, package versions, foreground activity, UTC timestamps, and monotonic timestamps. It does not capture packets or payloads and does not change device state.
+The sampler records one-second TCP socket metadata for the game and Worker UIDs, package versions, foreground activity, host UTC/monotonic timestamps, device wall-clock milliseconds, and device `/proc/uptime`. It does not capture packets or payloads and does not change device state. A five-sample test produced game UID 10321 and Worker UID 10337 records; the device wall clock was approximately 0.9 seconds ahead of the Debian host clock during that sample.
 
-Join the Worker step trace to the sampler by UTC/monotonic timestamps. Keep the game UID's sockets separate from the Worker UID's Supabase API traffic. Analytics SDK requests (for example AppsFlyer) must be classified separately from game-service traffic.
+Align Worker `started_at_ms` with `device_wall_clock_ms`; align Worker `started_elapsed_ms` approximately with `device_uptime_seconds × 1000`. The host `monotonic_ns` is only for ordering samples on the Debian host and must not be compared directly with Android `elapsedRealtime`. Keep the game UID's sockets separate from the Worker UID's API traffic. Analytics SDK requests (for example AppsFlyer) must be classified separately from game-service traffic.
 
 ## First observed failure as a regression case
 
@@ -79,6 +81,8 @@ Production task `ed537545-14a2-4b9c-bbe3-38958287f3b8` on 2026-12-03:
 - It did not reach the quest-tab taps or `daily_quest_claims` step. No claim, reward, upgrade, resource spend, or other game-state mutation was recorded.
 
 The bounded startup wait policy addresses this specific failure mode without turning unknown screens into actionable targets.
+
+Retrospective production history contains 14 tasks: 5 succeeded and 9 failed. Task `71bee06e-8700-4ea9-98d2-8878b84e197b` reported one daily reward claim, but its stored five-snapshot evidence retained only early navigation frames and omitted the post-claim screen. The old counter therefore represented a tap dispatch, not a verified reward. The new claim receipt and snapshot-selection logic address this evidence gap. No new task has been enqueued during this research pass; the production queue has no queued or claimed tasks.
 
 ## Evidence confidence
 
