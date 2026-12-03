@@ -425,9 +425,9 @@ class WorkerAccessibilityService : AccessibilityService() {
 
 
     /**
-     * Performs only uniquely identified free quest claims. Every iteration re-captures
-     * the live game screen; uncertainty, premium context, or ambiguous targets stop
-     * the loop without tapping. The claim count is hard-capped by the reviewed preset.
+     * Performs only uniquely identified free quest claims. A tap is a dispatch, not a
+     * completed claim: the visible daily-points counter must increase by exactly five
+     * before another tap is allowed. Uncertainty or premium context stops the loop.
      */
     private fun executeDailyQuestClaims(maxClaims: Int, token: String?) {
         requireSelectedGameForeground()
@@ -560,6 +560,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             dailyQuestClaimsDispatched++
             val receipt = JSONObject()
                 .put("claim_index", dailyQuestClaimsDispatched)
+                .put("attempt_index", claimIndex + 1)
                 .put("target_progress", targetProgressText ?: JSONObject.NULL)
                 .put("target_x_px", x.toDouble())
                 .put("target_y_px", y.toDouble())
