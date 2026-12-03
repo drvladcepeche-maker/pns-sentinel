@@ -66,17 +66,10 @@ def main():
             wall = dt.datetime.now(dt.timezone.utc)
             mono_ns = time.monotonic_ns()
             socket_text = adb(["shell", "ss", "-tnpe"], args.adb_port, args.serial)
-            device_clock_text = adb(
-                ["shell", "sh", "-c", "date -u +%s.%N; cat /proc/uptime"],
-                args.adb_port,
-                args.serial,
-            ).splitlines()
-            device_wall_clock_ms = int(float(device_clock_text[0].strip()) * 1000) if device_clock_text else None
-            device_uptime_seconds = (
-                float(device_clock_text[1].split()[0])
-                if len(device_clock_text) > 1 and device_clock_text[1].split()
-                else None
-            )
+            device_clock_text = adb(["shell", "date", "-u", "+%s.%N"], args.adb_port, args.serial)
+            uptime_text = adb(["shell", "cat", "/proc/uptime"], args.adb_port, args.serial)
+            device_wall_clock_ms = int(float(device_clock_text.strip()) * 1000)
+            device_uptime_seconds = float(uptime_text.split()[0])
             socket_lines = []
             for line in socket_text.splitlines():
                 match = re.search(r"\buid[:=](\d+)", line)
