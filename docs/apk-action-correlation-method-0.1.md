@@ -52,7 +52,7 @@ The feature branch now adds:
 
 - `GameStartupWaitPolicy`: an unknown/loading screen is treated as transient for up to 45 seconds. The Worker waits without tapping. It may press Back only once after positively classifying the known quests screen. Other known screens remain blocked.
 - `WorkerStepTrace`: records per-step index/type/class, wall-clock and monotonic start/end times, duration, outcome, and a narrow allowlist of safe target identifiers. Arbitrary OCR text, chat text, form contents, and raw step payloads are not copied into the trace.
-- Successful task results include `worker_step_trace`; failed tasks attach the partial trace as `worker_step_trace` evidence.
+- Successful task results include `worker_step_trace`. Failed tasks attach the partial trace inside the backend's existing `worker_diagnostic` evidence type with payload kind `worker_step_trace`, preserving the API evidence allowlist and five-item limit. When the trace is present, the Worker reserves one evidence slot for it and includes at most four UI snapshots.
 
 CI run #754 (run ID `47039674093`) passed on exact application-code head `2d054fe475faea47cd3fc7178ba41e770f4288bc`: Android unit tests, debug APK assembly/upload, and Edge validation passed. Artifact `psurvival-worker-debug-apk` (ID `15686598016`, SHA-256 `c472ddf0fb0d2fe32499a6f8e4184454f8f62a8826403fbd32cfa6fe2da01d5d`) is a CI debug build only. The instrumentation has not been installed or exercised on the live Worker, so runtime trace behavior is not yet verified.
 
