@@ -26,11 +26,15 @@ internal object DailyQuestClaimVerifier {
             ?.takeIf { it in 0..150 }
     }
 
+    fun hasDailyPointsLabel(ocrText: String): Boolean {
+        val normalized = ocrText.lowercase(Locale.ROOT).replace('ё', 'е')
+        return Regex("""пункты\\s+за\\s+суточные\\s+квесты""").containsMatchIn(normalized)
+    }
+
     fun verify(screenCategory: String, ocrText: String, pointsBefore: Int): Verification {
         if (pointsBefore !in 0..145) return Verification("points_before_out_of_range")
         if (screenCategory != "quests") return Verification("post_claim_screen_not_quests")
-        val normalized = ocrText.lowercase(Locale.ROOT).replace('ё', 'е')
-        if (!normalized.contains("пункты за суточные квесты")) {
+        if (!hasDailyPointsLabel(ocrText)) {
             return Verification("post_claim_daily_tab_not_confirmed")
         }
         val pointsAfter = parseDailyPoints(ocrText)
