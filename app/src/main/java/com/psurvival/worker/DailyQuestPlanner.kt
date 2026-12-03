@@ -192,7 +192,7 @@ internal object DailyQuestPlanner {
      * the same claim after the points counter changes.
      */
     fun stableQuestReceiptId(row: QuestRow): String {
-        val identityMaterial = normalize(row.title) + "|" + row.required
+        val identityMaterial = (row.catalogId?.let { "catalog:$it" } ?: normalize(row.title)) + "|" + row.required
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(identityMaterial.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
