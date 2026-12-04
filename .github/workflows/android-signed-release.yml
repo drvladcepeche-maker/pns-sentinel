@@ -10,6 +10,7 @@ on:
       - integration/migrated-worker-ocr-parity
       - release/worker-1.0.6-quests
       - integration/pns-orchestrator-daily-quests-1.0.10
+      - feature/pns-installed-apk-network-observer
     tags:
       - "android-v*"
 
