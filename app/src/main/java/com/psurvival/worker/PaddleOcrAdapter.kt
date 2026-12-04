@@ -127,9 +127,9 @@ internal class PaddleOcrAdapter(context: Context) {
             PaddleOCR.create(
                 context = appContext,
                 config = PaddleOCRConfig(
-                    detLimitSideLen = 64,
-                    detLimitType = "min",
-                    detMaxSideLimit = 4000,
+                    detLimitSideLen = 1600,
+                    detLimitType = "max",
+                    detMaxSideLimit = 1920,
                     recBatchSize = 1,
                 ),
                 engineConfig = EngineConfig(numThreads = threads),
