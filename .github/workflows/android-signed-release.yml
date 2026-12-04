@@ -1,15 +1,19 @@
-name: Signed Android worker APK
+name: PNS Sentinel signed Android Worker APK
 
 on:
   workflow_dispatch:
   pull_request:
     branches:
-      - feat/pns-survival-orchestrator-core-0.1
+      - feat/pns-sentinel-core-0.1
+      - feature/pns-installed-apk-network-observer
+      - feat/pns-sentinel-psurvival-schema-0.1
+      - integration/pns-sentinel-daily-quests-1.0.10
   push:
     branches:
       - integration/migrated-worker-ocr-parity
       - release/worker-1.0.6-quests
-      - integration/pns-orchestrator-daily-quests-1.0.10
+      - integration/pns-sentinel-daily-quests-1.0.10
+      - rename/pns-sentinel
       - feature/pns-installed-apk-network-observer
     tags:
       - "android-v*"
@@ -77,7 +81,7 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: psurvival-worker-signed-apk
+          name: pns-sentinel-worker-signed-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

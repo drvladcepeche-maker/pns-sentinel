@@ -1,6 +1,18 @@
 # Android APK installation runbook
 
-Status: canonical procedure for installing/updating the PnS Worker on the Redmi 10C.
+## Current verified installation — 2026-12-04
+
+- Device: Redmi 10C (`b1c59069`).
+- Package: `com.psurvival.worker.migrated` (package ID intentionally unchanged for in-place upgrades).
+- Installed version: `1.0.13-pns-sentinel`, `versionCode=14`.
+- APK staging path on Android: `/data/local/tmp/pns-worker-install/`.
+- Installation used `adb install -r`; app data was retained.
+- AccessibilityService is enabled and bound; `Crashed services` is empty.
+- Server heartbeat reports the same app version on the existing Worker ID.
+- A read-only `observe_screen` smoke task succeeded with 3 steps and 0 daily claims.
+
+
+Status: canonical procedure for installing/updating the PNS Sentinel Worker on the Redmi 10C.
 
 ## Required method: stage through Android temporary directory
 
@@ -44,7 +56,7 @@ adb -s "$SERIAL" shell rm -rf "$STAGE"
 
 ## Acceptance record
 
-Record the following for each update: Git commit, Actions run and artifact ID, APK filename, package name, version name/code, local SHA-256, device SHA-256, `pm install` result, installed package/version verification, and whether Accessibility remains enabled/bound. Pairing codes must be generated only after installation and app readiness; the current PnS one-time code expires after five minutes.
+Record the following for each update: Git commit, Actions run and artifact ID, APK filename, package name, version name/code, local SHA-256, device SHA-256, `pm install` result, installed package/version verification, and whether Accessibility remains enabled/bound. Pairing codes must be generated only after installation and app readiness; the current PNS Sentinel one-time code expires after five minutes.
 
 
 ## Debian Desktop Commander ADB server

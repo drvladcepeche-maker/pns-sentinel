@@ -1,8 +1,8 @@
-# PnS live-state worker architecture
+# PNS Sentinel live-state Worker architecture
 
 ## Objective
 
-Move from a mostly pre-authored sequence of UI steps to a bounded observe-decide-act-verify controller. The Android Worker remains the only component that touches the game UI. The Orchestrator authorizes a named scenario and its limits; it does not send arbitrary coordinates or unrestricted scripts.
+Move from a mostly pre-authored sequence of UI steps to a bounded observe-decide-act-verify controller. The Android Worker remains the only component that touches the game UI. PNS Sentinel authorizes a named scenario and its limits; it does not send arbitrary coordinates or unrestricted scripts.
 
 ## Runtime boundary
 
@@ -31,7 +31,7 @@ These are static strings and packaged resources, not proof that any endpoint is 
 3. **Decide** — a pure policy engine evaluates the state, scenario allowlist, freshness, confidence, duplicate guard, action budget and time budget.
 4. **Act** — a narrow Android adapter dispatches only an approved action type after rechecking the foreground package and target bounds.
 5. **Verify** — capture a new observation. A tap is not success. Count an action only when the expected state transition is independently observed.
-6. **Report** — send bounded structured evidence and the reason for continuing/stopping to the Orchestrator. Keep credentials and raw account data out of evidence.
+6. **Report** — send bounded structured evidence and the reason for continuing/stopping to PNS Sentinel. Keep credentials and raw account data out of evidence.
 
 ## Safety invariants
 
@@ -76,7 +76,7 @@ This policy gate is now wired into `WorkerAccessibilityService.executeDailyQuest
 
 ### Stage D — validation and rollout
 - Add deterministic fixture tests from real, redacted game screens.
-- Run Android unit tests, type checks, signed APK build and existing PnS regression suite.
+- Run Android unit tests, type checks, signed APK build and existing PNS Sentinel regression suite.
 - Run observation-only mode first and compare classifications with live UI without tapping.
 - Enable the single approved free-claim action only after observation parity and transition verification pass.
 - Keep PR #41 and its installed 1.0.10 APK unchanged; this work is isolated on `feature/pns-live-state-engine`.
@@ -141,7 +141,7 @@ These findings materially improve the static map of game features and candidate 
 GitHub Actions run #883 (run ID `47268495637`) completed successfully on exact source head `e92dfe82ea5f63d984859838b0c88dc6c7e1630e`:
 
 - `validate`: success.
-- `PnS isolated Supabase integration`: success.
+- `PNS Sentinel isolated Supabase integration`: success.
 - `android-build`: unit tests and debug APK build succeeded; artifact upload succeeded.
 - `deployed-smoke`: skipped by workflow condition; no deployed smoke is claimed.
 

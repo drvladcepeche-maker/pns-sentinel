@@ -47,11 +47,11 @@ class MainActivity : Activity() {
             setPadding(32, 28, 32, 28)
         }
         root.addView(TextView(this).apply {
-            text = "P&S Worker"
+            text = "PNS Sentinel Worker"
             textSize = 24f
         })
         root.addView(TextView(this).apply {
-            text = "Введи одноразовый код сопряжения, выданный PnS Orchestrator. Токен устройства будет получен автоматически и сохранён локально."
+            text = "Введи одноразовый код сопряжения, выданный PNS Sentinel. Токен устройства будет получен автоматически и сохранён локально."
             textSize = 14f
         })
         pairingCode = EditText(this).apply {
@@ -61,8 +61,8 @@ class MainActivity : Activity() {
         }
         root.addView(pairingCode, matchWidth())
         root.addView(Button(this).apply {
-            text = "Сопрячь устройство с Orchestrator"
-            setOnClickListener { pairWithOrchestrator() }
+            text = "Сопрячь устройство с PNS Sentinel"
+            setOnClickListener { pairWithSentinel() }
         }, matchWidth())
         workerInfo = TextView(this).apply {
             val savedId = prefs.getString("worker_id", "").orEmpty()
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 val json = prefs.getString("recorded_game_steps", "[]").orEmpty()
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("P&S Worker recorded scenario", json))
+                clipboard.setPrimaryClip(ClipData.newPlainText("PNS Sentinel Worker recorded scenario", json))
                 status.text = "JSON сценария скопирован. Его можно передать боту как daily_steps после проверки."
                 refreshRecordedSteps()
             }
@@ -187,7 +187,7 @@ class MainActivity : Activity() {
                 } else {
                     val command = "/set daily_steps $json"
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("P&S Worker Telegram command", command))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("PNS Sentinel Worker Telegram command", command))
                     status.text = "Команда /set daily_steps скопирована. Проверь сценарий перед отправкой боту."
                 }
             }
@@ -252,7 +252,7 @@ class MainActivity : Activity() {
         setContentView(scrollView)
     }
 
-    private fun pairWithOrchestrator() {
+    private fun pairWithSentinel() {
         val code = pairingCode.text.toString().trim()
         if (!Regex("^pnsp_[0-9a-f]{24}$").matches(code)) {
             status.text = "Код должен иметь формат pnsp_ и 24 шестнадцатеричных символа."

@@ -182,12 +182,13 @@ export const createPnsWorkerHandler = async (req: Request) => {
           !isRecord(body.capabilities) ||
           new TextEncoder().encode(JSON.stringify(body.capabilities)).length > 4096
         ) {
-          return json({ ok: false, error: "invalid_capabilities" }, 400);
+          return json({ ok: false, error: "invalid_worker_capabilities" }, 400);
         }
         capabilities = body.capabilities;
       }
       const ok = await rpc<boolean>("pns_heartbeat_worker", {
         p_worker_id: worker.worker_id,
+        p_capabilities: capabilities ?? null,
       });
       if (!ok) return json({ ok: false, error: "worker_disabled" }, 403);
 

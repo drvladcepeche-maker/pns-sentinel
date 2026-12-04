@@ -27,7 +27,7 @@ function requestFor(scenarioName: PnsScenarioName) {
   };
 }
 
-Deno.test("every reviewed scenario produces a valid PnS task contract", () => {
+Deno.test("every reviewed scenario produces a valid PNS Sentinel task contract", () => {
   for (const name of listScenarioNames() as PnsScenarioName[]) {
     const result = validatePnsTaskCreate(requestFor(name));
     assertEquals(result.ok, true, name);
