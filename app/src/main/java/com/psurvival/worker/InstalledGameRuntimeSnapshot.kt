@@ -61,7 +61,7 @@ internal object InstalledGameRuntimeSnapshot {
         val rx = TrafficStats.getUidRxBytes(uid).takeIf { it >= 0L }
         val tx = TrafficStats.getUidTxBytes(uid).takeIf { it >= 0L }
         val inventory = JSONArray()
-        files.forEach(inventory::put)
+        files.forEach { inventory.put(it) }
         return JSONObject()
             .put("package", packageName).put("uid", uid)
             .put("version_name", packageInfo.versionName ?: "")
