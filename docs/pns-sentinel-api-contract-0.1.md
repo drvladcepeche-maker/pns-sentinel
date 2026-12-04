@@ -1,14 +1,16 @@
 ---
-title: PnS Survival Orchestrator API Contract 0.1
+title: PNS Sentinel API Contract 0.1
 status: draft
 scope: Puzzles & Survival only
 ---
 
-# PnS Survival Orchestrator API Contract 0.1
+# PNS Sentinel API Contract 0.1
+
+> Naming update (2026-12-04): PnS Orchestrator is now PNS Sentinel. The former `/functions/v1/pns-orchestrator` URL remains a backward-compatible alias; new clients must use `/functions/v1/pns-sentinel`.
 
 ## 1. Boundaries
 
-The PnS task API and PnS Worker API are project-owned endpoints. They must not
+The PNS Sentinel task API and PnS Worker API are project-owned endpoints. They must not
 call or depend on Telegram, Osiris Orchestrator, its APIs, identities, queues,
 credentials, databases, schedulers or runtimes.
 
@@ -22,7 +24,7 @@ rejected.
 
 ## 2. Operator API (target)
 
-Endpoint: POST /functions/v1/pns-orchestrator Authentication: Supabase Auth JWT;
+Endpoint: POST /functions/v1/pns-sentinel Authentication: Supabase Auth JWT;
 verify_jwt=true. A verified JWT must resolve to an active row in pns_owners.
 Exact first-owner enrollment remains a setup gate; do not allow anonymous
 first-user bootstrap.
@@ -30,7 +32,7 @@ first-user bootstrap.
 Actions:
 
 - create_task: validate and enqueue one reviewed task.
-- get_task: read one task owned by the authenticated PnS owner.
+- get_task: read one task owned by the authenticated PNS Sentinel owner.
 - list_tasks: return bounded owner-scoped task history.
 - cancel_task: cancel only a not-yet-leased task; a running task cannot be
   force-stopped by this endpoint.
