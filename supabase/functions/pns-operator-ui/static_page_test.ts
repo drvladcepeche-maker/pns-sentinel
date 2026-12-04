@@ -50,7 +50,7 @@ Deno.test("browser app uses CORS endpoints and does not persist tokens or pairin
     "Auth endpoint missing",
   );
   assert(
-    app.includes('CONFIG.supabaseUrl + "/functions/v1/pns-orchestrator"'),
+    app.includes('CONFIG.supabaseUrl + "/functions/v1/pns-sentinel"'),
     "operator API endpoint missing",
   );
   assert(
