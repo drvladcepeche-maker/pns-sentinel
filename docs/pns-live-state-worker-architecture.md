@@ -10,6 +10,20 @@ The game package observed on Redmi 10C is `com.global.ztmslg`, version `7.0.301`
 
 An APK is a static package, not a live state feed. It can supply static metadata, resources, localization strings and UI clues. Runtime state must be observed while the game is running. The initial implementation will use Android Accessibility events, the Accessibility window tree where available, and on-device screenshots/OCR. It will not patch the game APK, inject code into the game process, read private process memory, or intercept/decrypt game network traffic.
 
+## APK static findings
+
+The bounded static inspection completed against the installed package copies:
+
+- `base.apk`: 49,000,987 bytes; 1,264 ZIP entries.
+- `split_config.arm64_v8a.apk`: 38,536,597 bytes; 19 ZIP entries.
+- `split_abPack1.apk`: 486,884,662 bytes; 1,400 ZIP entries. Its ZIP central directory was indexed without loading the whole asset pack; seven small audio/config metadata files totalling about 1.71 MB were selectively extracted.
+- The base package contains `assets/bin/Data/Managed/Metadata/global-metadata.dat`, Unity data files (`globalgamemanagers`, `level0`, `sharedassets0.assets`) and four DEX files.
+- The ARM64 split contains `libil2cpp.so`, `libunity.so`, `libmain.so` and other native libraries. Together with `global-metadata.dat`, this confirms a Unity IL2CPP client.
+- The asset pack consists predominantly of hashed `assets/ABAsset/*.assetbundles` resources.
+- Static strings include `puzzles-config.37games.com`, `games-3bad3.firebaseio.com`, and `logcenter.octlib.com`, plus generic SDK endpoints/templates and markers for UnityWebRequest, protobuf, WebSocket, MQTT, Retrofit/OkHttp, Firebase and AppsFlyer.
+
+These are static strings and packaged resources, not proof that any endpoint is active or a supported game API. The current APK inventory does not expose a stable, documented local runtime-state API. The first controller will therefore continue to use the live UI observation path; Unity asset extraction may improve screen/asset recognition, but will not be treated as an authoritative source of changing account/game state.
+
 ## Target control loop
 
 1. **Observe** — capture a timestamped observation for the exact selected package. Include screen classification, visible non-editable labels, OCR text/word bounds, and a stable observation fingerprint.
@@ -69,4 +83,4 @@ This policy gate is now wired into `WorkerAccessibilityService.executeDailyQuest
 
 ## Known limitation
 
-The current Debian Desktop Commander connection timed out during the full APK inventory command after the package pull. The APK copies exist on the research host, but manifest/resource/native-library findings and all split-file checksums remain pending. No game APK analysis result is claimed beyond the package metadata reported by Android Package Manager and the successful base APK pull.
+The current Debian Desktop Commander connection timed out during the full APK inventory command after the package pull. The APK copies and bounded static report exist on the research host. The Unity IL2CPP layout, native libraries and asset-pack inventory are confirmed; full binary asset-bundle decoding, detailed manifest parsing and all split-file checksums remain pending. No game APK analysis result is claimed beyond the package metadata reported by Android Package Manager and the successful base APK pull.
