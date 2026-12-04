@@ -19,7 +19,9 @@ function requestFor(scenarioName: PnsScenarioName) {
       schema_version: 1,
       game_package: gamePackage,
       scenario_name: scenarioName,
-      safety_class: "read_only",
+      safety_class: scenarioName === "daily_quests"
+        ? "bounded_claims"
+        : "read_only",
       steps,
     },
   };
@@ -39,6 +41,38 @@ Deno.test("quests task uses the actual in-game menu selector", () => {
     text: "Квесты",
   });
   assertEquals(validatePnsTaskCreate(request).ok, true);
+});
+
+Deno.test("daily quests is the only bounded-claims scenario and has a fixed claim cap", () => {
+  const request = requestFor("daily_quests");
+  assertEquals(request.payload.safety_class, "bounded_claims");
+  assertEquals(request.payload.steps[6], {
+    type: "tap_ocr_word",
+    text: "Суточный",
+  });
+  assertEquals(request.payload.steps[9], {
+    type: "daily_quest_claims",
+    max_claims: 5,
+  });
+  assertEquals(validatePnsTaskCreate(request).ok, true);
+  request.payload.safety_class = "read_only" as never;
+  assertEquals(validatePnsTaskCreate(request).ok, false);
+  request.payload.safety_class = "bounded_claims";
+  request.payload.steps[9] = { type: "daily_quest_claims", max_claims: 50 };
+  assertEquals(validatePnsTaskCreate(request).ok, false);
+});
+
+Deno.test("bounded claims cannot be assigned to read-only scenarios", () => {
+  const request = requestFor("city_check");
+  request.payload.safety_class = "bounded_claims" as never;
+  const result = validatePnsTaskCreate(request);
+  assertEquals(result.ok, false);
+  if (!result.ok) {
+    assertEquals(
+      result.errors.some((error) => error.code === "safety_class_not_allowed"),
+      true,
+    );
+  }
 });
 
 Deno.test("unknown task types fail closed", () => {
@@ -161,3 +195,5 @@ Deno.test("oversized requests are rejected", () => {
     );
   }
 });
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
