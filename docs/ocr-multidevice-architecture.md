@@ -19,11 +19,11 @@ These are pipeline and architecture limitations, not just a missing keyword.
 
 ## Repository research
 
-### Selected OCR direction: PaddleOCR PP-OCRv5 + ncnn
+### Selected OCR direction: PaddleOCR PP-OCRv5 + ONNX Runtime Android (official Paddle SDK)
 
 - [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) provides a mobile text-detection and text-recognition pipeline. PP-OCRv5 has dedicated Cyrillic recognition models; the East-Slavic model supports Russian, Belarusian, Ukrainian and English.
-- [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5) demonstrates Android deployment of PP-OCRv5 with ncnn and OpenCV. Its model conversion instructions use dynamic input shapes, so the detector is not tied to one fixed screenshot size.
-- [equationl/paddleocr4android](https://github.com/equationl/paddleocr4android) documents an Android ncnn wrapper and support for arm64-v8a, armeabi-v7a, x86 and x86_64. Its Ncnn implementation exposes Bitmap recognition, text boxes and confidence. Its default character dictionary is not sufficient by itself for our Cyrillic model.
+- [PaddleOCR official Android deployment](https://github.com/PaddlePaddle/PaddleOCR/tree/5cf92330404ea5860077b488557bdce2268e980e/deploy/ppocr-android) provides an SDK/demo split, ONNX Runtime Android 1.21.1, OpenCV 4.5.3, CPU inference, bitmap input, text confidence, quadrilateral boxes, and stage timings. It documents PP-OCRv5 mobile ONNX detection/recognition models and minSdk 26. This is now the preferred Android integration base.
+- [nihui/ncnn-android-ppocrv5](https://github.com/nihui/ncnn-android-ppocrv5) and [equationl/paddleocr4android](https://github.com/equationl/paddleocr4android) remain alternative Android deployment references, but ncnn is no longer the selected first integration path because the official PaddleOCR Android SDK already supplies an ONNX Runtime-based Kotlin pipeline.
 - [MistAsh/ncnn-android-ppocrv5-ru-fuzzy](https://github.com/MistAsh/ncnn-android-ppocrv5-ru-fuzzy) is a useful proof-of-concept: it replaces the default recognizer with a Cyrillic PP-OCRv5 model and applies fuzzy text matching. It has no top-level license file, so do not copy its project code or assets into PNS Sentinel without separately establishing reuse rights. Use the official PaddleOCR model and the BSD-licensed upstream ncnn sample as the implementation sources instead.
 - [MaaFramework](https://github.com/MaaXYZ/MaaFramework) demonstrates a mature image-based automation architecture: recognition coordinates are scaled back to the raw screenshot coordinate space; it supports multiple screenshot methods and warns against lossy JPEG capture for image matching. Adopt these design principles, not the entire framework.
 - [FIRERPA/LAMDA](https://github.com/firerpa/lamda) demonstrates combining accessibility selectors, OCR and image matching for custom-drawn game UI, but its deployment assumptions include root and its server components are not suitable for this unrooted, self-contained Worker.
@@ -67,11 +67,46 @@ No release is approved until all gates pass:
 
 ## Migration order
 
-1. Build a pinned PP-OCRv5 East-Slavic model conversion pipeline (Paddle model -> ONNX -> ncnn) and record source/model checksums and licenses.
-2. Add the ncnn Android inference adapter with CPU-only baseline and normalized quadrilateral output.
+1. Build a pinned PP-OCRv5 model preparation pipeline: official mobile detector ONNX + official East-Slavic Paddle inference recognizer exported to ONNX; validate model I/O, dictionary alignment, licenses and SHA-256 checksums.
+2. Integrate the official PaddleOCR Android SDK components with ONNX Runtime Android and OpenCV; retain CPU-only baseline and normalized quadrilateral output.
 3. Add preprocessing/geometry tests and the phrase-level classifier.
 4. Run the screenshot corpus offline in CI before installing anything.
 5. Install the signed APK in-place on Redmi 10C using the established `/data/local/tmp` + `adb install -r` procedure; preserve app data and Worker ID.
 6. Only after Redmi 10C passes, validate the same APK on the five additional devices.
 
 Do not merge to `main` or change Orchestrator/shared infrastructure as part of this work.
+
+
+## Research update — official Android SDK selected
+
+The initial ncnn preference has been superseded after inspecting PaddleOCR's current official Android deployment implementation at upstream commit `5cf92330404ea5860077b488557bdce2268e980e`.
+
+The official Android SDK uses:
+- ONNX Runtime Android 1.21.1;
+- OpenCV 4.5.3;
+- Android minSdk 26 / Java 17;
+- bitmap or image-byte input;
+- detected quadrilateral boxes, recognized text and per-line confidence;
+- detection/recognition timings and explicit release lifecycle;
+- a reusable SDK module separate from its demo app.
+
+This better matches the existing Kotlin Android Worker than introducing a new JNI/ncnn bridge. It also avoids copying an unlicensed third-party Cyrillic proof-of-concept.
+
+### Model compatibility decision
+
+- Detection: official `PP-OCRv5_mobile_det` ONNX model.
+- Recognition: official `eslav_PP-OCRv5_mobile_rec` model, configured with its matching `ppocrv5_eslav_dict.txt` character dictionary and exported to ONNX if no official ONNX artifact is published.
+- The East-Slavic model configuration defines a 48x320 recognition input and maximum text length 25. The model and dictionary must be treated as one indivisible versioned pair.
+- Do not substitute the generic Latin/English PP-OCRv5 recognizer for Russian UI.
+- The official Android SDK's generic recognizer path must be verified against the East-Slavic model output head and dictionary before adoption; successful model loading alone is not sufficient.
+
+### C1 additional exit evidence
+
+Before C1 is marked complete:
+1. Obtain the official detector and East-Slavic recognizer inference packages from the Paddle model repository.
+2. Verify model archive contents and upstream SHA-256 values; if upstream does not publish hashes, calculate and pin our own.
+3. Export the East-Slavic recognizer to ONNX using pinned Paddle/Paddle2ONNX versions.
+4. Validate ONNX input/output names, shapes, dtype, and output dimension against the exact East-Slavic dictionary length.
+5. Run a host-side smoke test on representative Russian text crops and confirm decoded Cyrillic output.
+6. Record licenses for model files, PaddleOCR SDK source, ONNX Runtime and OpenCV.
+7. Only then begin Android integration (C2).
