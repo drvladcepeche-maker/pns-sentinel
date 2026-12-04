@@ -7,6 +7,7 @@ export const PNS_TASK_TYPE_BY_SCENARIO = {
   city_check: "observe_city",
   screen_snapshot: "observe_screen",
   quests_overview: "inspect_quests",
+  daily_quests: "execute_daily_quests",
   events_overview: "inspect_events",
   heroes_overview: "inspect_heroes",
   world_map_overview: "inspect_world_map",
@@ -24,7 +25,7 @@ export type PnsTaskCreateRequest = {
     schema_version: typeof PNS_TASK_SCHEMA_VERSION;
     game_package: string;
     scenario_name: PnsScenarioName;
-    safety_class: "read_only";
+    safety_class: "read_only" | "bounded_claims";
     steps: ScenarioStep[];
   };
 };
@@ -170,10 +171,13 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       "game_package must be a valid Android package name.",
     );
   }
-  if (payload.safety_class !== "read_only") {
+  const expectedSafety = payload.scenario_name === "daily_quests"
+    ? "bounded_claims"
+    : "read_only";
+  if (payload.safety_class !== expectedSafety) {
     fail(
       "safety_class_not_allowed",
-      "PnS Orchestrator v1 accepts read-only tasks only.",
+      "Safety class does not match the reviewed scenario.",
     );
   }
 
@@ -218,3 +222,5 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
     value: input as unknown as PnsTaskCreateRequest,
   };
 }
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
