@@ -338,7 +338,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                     .put("result", result)
                     .put("evidence", evidence),
             )
-            if (!pendingTelemetryRaw.isNullOrBlank() &&
+            if (result.optBoolean("runtime_telemetry_included") &&
+                !pendingTelemetryRaw.isNullOrBlank() &&
                 monitorPrefs.getString("pending_telemetry", null) == pendingTelemetryRaw) {
                 monitorPrefs.edit().remove("pending_telemetry").apply()
             }
