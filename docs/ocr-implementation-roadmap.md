@@ -76,7 +76,8 @@ At every checkpoint:
 ## Current state
 
 - C0: approved research baseline; architecture and staged checkpoint plan committed.
-- C1: official PaddleOCR Android SDK inspected; ONNX Runtime selected over ncnn for first integration. Model acquisition/export and Cyrillic dictionary validation remain pending.
-- C2–C7: pending implementation/validation.
+- C1: official PaddleOCR Android SDK inspected; ONNX Runtime selected over ncnn. Official detector and East-Slavic ONNX recognizer downloaded from immutable Hugging Face revisions; detector, recognizer, YAML config and source dictionary SHA-256 values pinned. The recognizer YAML and source dictionary both contain 517 entries. See `ocr-model-provenance.md`. Host-side ONNX inference smoke test remains pending.
+- C2: official SDK Kotlin sources vendored; ONNX Runtime/OpenCV/coroutines dependencies and CPU inference adapter added. Debug and signed release CI builds are currently validating integration; physical Redmi 10C inference remains pending.
+- C3–C7: pending implementation/validation.
 - Physical device scope: Redmi 10C only.
 - Five additional devices: explicitly deferred until C6 passes.
