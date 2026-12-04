@@ -10,14 +10,14 @@ scope: Puzzles & Survival only
 
 ## 1. Boundaries
 
-The PNS Sentinel task API and PnS Worker API are project-owned endpoints. They must not
+The PNS Sentinel task API and PNS Sentinel Worker API are project-owned endpoints. They must not
 call or depend on Telegram, Osiris Orchestrator, its APIs, identities, queues,
 credentials, databases, schedulers or runtimes.
 
 Telegram is a legacy presentation adapter only. The canonical scenario catalog
 now lives in supabase/functions/_shared/pns/scenarios.ts; Telegram's old
-scenarios.ts path is a compatibility re-export. New PnS components import the
-shared PnS domain module directly, never from telegram-bot.
+scenarios.ts path is a compatibility re-export. New PNS Sentinel components import the
+shared PNS Sentinel domain module directly, never from telegram-bot.
 
 All v1 tasks are read-only. Arbitrary/custom steps and state-changing tasks are
 rejected.
@@ -87,7 +87,7 @@ returns the existing task; conflicting payload under the same key returns 409.
 Endpoint: POST /functions/v1/pns-worker Authentication: Authorization: Bearer
 pnsw_<random-secret>; verify_jwt=false because device tokens are not Supabase
 user JWTs. The server hashes the token with SHA-256 and compares only against an
-enabled PnS Worker record. Raw token values are never stored or logged.
+enabled PNS Sentinel Worker record. Raw token values are never stored or logged.
 
 Actions:
 
@@ -236,10 +236,10 @@ Implemented in the local core feature branch (not deployed):
   compatibility re-export.
 - Strict task-create contract validator accepts only canonical read-only
   presets.
-- PnS operator Edge Function: Auth JWT verification through Supabase Auth,
+- PNS Sentinel operator Edge Function: Auth JWT verification through Supabase Auth,
   active-owner lookup, create/get/list/cancel tasks, issue one-time pairing
   codes and revoke owner-scoped Workers.
-- PnS Worker Edge Function: one-time pairing enrollment, SHA-256 token-hash
+- PNS Sentinel Worker Edge Function: one-time pairing enrollment, SHA-256 token-hash
   lookup, heartbeat, claim, lease heartbeat, atomic progress event,
   complete/fail reporting and bounded evidence metadata.
 - Shared Edge runtime helpers: bounded streaming JSON body reader, cryptographic
