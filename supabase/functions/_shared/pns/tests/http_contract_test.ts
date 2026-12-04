@@ -188,9 +188,10 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
       null,
     );
 
-    const legacyHealth = await legacyOperatorModule.createPnsOrchestratorHandler(
-      new Request("http://127.0.0.1/legacy-health"),
-    );
+    const legacyHealth = await legacyOperatorModule
+      .createPnsOrchestratorHandler(
+        new Request("http://127.0.0.1/legacy-health"),
+      );
     assertEquals(legacyHealth.status, 200);
     assertEquals(await legacyHealth.json(), {
       ok: true,
@@ -329,7 +330,10 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
         "content-type": "application/json",
         authorization: `Bearer ${WORKER_TOKEN}`,
       },
-      body: JSON.stringify({ action: "heartbeat", capabilities: reportedCapabilities }),
+      body: JSON.stringify({
+        action: "heartbeat",
+        capabilities: reportedCapabilities,
+      }),
     });
     assertEquals(workerHeartbeat.status, 200);
     assertEquals((await workerHeartbeat.json()).ok, true);
@@ -432,7 +436,6 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
       false,
       "The raw Worker token must not be sent to the database.",
     );
-
   } finally {
     await workerServer?.shutdown();
     await operatorServer?.shutdown();
