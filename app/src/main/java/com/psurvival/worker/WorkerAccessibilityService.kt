@@ -784,16 +784,19 @@ class WorkerAccessibilityService : AccessibilityService() {
         repeat(ScreenGuardRetryPolicy.MAX_UNKNOWN_ATTEMPTS) { attempt ->
             requireSelectedGameForeground()
             lastSnapshot = captureGameUiSnapshot()
-            capturedUiSnapshots.add(lastSnapshot)
             val category = lastSnapshot.optJSONObject("screen_classification")
                 ?.optString("category", "unknown") ?: "unknown"
             if (!ScreenGuardRetryPolicy.shouldRetry(category, attempt)) {
+                lastSnapshot.put("screen_guard_attempts", attempt + 1)
+                capturedUiSnapshots.add(lastSnapshot)
                 return category to lastSnapshot
             }
             Thread.sleep(ScreenGuardRetryPolicy.RETRY_DELAY_MS)
         }
         val category = lastSnapshot.optJSONObject("screen_classification")
             ?.optString("category", "unknown") ?: "unknown"
+        lastSnapshot.put("screen_guard_attempts", ScreenGuardRetryPolicy.MAX_UNKNOWN_ATTEMPTS)
+        capturedUiSnapshots.add(lastSnapshot)
         return category to lastSnapshot
     }
 
