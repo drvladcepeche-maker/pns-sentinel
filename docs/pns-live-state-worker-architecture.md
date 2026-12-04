@@ -158,7 +158,7 @@ The Worker now has a read-only runtime snapshot component, `InstalledGameRuntime
 - Queries Android Package Manager for the selected installed game's version name/code, UID, update time, base APK and every split APK path.
 - Records each component's file size and modification time.
 - Computes SHA-256 for installed APK components only when the package/file inventory signature changes; otherwise it reuses locally cached hashes.
-- Samples Android `TrafficStats` RX/TX byte counters for the selected game's UID before and after a scenario and reports both snapshots with the task result.
+- Samples Android `TrafficStats` RX/TX byte counters for the selected game's UID at Worker-service startup and when the game enters the foreground; lifecycle deltas are buffered for the next task report.
 - Does not read or modify game-private data, process memory, socket payloads, TLS contents, or game files. It does not create a VPN, proxy, packet redirect, firewall rule, or alternate route.
 
 ### Packet-observation boundary
@@ -168,7 +168,7 @@ Android's ordinary app sandbox does not expose raw per-packet capture for anothe
 No TLS decryption, payload collection, credential capture, packet replay, injection, or game-socket dispatch is implemented.
 
 
-### Continuous background sampling — 2026-12-04
+### Lifecycle-triggered sampling — 2026-12-04
 
 The accessibility service performs best-effort runtime sampling only at two lifecycle points:
 
