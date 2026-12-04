@@ -149,3 +149,20 @@ Artifact `psurvival-worker-debug-apk` (ID `15809193919`) has ZIP SHA-256 `aec5e7
 
 This is a **debug** APK, not a signed migration-release APK. It does not contain `assets/tessdata/rus.traineddata`, and its debug signing identity is not the installed production signing identity. Do not use this artifact for an in-place update of the stable Redmi 10C Worker. Live observation validation still requires a release APK built by `android-signed-release.yml` with the existing signing key, followed by connection to the correct Redmi 10C and observation-only testing.
 
+
+
+## Runtime APK inventory and passive network telemetry — 2026-12-04
+
+The Worker now has a read-only runtime snapshot component, `InstalledGameRuntimeSnapshot`:
+
+- Queries Android Package Manager for the selected installed game's version name/code, UID, update time, base APK and every split APK path.
+- Records each component's file size and modification time.
+- Computes SHA-256 for installed APK components only when the package/file inventory signature changes; otherwise it reuses locally cached hashes.
+- Samples Android `TrafficStats` RX/TX byte counters for the selected game's UID before and after a scenario and reports both snapshots with the task result.
+- Does not read or modify game-private data, process memory, socket payloads, TLS contents, or game files. It does not create a VPN, proxy, packet redirect, firewall rule, or alternate route.
+
+### Packet-observation boundary
+
+Android's ordinary app sandbox does not expose raw per-packet capture for another app's UID. `TrafficStats` supplies cumulative per-UID byte counters, not packet headers, payloads, or per-flow attribution. A `VpnService` capture would become a network path intermediary and is explicitly excluded because the accepted requirement is no redirection or traffic modification. The separate ADB research sampler may continue collecting passive socket metadata when attached to the research host; it is not represented as an in-app packet sniffer.
+
+No TLS decryption, payload collection, credential capture, packet replay, injection, or game-socket dispatch is implemented.
