@@ -118,7 +118,10 @@ internal class LiveGameStateEngine(
         if (after.screenCategory != "quests") return false
         if (before.fingerprint.isBlank() || after.fingerprint.isBlank()) return false
         if (before.fingerprint == after.fingerprint) return false
+        val afterSafety = DailyQuestPlanner.decide(after.screenCategory, after.ocrText, emptyList())
+        if (afterSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) return false
         val afterText = after.ocrText.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+        if (!afterText.contains("суточный") || !afterText.contains("пункты за суточные квесты")) return false
         val rewardText = candidate.rewardText.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
         return rewardText.isNotBlank() && !afterText.contains(rewardText)
     }
