@@ -153,5 +153,3 @@ Deno.test("Telegram game-control commands are denied regardless of chat context"
     assertEquals(isGameControlCommand(command), false, command);
   }
 });
-
-[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
