@@ -229,6 +229,22 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun workerCapabilities(): JSONObject {
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        return JSONObject()
+            .put("protocol", "pns-worker/0.1")
+            .put("app_version", BuildConfig.VERSION_NAME)
+            .put("game_package", selectedPackage)
+            .put("features", JSONArray()
+                .put("task_claim")
+                .put("task_heartbeat")
+                .put("task_report")
+                .put("ui_snapshot")
+                .put("screenshot_ocr"))
+    }
+
     private fun settings(): String? {
         val token = getSharedPreferences("worker", MODE_PRIVATE)
             .getString("token", "").orEmpty().trim()
@@ -250,7 +266,15 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
         val now = System.currentTimeMillis()
         if (now - lastHeartbeatAt > 25_000) {
-            if (runCatching { api(token, JSONObject().put("action", "heartbeat")) }.isSuccess) {
+            // Refresh server-side capabilities on every heartbeat. The APK can be
+            // upgraded in place without re-enrollment, so the enrollment-time
+            // app_version must not remain stale in pns_workers.capabilities.
+            val capabilities = workerCapabilities()
+            if (runCatching {
+                api(token, JSONObject()
+                    .put("action", "heartbeat")
+                    .put("capabilities", capabilities))
+            }.isSuccess) {
                 lastHeartbeatAt = now
             }
         }
