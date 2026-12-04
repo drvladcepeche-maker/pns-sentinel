@@ -100,5 +100,3 @@ class ScenarioSafetyPolicyTest {
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", cityCheck("com.example.other"), "com.global.ztmslg"))
     }
 }
-
-[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
