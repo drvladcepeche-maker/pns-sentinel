@@ -89,5 +89,3 @@ const DISABLED_GAME_CONTROL_COMMANDS = new Set([
 export function isGameControlCommand(command: string): boolean {
   return DISABLED_GAME_CONTROL_COMMANDS.has(command.toLowerCase());
 }
-
-[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
