@@ -117,7 +117,8 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
         );
       }
       if (resource === "pns_workers" && req.method === "PATCH") {
-        workerEnabled = false;
+        const patch = await req.json() as Record<string, unknown>;
+        if (patch.enabled === false) workerEnabled = false;
         return jsonResponse([{ worker_id: WORKER_ID }]);
       }
       if (resource.startsWith("pns_tasks")) return jsonResponse([]);
