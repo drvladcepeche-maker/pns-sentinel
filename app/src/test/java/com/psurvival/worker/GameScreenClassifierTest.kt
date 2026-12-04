@@ -149,4 +149,14 @@ class GameScreenClassifierTest {
         assertEquals("unknown", result.getString("category"))
         assertEquals("empty_ocr_text", result.getString("reason"))
     }
+    private fun ocrLine(text: String, confidence: Double, left: Int, top: Int, right: Int, bottom: Int): JSONObject =
+        JSONObject()
+            .put("text", text)
+            .put("confidence", confidence)
+            .put("bounds", JSONObject()
+                .put("left", left)
+                .put("top", top)
+                .put("right", right)
+                .put("bottom", bottom))
+
 }
