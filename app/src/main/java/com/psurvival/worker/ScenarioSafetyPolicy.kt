@@ -3,9 +3,8 @@ package com.psurvival.worker
 import org.json.JSONArray
 
 /**
- * Defense-in-depth validation for Telegram built-in presets.
- * Custom routines retain the existing user-configured step support. Named presets
- * are pinned to reviewed step sequences so altered payloads cannot silently change them.
+ * Defense-in-depth validation for the PnS Orchestrator-owned scenario catalog.
+ * Only named, reviewed presets are accepted; custom steps fail closed.
  */
 internal object ScenarioSafetyPolicy {
     private data class Preset(
@@ -14,6 +13,7 @@ internal object ScenarioSafetyPolicy {
         val ocrTaps: Map<Int, String> = emptyMap(),
         val screenAssertions: Map<Int, String> = emptyMap(),
         val waits: Map<Int, Long> = emptyMap(),
+        val dailyClaimMax: Int? = null,
     )
 
     private fun inspectPreset(word: String, category: String) = Preset(
@@ -35,6 +35,17 @@ internal object ScenarioSafetyPolicy {
         "screen_snapshot" to Preset(
             stepTypes = listOf("launch_app", "wait", "capture_ui"),
             waits = mapOf(1 to 8_000L),
+        ),
+        "daily_quests" to Preset(
+            stepTypes = listOf(
+                "launch_app", "wait", "ensure_city", "tap_ocr_word",
+                "wait", "assert_screen", "tap_ocr_word", "wait",
+                "assert_screen", "daily_quest_claims", "capture_ui",
+            ),
+            ocrTaps = mapOf(3 to "Квесты", 6 to "Суточный"),
+            screenAssertions = mapOf(5 to "quests", 8 to "quests"),
+            waits = mapOf(1 to 8_000L, 4 to 1_200L, 7 to 1_200L),
+            dailyClaimMax = 5,
         ),
         "quests_overview" to inspectPreset("Квесты", "quests"),
         "events_overview" to inspectPreset("События", "events"),
@@ -59,7 +70,7 @@ internal object ScenarioSafetyPolicy {
 
     fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
-        if (scenarioName == "custom") return null
+        if (scenarioName == "custom") return "Custom scenarios are disabled for the PnS worker"
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
@@ -88,6 +99,9 @@ internal object ScenarioSafetyPolicy {
                     step.optInt("y", Int.MIN_VALUE) != expected.second
                 ) return "Built-in scenario tap target mismatch at index $index"
             }
+            if (preset.dailyClaimMax != null && index == 9 &&
+                step.optInt("max_claims", -1) != preset.dailyClaimMax
+            ) return "Daily quest claim limit mismatch"
             preset.ocrTaps[index]?.let { expected ->
                 if (step.optString("text") != expected) {
                     return "Built-in scenario OCR target mismatch at index $index"
@@ -100,3 +114,5 @@ internal object ScenarioSafetyPolicy {
         return null
     }
 }
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
