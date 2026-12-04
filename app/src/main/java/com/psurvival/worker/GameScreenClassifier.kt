@@ -3,7 +3,7 @@ package com.psurvival.worker
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
-import kotlin.math.max
+import kotlin.math.abs
 
 /**
  * Conservative screen classifier.
@@ -35,6 +35,7 @@ internal object GameScreenClassifier {
         val evidenceLines: Set<Int>,
         val anchors: List<String>,
         val averageOcrConfidence: Double,
+        val geometryRegions: Int,
     )
 
     private val rules = listOf(
@@ -139,15 +140,17 @@ internal object GameScreenClassifier {
                 evidenceLines = evidenceLines,
                 anchors = anchorMatches.toList(),
                 averageOcrConfidence = confidenceValues.average().takeIf { it.isFinite() } ?: 0.0,
+                geometryRegions = countSpatialRegions(lines, evidenceLines),
             )
         }.sortedByDescending { it.score }
 
         val best = scores.firstOrNull()
         val secondScore = scores.getOrNull(1)?.score ?: 0
         val independentLines = best?.evidenceLines?.size ?: 0
+        val independentRegions = best?.geometryRegions?.takeIf { it > 0 } ?: independentLines
         val hasAnchor = best?.anchors?.isNotEmpty() == true
         val enoughIndependentEvidence = !requireIndependentEvidence ||
-            hasAnchor || independentLines >= 2 || (best?.score ?: 0) >= ((best?.rule?.minScore ?: 0) + 2)
+            hasAnchor || independentRegions >= 2 || (best?.score ?: 0) >= ((best?.rule?.minScore ?: 0) + 2)
         val accepted = best != null &&
             best.score >= best.rule.minScore &&
             best.score - secondScore >= 1 &&
@@ -161,6 +164,7 @@ internal object GameScreenClassifier {
             .put("actionable", false)
             .put("ocr_line_count", lines.size)
             .put("evidence_line_count", independentLines)
+            .put("evidence_region_count", independentRegions)
             .put("geometry_line_count", lines.count { it.left != null && it.top != null && it.right != null && it.bottom != null })
             .put("reason", when {
                 normalizedText.isBlank() -> "empty_ocr_text"
@@ -183,10 +187,27 @@ internal object GameScreenClassifier {
                 .put("matches", JSONArray(scored.matches))
                 .put("anchors", JSONArray(scored.anchors))
                 .put("evidence_line_count", scored.evidenceLines.size)
+                .put("evidence_region_count", scored.geometryRegions)
                 .put("average_ocr_confidence", scored.averageOcrConfidence))
         }
         result.put("alternatives", ranked)
         return result
+    }
+
+    private fun countSpatialRegions(lines: List<OcrLine>, indices: Set<Int>): Int {
+        val centers = mutableListOf<Pair<Int, Int>>()
+        indices.forEach { index ->
+            val line = lines.getOrNull(index) ?: return@forEach
+            val left = line.left ?: return@forEach
+            val top = line.top ?: return@forEach
+            val right = line.right ?: return@forEach
+            val bottom = line.bottom ?: return@forEach
+            val center = ((left + right) / 2) to ((top + bottom) / 2)
+            if (centers.none { abs(it.first - center.first) <= 150 && abs(it.second - center.second) <= 150 }) {
+                centers.add(center)
+            }
+        }
+        return centers.size
     }
 
     private fun fuzzyContains(text: String, phrase: String): Boolean {
