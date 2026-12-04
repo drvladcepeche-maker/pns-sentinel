@@ -907,7 +907,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
 
         val screenClassification = GameScreenClassifier.classify(
-            if (ocr.optString("status") == "ok") ocr.optString("text") else ""
+            if (ocr.optString("status") == "ok") ocr else JSONObject()
         )
 
         return JSONObject()
