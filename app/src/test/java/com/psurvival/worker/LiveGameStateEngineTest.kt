@@ -103,6 +103,15 @@ class LiveGameStateEngineTest {
         assertTrue(engine.verifyTransition(observation, after, candidate, 10_500L))
     }
 
+    @Test fun refusesPostActionMonetizationOrNonDailyScreen() {
+        val after = observation.copy(
+            observedAtMs = 10_400L,
+            ocrText = "Суточный квест Пункты за суточные квесты Набор 449 рублей",
+            fingerprint = "screen-b"
+        )
+        assertFalse(engine.verifyTransition(observation, after, candidate, 10_500L))
+    }
+
     @Test fun refusesTransitionThatLeavesTheSameRewardVisible() {
         val after = observation.copy(observedAtMs = 10_400L, fingerprint = "screen-b")
         assertFalse(engine.verifyTransition(observation, after, candidate, 10_500L))
