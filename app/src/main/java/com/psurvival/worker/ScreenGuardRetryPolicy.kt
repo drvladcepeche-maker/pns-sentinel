@@ -7,4 +7,8 @@ internal object ScreenGuardRetryPolicy {
 
     fun shouldRetry(actualCategory: String, attemptIndex: Int): Boolean =
         actualCategory == "unknown" && attemptIndex < MAX_UNKNOWN_ATTEMPTS - 1
+
+    fun canReturnToCityFrom(actualCategory: String): Boolean = actualCategory in setOf(
+        "building", "quests", "map", "heroes", "alliance", "mail", "events",
+    )
 }

@@ -17,4 +17,13 @@ class ScreenGuardRetryPolicyTest {
         assertFalse(ScreenGuardRetryPolicy.shouldRetry("quests", 1))
         assertFalse(ScreenGuardRetryPolicy.shouldRetry("city", 0))
     }
+
+    @Test fun onlyReturnsFromKnownNonBattleScreens() {
+        assertTrue(ScreenGuardRetryPolicy.canReturnToCityFrom("heroes"))
+        assertTrue(ScreenGuardRetryPolicy.canReturnToCityFrom("quests"))
+        assertTrue(ScreenGuardRetryPolicy.canReturnToCityFrom("building"))
+        assertFalse(ScreenGuardRetryPolicy.canReturnToCityFrom("battle"))
+        assertFalse(ScreenGuardRetryPolicy.canReturnToCityFrom("unknown"))
+        assertFalse(ScreenGuardRetryPolicy.canReturnToCityFrom("city"))
+    }
 }

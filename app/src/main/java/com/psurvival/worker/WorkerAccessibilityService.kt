@@ -737,9 +737,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                 requireSelectedGameForeground()
                 var actual = captureClassifiedScreenWithUnknownRetry(capturedUiSnapshots).first
                 if (actual != "city") {
-                    val safeReturnScreens = setOf("building", "quests", "map", "heroes", "alliance", "mail", "events", "battle")
                     var backPresses = 0
-                    while (actual in safeReturnScreens && backPresses < 2) {
+                    while (ScreenGuardRetryPolicy.canReturnToCityFrom(actual) && backPresses < 2) {
                         requireSelectedGameForeground()
                         if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
                             throw IllegalStateException("Не удалось выполнить безопасный возврат в город")
