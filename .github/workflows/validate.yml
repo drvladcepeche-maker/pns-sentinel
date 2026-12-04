@@ -188,5 +188,3 @@ jobs:
           name: psurvival-worker-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
