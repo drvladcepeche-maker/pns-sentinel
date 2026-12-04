@@ -33,7 +33,7 @@ EOF
 )
 
 DICT_LINES="$(wc -l < "$TMP_DIR/eslav_dict.txt" | tr -d ' ')"
-YAML_CHARS="$(grep -c '^  - ' "$TMP_DIR/rec-inference.yml")"
+YAML_CHARS="$(awk '/^  character_dict:/{in_dict=1;next} in_dict && /^  [^ -]/{exit} in_dict && /^  -/{count++} END{print count+0}' "$TMP_DIR/rec-inference.yml")"
 if [[ "$DICT_LINES" != "$YAML_CHARS" ]]; then
   echo "East-Slavic dictionary mismatch: text=$DICT_LINES yaml=$YAML_CHARS" >&2
   exit 1
