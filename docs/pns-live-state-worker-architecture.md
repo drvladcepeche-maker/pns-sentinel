@@ -157,7 +157,9 @@ The Worker now has a read-only runtime snapshot component, `InstalledGameRuntime
 
 - Queries Android Package Manager for the selected installed game's version name/code, UID, update time, base APK and every split APK path.
 - Records each component's file size and modification time.
-- Computes SHA-256 for installed APK components only when the package/file inventory signature changes; otherwise it reuses locally cached hashes.
+- Computes SHA-256 per installed APK component and reuses each component's cached hash while its path, size, and modification time remain unchanged; an update to one split does not force a re-read of the large asset split.
+- Runs inventory/hash work on a dedicated single-thread executor at Android background thread priority, separate from task execution and heartbeat work.
+- Keeps absolute `/data/app/...` APK paths in local private state only; uploaded hash evidence contains component filenames and SHA-256 values, not private install paths.
 - Samples Android `TrafficStats` RX/TX byte counters for the selected game's UID at Worker-service startup and when the game enters the foreground; lifecycle deltas are buffered for the next task report.
 - Does not read or modify game-private data, process memory, socket payloads, TLS contents, or game files. It does not create a VPN, proxy, packet redirect, firewall rule, or alternate route.
 
@@ -173,10 +175,12 @@ No TLS decryption, payload collection, credential capture, packet replay, inject
 The accessibility service performs best-effort runtime sampling only at two lifecycle points:
 
 - Once when the Worker accessibility service connects (initial baseline).
-- Once when the selected game transitions into the foreground, before any Worker scenario is started; this repeats on later game launches/foreground entries.
+- If the accessibility service attaches while the selected game is already visible, it also queues the game-session snapshot.
+- Once when the selected game transitions into the foreground; later foreground entries trigger another snapshot.
+- At task start, if the selected game is currently foreground, the Worker drains any already-queued lifecycle snapshot before beginning scenario actions; this waits for existing work and does not create an extra sample.
 - At each such sample, reads the selected game's Package Manager inventory and cached APK component hashes, detects changes in version code/update time/component hashes, and samples cumulative RX/TX bytes for the game's UID to calculate non-negative deltas since the previous lifecycle sample.
 - Keeps the latest baseline and a bounded aggregate pending telemetry record in private Worker preferences.
 - Includes the pending aggregate as an allowed `worker_diagnostic` evidence item on the next authenticated task completion. It clears the pending record only after the task report succeeds and only if no newer sample replaced it during upload.
-- If the game is absent or Android does not expose UID counters, sampling is best-effort and does not block heartbeats or task execution.
+- If the game is absent or Android does not expose UID counters, sampling is best-effort and does not block heartbeats or task execution. APK hashing is isolated on a low-priority worker thread; task execution waits only for a foreground snapshot already queued for that session.
 
 There is no periodic sampling loop and no per-task duplicate snapshot. Sampling is lifecycle-triggered only, not packet-level capture. Telemetry is buffered locally until a task report is available; there is no new standalone telemetry endpoint or additional background network traffic. APK update detection and network byte deltas are separate signals; neither is interpreted as proof of a specific game-server request.
