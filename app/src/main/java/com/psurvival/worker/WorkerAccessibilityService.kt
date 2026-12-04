@@ -27,6 +27,13 @@ import java.util.concurrent.atomic.AtomicReference
 
 class WorkerAccessibilityService : AccessibilityService() {
     private val executor = Executors.newScheduledThreadPool(2)
+    // Isolate potentially large APK hashing from task execution and keep it at background priority.
+    private val runtimeMonitorExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            runnable.run()
+        }, "pns-runtime-monitor")
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ocrLock = Any()
     @Volatile private var tesseractApi: TessBaseAPI? = null
@@ -36,7 +43,6 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val observationSequence = AtomicLong(0L)
     private val lastObservationScheduleAt = AtomicLong(0L)
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
-    private val runtimeMonitorRunning = AtomicBoolean(false)
     @Volatile private var selectedGameForeground = false
     private var dailyQuestClaimsCompleted = 0
     private var dailyQuestStopReason = "not_run"
@@ -44,7 +50,16 @@ class WorkerAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         // One baseline snapshot per Worker service start; no periodic polling.
-        executor.execute { monitorInstalledGameRuntime() }
+        runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        // If accessibility attaches while the game is already open, capture its session start too.
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().ifBlank { "com.global.ztmslg" }
+        val visiblePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (GameForegroundGuard.isSelectedGame(visiblePackage, selectedPackage)) {
+            selectedGameForeground = true
+            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        }
         executor.scheduleWithFixedDelay({ pollOrHeartbeat() }, 2, 10, TimeUnit.SECONDS)
     }
 
@@ -65,7 +80,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             !selectedGameForeground) {
             selectedGameForeground = true
             // One snapshot when the game enters foreground, before any Worker scenario starts.
-            executor.execute { monitorInstalledGameRuntime() }
+            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
         }
 
         // While a task is active, window/content events invalidate the current view.
@@ -134,6 +149,7 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         executor.shutdownNow()
+        runtimeMonitorExecutor.shutdownNow()
         synchronized(ocrLock) {
             runCatching { tesseractApi?.recycle() }
             tesseractApi = null
@@ -147,7 +163,6 @@ class WorkerAccessibilityService : AccessibilityService() {
      * Updates are buffered locally and attached to the next authenticated task report.
      */
     private fun monitorInstalledGameRuntime() {
-        if (!runtimeMonitorRunning.compareAndSet(false, true)) return
         try {
             val prefs = getSharedPreferences("worker", MODE_PRIVATE)
             val packageName = prefs.getString("selected_game_package", "com.global.ztmslg")
@@ -204,8 +219,6 @@ class WorkerAccessibilityService : AccessibilityService() {
             monitorPrefs.edit().putString("last_snapshot", current.toString()).apply()
         } catch (_: Throwable) {
             // Monitoring is best-effort and must never interfere with task execution or heartbeat.
-        } finally {
-            runtimeMonitorRunning.set(false)
         }
     }
 
@@ -269,6 +282,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, taskPackage)
             if (safetyError != null) throw IllegalArgumentException(safetyError)
+            awaitRuntimeSnapshotForActiveGame(selectedPackage)
             val result = JSONObject()
                 .put("executed_steps", steps.length())
                 .put("task_type", task.optString("task_type"))
@@ -325,6 +339,18 @@ class WorkerAccessibilityService : AccessibilityService() {
             latestGameUiObservation.set(null)
             lastHeartbeatAt = 0L
         }
+    }
+
+    /** Drain lifecycle snapshots already queued for the active game before scenario actions. */
+    private fun awaitRuntimeSnapshotForActiveGame(selectedPackage: String) {
+        val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
+        if (!selectedGameForeground) {
+            selectedGameForeground = true
+            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        }
+        // The monitor is best-effort; wait for its queued read-only snapshot, not a new sample.
+        runCatching { runtimeMonitorExecutor.submit {}.get() }
     }
 
     private fun executeDailyQuestClaims(maxClaims: Int) {
