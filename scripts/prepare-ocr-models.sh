@@ -39,10 +39,11 @@ if [[ "$DICT_LINES" != "$YAML_CHARS" ]]; then
   exit 1
 fi
 
-mkdir -p "$ASSET_DIR/det" "$ASSET_DIR/rec"
+mkdir -p "$ASSET_DIR/det" "$ASSET_DIR/rec" "$ROOT/app/src/main/assets/ocr"
 install -m 0644 "$TMP_DIR/det.onnx" "$ASSET_DIR/det/inference.onnx"
 install -m 0644 "$TMP_DIR/rec.onnx" "$ASSET_DIR/rec/inference.onnx"
 install -m 0644 "$TMP_DIR/rec-inference.yml" "$ASSET_DIR/rec/inference.yml"
+install -m 0644 "$TMP_DIR/eslav_dict.txt" "$ROOT/app/src/main/assets/ocr/eslav_dict.txt"
 
 echo "PaddleOCR assets prepared:"
 sha256sum "$ASSET_DIR/det/inference.onnx" "$ASSET_DIR/rec/inference.onnx" "$ASSET_DIR/rec/inference.yml"
