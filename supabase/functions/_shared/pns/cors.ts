@@ -19,12 +19,14 @@ export function withPnsSentinelCors(
   origin: string | null,
 ): Response {
   const headers = new Headers(response.headers);
-  for (const name of [
-    "access-control-allow-origin",
-    "access-control-allow-methods",
-    "access-control-allow-headers",
-    "access-control-max-age",
-  ]) headers.delete(name);
+  for (
+    const name of [
+      "access-control-allow-origin",
+      "access-control-allow-methods",
+      "access-control-allow-headers",
+      "access-control-max-age",
+    ]
+  ) headers.delete(name);
   headers.delete("vary");
   for (const [name, value] of Object.entries(pnsSentinelCorsHeaders(origin))) {
     headers.set(name, value);
