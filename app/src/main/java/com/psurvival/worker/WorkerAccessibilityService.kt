@@ -36,12 +36,14 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val observationSequence = AtomicLong(0L)
     private val lastObservationScheduleAt = AtomicLong(0L)
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
+    private val runtimeMonitorRunning = AtomicBoolean(false)
     private var dailyQuestClaimsCompleted = 0
     private var dailyQuestStopReason = "not_run"
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         executor.scheduleWithFixedDelay({ pollOrHeartbeat() }, 2, 10, TimeUnit.SECONDS)
+        executor.scheduleWithFixedDelay({ monitorInstalledGameRuntime() }, 20, 60, TimeUnit.SECONDS)
     }
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
@@ -123,6 +125,74 @@ class WorkerAccessibilityService : AccessibilityService() {
             tesseractApi = null
         }
         super.onDestroy()
+    }
+
+    /**
+     * Samples only Package Manager APK inventory and Android's per-UID byte counters.
+     * No sockets are opened and no game traffic is intercepted or redirected.
+     * Updates are buffered locally and attached to the next authenticated task report.
+     */
+    private fun monitorInstalledGameRuntime() {
+        if (!runtimeMonitorRunning.compareAndSet(false, true)) return
+        try {
+            val prefs = getSharedPreferences("worker", MODE_PRIVATE)
+            val packageName = prefs.getString("selected_game_package", "com.global.ztmslg")
+                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+            val current = InstalledGameRuntimeSnapshot.capture(this, packageName)
+            val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
+            val previousRaw = monitorPrefs.getString("last_snapshot", null)
+            val now = System.currentTimeMillis()
+            val previous = previousRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+            val currentRx = current.optJSONObject("network_counters")
+                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+            val currentTx = current.optJSONObject("network_counters")
+                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+            val previousRx = previous?.optJSONObject("network_counters")
+                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+            val previousTx = previous?.optJSONObject("network_counters")
+                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+
+            val pending = runCatching {
+                JSONObject(monitorPrefs.getString("pending_telemetry", "{}").orEmpty())
+            }.getOrDefault(JSONObject())
+            if (previous != null) {
+                val rxDelta = if (currentRx >= 0L && previousRx >= 0L && currentRx >= previousRx) currentRx - previousRx else 0L
+                val txDelta = if (currentTx >= 0L && previousTx >= 0L && currentTx >= previousTx) currentTx - previousTx else 0L
+                pending.put("rx_delta_bytes", pending.optLong("rx_delta_bytes") + rxDelta)
+                pending.put("tx_delta_bytes", pending.optLong("tx_delta_bytes") + txDelta)
+                pending.put("network_samples", pending.optInt("network_samples") + 1)
+                if (!pending.has("first_sample_at")) pending.put("first_sample_at", previous.optLong("captured_at", now))
+                pending.put("last_sample_at", now)
+
+                val apkChanged = previous.optString("version_code") != current.optString("version_code") ||
+                    previous.optString("last_update_time") != current.optString("last_update_time") ||
+                    previous.optJSONArray("apk_sha256")?.toString() != current.optJSONArray("apk_sha256")?.toString()
+                if (apkChanged) {
+                    pending.put("apk_update_detected", true)
+                    pending.put("previous_game_version", previous.optString("version_name"))
+                    pending.put("current_game_version", current.optString("version_name"))
+                    pending.put("previous_version_code", previous.optLong("version_code"))
+                    pending.put("current_version_code", current.optLong("version_code"))
+                    pending.put("previous_last_update_time", previous.optLong("last_update_time"))
+                    pending.put("current_last_update_time", current.optLong("last_update_time"))
+                    pending.put("current_apk_sha256", current.optJSONArray("apk_sha256") ?: JSONArray())
+                }
+                if (pending.optLong("rx_delta_bytes") > 0L || pending.optLong("tx_delta_bytes") > 0L ||
+                    pending.optBoolean("apk_update_detected")) {
+                    pending.put("package", packageName)
+                    pending.put("telemetry_type", "installed_game_runtime")
+                    pending.put("network_source", "android_traffic_stats_uid")
+                    pending.put("network_granularity", "cumulative_uid_byte_deltas_not_packets")
+                    monitorPrefs.edit().putString("pending_telemetry", pending.toString()).apply()
+                }
+            }
+            monitorPrefs.edit().putString("last_snapshot", current.toString()).apply()
+        } catch (_: Throwable) {
+            // Monitoring is best-effort and must never interfere with task execution or heartbeat.
+        } finally {
+            runtimeMonitorRunning.set(false)
+        }
     }
 
     private fun settings(): String? {
@@ -209,12 +279,23 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
             val evidence = JSONArray()
-            capturedUiSnapshots.take(5).forEach { snapshot ->
+            capturedUiSnapshots.take(4).forEach { snapshot ->
                 evidence.put(
                     JSONObject()
                         .put("evidence_type", "ui_snapshot")
                         .put("payload", snapshot),
                 )
+            }
+            val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
+            val pendingTelemetryRaw = monitorPrefs.getString("pending_telemetry", null)
+            if (!pendingTelemetryRaw.isNullOrBlank()) {
+                val pendingTelemetry = runCatching { JSONObject(pendingTelemetryRaw) }.getOrNull()
+                if (pendingTelemetry != null) {
+                    evidence.put(JSONObject()
+                        .put("evidence_type", "worker_diagnostic")
+                        .put("payload", pendingTelemetry))
+                    result.put("runtime_telemetry_included", true)
+                }
             }
             api(
                 token,
@@ -224,6 +305,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                     .put("result", result)
                     .put("evidence", evidence),
             )
+            if (!pendingTelemetryRaw.isNullOrBlank()) {
+                monitorPrefs.edit().remove("pending_telemetry").apply()
+            }
         } catch (error: Throwable) {
             runCatching {
                 api(token, JSONObject()
