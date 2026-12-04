@@ -28,8 +28,8 @@ android {
         applicationId = "com.psurvival.worker.migrated"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.0.11-pns-runtime-observer"
+        versionCode = 13
+        versionName = "1.0.12-pns-heartbeat-version-sync"
         buildConfigField("String", "SUPABASE_URL", "\"https://xevqbgjtxuveeqaiacvm.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_SJMrOazzL4h91DQ2nQaeaQ_FRyGSP7Y\"")
     }
