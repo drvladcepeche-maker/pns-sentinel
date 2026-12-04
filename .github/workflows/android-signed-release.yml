@@ -1,4 +1,4 @@
-name: Signed Android worker APK
+name: PNS Sentinel signed Android Worker APK
 
 on:
   workflow_dispatch:
@@ -9,6 +9,7 @@ on:
     branches:
       - integration/migrated-worker-ocr-parity
       - release/worker-1.0.6-quests
+      - integration/pns-sentinel-daily-quests-1.0.10
       - integration/pns-orchestrator-daily-quests-1.0.10
       - feature/pns-installed-apk-network-observer
     tags:
