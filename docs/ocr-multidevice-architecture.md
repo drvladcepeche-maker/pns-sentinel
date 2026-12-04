@@ -37,7 +37,7 @@ The game's current UI is Russian. The supported script/model coverage of common 
 Replace the one-pass whole-screen Tesseract-only path with a device-independent recognition pipeline:
 
 1. **Capture adapter** — capture the game display as a lossless bitmap; record raw width, height, rotation, density, Android API and capture method. Keep capture separate from OCR.
-2. **Image normalization** — preserve aspect ratio; never assume a fixed 720p/1080p resolution or fixed physical coordinates. Use bounded image dimensions for inference, retaining the transform back to raw screenshot coordinates.
+2. **Image normalization** — preserve aspect ratio; never assume a fixed 720p/1080p resolution or fixed physical coordinates. The current detector input is capped at a 1600-pixel long side (1920 hard maximum), with dimensions rounded to model-compatible multiples of 32; retain the transform back to raw screenshot coordinates.
 3. **Primary OCR** — PP-OCRv5 mobile text detector + East-Slavic/Cyrillic recognizer, deployed with ncnn on CPU. Detection must find separate text regions; recognition returns text, confidence and quadrilateral bounds. CPU is the portable baseline; do not require Vulkan, vendor GPU drivers, root, Shizuku or a particular graphics stack.
 4. **Fallback** — retain Tesseract only as a diagnostic/fallback engine during migration, not as a second source whose text is blindly concatenated. Each engine result is tagged with engine, model, image transform and confidence.
 5. **Semantic matching** — classify from phrase-level fuzzy matching and independent evidence, not a single substring or total keyword count. Use OCR confidence and normalized geometry. A low-confidence or conflicting result remains `unknown`.
