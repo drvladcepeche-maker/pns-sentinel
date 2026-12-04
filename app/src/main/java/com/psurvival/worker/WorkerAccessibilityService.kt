@@ -189,6 +189,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 }.getOrDefault(JSONObject())
             } else {
                 // A changed selected package starts a new counter baseline; never mix UIDs.
+                monitorPrefs.edit().remove("pending_telemetry").apply()
                 JSONObject()
             }
             if (previous != null && samePackageBaseline) {
@@ -314,10 +315,19 @@ class WorkerAccessibilityService : AccessibilityService() {
             if (!pendingTelemetryRaw.isNullOrBlank()) {
                 val pendingTelemetry = runCatching { JSONObject(pendingTelemetryRaw) }.getOrNull()
                 if (pendingTelemetry != null) {
-                    evidence.put(JSONObject()
-                        .put("evidence_type", "worker_diagnostic")
-                        .put("payload", pendingTelemetry))
-                    result.put("runtime_telemetry_included", true)
+                    // The Edge Function accepts at most 128 KiB of evidence payloads.
+                    // Leave telemetry buffered when existing UI evidence leaves insufficient room.
+                    val evidencePayloadBytes = (0 until evidence.length()).sumOf { index ->
+                        evidence.optJSONObject(index)?.optJSONObject("payload")?.toString()
+                            ?.toByteArray(Charsets.UTF_8)?.size ?: 0
+                    }
+                    val telemetryBytes = pendingTelemetry.toString().toByteArray(Charsets.UTF_8).size
+                    if (evidence.length() < 5 && evidencePayloadBytes + telemetryBytes <= 120 * 1024) {
+                        evidence.put(JSONObject()
+                            .put("evidence_type", "worker_diagnostic")
+                            .put("payload", pendingTelemetry))
+                        result.put("runtime_telemetry_included", true)
+                    }
                 }
             }
             api(
