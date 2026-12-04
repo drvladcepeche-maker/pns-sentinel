@@ -138,5 +138,3 @@ export function buildScenario(
   if (!scenario) return null;
   return scenario.steps(gamePackage).map((step) => ({ ...step }));
 }
-
-[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
