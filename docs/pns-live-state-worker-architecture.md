@@ -149,3 +149,38 @@ Artifact `psurvival-worker-debug-apk` (ID `15809193919`) has ZIP SHA-256 `aec5e7
 
 This is a **debug** APK, not a signed migration-release APK. It does not contain `assets/tessdata/rus.traineddata`, and its debug signing identity is not the installed production signing identity. Do not use this artifact for an in-place update of the stable Redmi 10C Worker. Live observation validation still requires a release APK built by `android-signed-release.yml` with the existing signing key, followed by connection to the correct Redmi 10C and observation-only testing.
 
+
+
+## Runtime APK inventory and passive network telemetry — 2026-12-04
+
+The Worker now has a read-only runtime snapshot component, `InstalledGameRuntimeSnapshot`:
+
+- Queries Android Package Manager for the selected installed game's version name/code, UID, update time, base APK and every split APK path.
+- Records each component's file size and modification time.
+- Computes SHA-256 per installed APK component and reuses each component's cached hash while its path, size, and modification time remain unchanged; an update to one split does not force a re-read of the large asset split.
+- Runs inventory/hash work on a dedicated single-thread executor at Android background thread priority, separate from task execution and heartbeat work.
+- Keeps absolute `/data/app/...` APK paths in local private state only; uploaded hash evidence contains component filenames and SHA-256 values, not private install paths.
+- Samples Android `TrafficStats` RX/TX byte counters for the selected game's UID at Worker-service startup and when the game enters the foreground; lifecycle deltas are buffered for the next task report.
+- Does not read or modify game-private data, process memory, socket payloads, TLS contents, or game files. It does not create a VPN, proxy, packet redirect, firewall rule, or alternate route.
+
+### Packet-observation boundary
+
+Android's ordinary app sandbox does not expose raw per-packet capture for another app's UID. `TrafficStats` supplies cumulative per-UID byte counters, not packet headers, payloads, or per-flow attribution. A `VpnService` capture would become a network path intermediary and is explicitly excluded because the accepted requirement is no redirection or traffic modification. The separate ADB research sampler may continue collecting passive socket metadata when attached to the research host; it is not represented as an in-app packet sniffer.
+
+No TLS decryption, payload collection, credential capture, packet replay, injection, or game-socket dispatch is implemented.
+
+
+### Lifecycle-triggered sampling — 2026-12-04
+
+The accessibility service performs best-effort runtime sampling only at two lifecycle points:
+
+- Once when the Worker accessibility service connects (initial baseline).
+- If the accessibility service attaches while the selected game is already visible, it also queues the game-session snapshot.
+- Once when the selected game transitions into the foreground; later foreground entries trigger another snapshot.
+- At task start, if the selected game is currently foreground, the Worker drains any already-queued lifecycle snapshot before beginning scenario actions; this waits for existing work and does not create an extra sample.
+- At each such sample, reads the selected game's Package Manager inventory and cached APK component hashes, detects changes in version code/update time/component hashes, and samples cumulative RX/TX bytes for the game's UID to calculate non-negative deltas since the previous lifecycle sample.
+- Keeps the latest baseline and a bounded aggregate pending telemetry record in private Worker preferences.
+- Includes the pending aggregate as an allowed `worker_diagnostic` evidence item on the next authenticated task completion when the evidence payload budget permits (120 KiB local ceiling against the Edge Function's 128 KiB limit). If UI evidence leaves insufficient room, telemetry remains buffered for a later report. It clears the pending record only after the task report succeeds, only when telemetry was actually included, and only if no newer sample replaced it during upload.
+- If the game is absent or Android does not expose UID counters, sampling is best-effort and does not block heartbeats or task execution. APK hashing is isolated on a low-priority worker thread; task execution waits only for a foreground snapshot already queued for that session.
+
+There is no periodic sampling loop and no per-task duplicate snapshot. Sampling is lifecycle-triggered only, not packet-level capture. Telemetry is buffered locally until a task report is available; there is no new standalone telemetry endpoint or additional background network traffic. APK update detection and network byte deltas are separate signals; neither is interpreted as proof of a specific game-server request.

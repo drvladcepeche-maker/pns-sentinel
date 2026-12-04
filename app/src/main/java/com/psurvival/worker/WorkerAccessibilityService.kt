@@ -27,6 +27,13 @@ import java.util.concurrent.atomic.AtomicReference
 
 class WorkerAccessibilityService : AccessibilityService() {
     private val executor = Executors.newScheduledThreadPool(2)
+    // Isolate potentially large APK hashing from task execution and keep it at background priority.
+    private val runtimeMonitorExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            runnable.run()
+        }, "pns-runtime-monitor")
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ocrLock = Any()
     @Volatile private var tesseractApi: TessBaseAPI? = null
@@ -36,11 +43,23 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val observationSequence = AtomicLong(0L)
     private val lastObservationScheduleAt = AtomicLong(0L)
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
+    @Volatile private var selectedGameForeground = false
     private var dailyQuestClaimsCompleted = 0
     private var dailyQuestStopReason = "not_run"
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // One baseline snapshot per Worker service start; no periodic polling.
+        runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        // If accessibility attaches while the game is already open, capture its session start too.
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().ifBlank { "com.global.ztmslg" }
+        val visiblePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (GameForegroundGuard.isSelectedGame(visiblePackage, selectedPackage)) {
+            selectedGameForeground = true
+            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        }
         executor.scheduleWithFixedDelay({ pollOrHeartbeat() }, 2, 10, TimeUnit.SECONDS)
     }
 
@@ -50,7 +69,19 @@ class WorkerAccessibilityService : AccessibilityService() {
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
         val activePackage = event.packageName?.toString().orEmpty()
-        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
+        val isSelectedGame = GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)
+        if (!isSelectedGame) {
+            if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                selectedGameForeground = false
+            }
+            return
+        }
+        if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            !selectedGameForeground) {
+            selectedGameForeground = true
+            // One snapshot when the game enters foreground, before any Worker scenario starts.
+            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        }
 
         // While a task is active, window/content events invalidate the current view.
         // A debounced on-device capture refreshes the latest observation cache.
@@ -118,11 +149,100 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         executor.shutdownNow()
+        runtimeMonitorExecutor.shutdownNow()
         synchronized(ocrLock) {
             runCatching { tesseractApi?.recycle() }
             tesseractApi = null
         }
         super.onDestroy()
+    }
+
+    /**
+     * Samples only Package Manager APK inventory and Android's per-UID byte counters.
+     * No sockets are opened and no game traffic is intercepted or redirected.
+     * Updates are buffered locally and attached to the next authenticated task report.
+     */
+    private fun monitorInstalledGameRuntime() {
+        try {
+            val prefs = getSharedPreferences("worker", MODE_PRIVATE)
+            val packageName = prefs.getString("selected_game_package", "com.global.ztmslg")
+                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+            val current = InstalledGameRuntimeSnapshot.capture(this, packageName)
+            val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
+            val previousRaw = monitorPrefs.getString("last_snapshot", null)
+            val now = System.currentTimeMillis()
+            val previous = previousRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+            val currentRx = current.optJSONObject("network_counters")
+                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+            val currentTx = current.optJSONObject("network_counters")
+                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+            val previousRx = previous?.optJSONObject("network_counters")
+                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+            val previousTx = previous?.optJSONObject("network_counters")
+                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+
+            val samePackageBaseline = previous?.optString("package") == packageName
+            val pending = if (samePackageBaseline) {
+                runCatching {
+                    JSONObject(monitorPrefs.getString("pending_telemetry", "{}").orEmpty())
+                }.getOrDefault(JSONObject())
+            } else {
+                // A changed selected package starts a new counter baseline; never mix UIDs.
+                monitorPrefs.edit().remove("pending_telemetry").apply()
+                JSONObject()
+            }
+            if (previous != null && samePackageBaseline) {
+                val rxDelta = if (currentRx >= 0L && previousRx >= 0L && currentRx >= previousRx) currentRx - previousRx else 0L
+                val txDelta = if (currentTx >= 0L && previousTx >= 0L && currentTx >= previousTx) currentTx - previousTx else 0L
+                pending.put("rx_delta_bytes", pending.optLong("rx_delta_bytes") + rxDelta)
+                pending.put("tx_delta_bytes", pending.optLong("tx_delta_bytes") + txDelta)
+                pending.put("network_samples", pending.optInt("network_samples") + 1)
+                if (!pending.has("first_sample_at")) pending.put("first_sample_at", previous.optLong("captured_at", now))
+                pending.put("last_sample_at", now)
+
+                val apkChanged = previous.optString("version_code") != current.optString("version_code") ||
+                    previous.optString("last_update_time") != current.optString("last_update_time") ||
+                    previous.optJSONArray("apk_sha256")?.toString() != current.optJSONArray("apk_sha256")?.toString()
+                if (apkChanged) {
+                    pending.put("apk_update_detected", true)
+                    pending.put("previous_game_version", previous.optString("version_name"))
+                    pending.put("current_game_version", current.optString("version_name"))
+                    pending.put("previous_version_code", previous.optLong("version_code"))
+                    pending.put("current_version_code", current.optLong("version_code"))
+                    pending.put("previous_last_update_time", previous.optLong("last_update_time"))
+                    pending.put("current_last_update_time", current.optLong("last_update_time"))
+                    pending.put("current_apk_sha256", current.optJSONArray("apk_sha256") ?: JSONArray())
+                }
+                if (pending.optLong("rx_delta_bytes") > 0L || pending.optLong("tx_delta_bytes") > 0L ||
+                    pending.optBoolean("apk_update_detected")) {
+                    pending.put("package", packageName)
+                    pending.put("telemetry_type", "installed_game_runtime")
+                    pending.put("network_source", "android_traffic_stats_uid")
+                    pending.put("network_granularity", "cumulative_uid_byte_deltas_not_packets")
+                    monitorPrefs.edit().putString("pending_telemetry", pending.toString()).apply()
+                }
+            }
+            monitorPrefs.edit().putString("last_snapshot", current.toString()).apply()
+        } catch (_: Throwable) {
+            // Monitoring is best-effort and must never interfere with task execution or heartbeat.
+        }
+    }
+
+    private fun workerCapabilities(): JSONObject {
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        return JSONObject()
+            .put("protocol", "pns-worker/0.1")
+            .put("app_version", BuildConfig.VERSION_NAME)
+            .put("game_package", selectedPackage)
+            .put("features", JSONArray()
+                .put("task_claim")
+                .put("task_heartbeat")
+                .put("task_report")
+                .put("ui_snapshot")
+                .put("screenshot_ocr"))
     }
 
     private fun settings(): String? {
@@ -146,7 +266,15 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
         val now = System.currentTimeMillis()
         if (now - lastHeartbeatAt > 25_000) {
-            if (runCatching { api(token, JSONObject().put("action", "heartbeat")) }.isSuccess) {
+            // Refresh server-side capabilities on every heartbeat. The APK can be
+            // upgraded in place without re-enrollment, so the enrollment-time
+            // app_version must not remain stale in pns_workers.capabilities.
+            val capabilities = workerCapabilities()
+            if (runCatching {
+                api(token, JSONObject()
+                    .put("action", "heartbeat")
+                    .put("capabilities", capabilities))
+            }.isSuccess) {
                 lastHeartbeatAt = now
             }
         }
@@ -185,6 +313,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, taskPackage)
             if (safetyError != null) throw IllegalArgumentException(safetyError)
+            awaitRuntimeSnapshotForActiveGame(selectedPackage)
             val result = JSONObject()
                 .put("executed_steps", steps.length())
                 .put("task_type", task.optString("task_type"))
@@ -198,12 +327,32 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
             val evidence = JSONArray()
-            capturedUiSnapshots.take(5).forEach { snapshot ->
+            capturedUiSnapshots.take(4).forEach { snapshot ->
                 evidence.put(
                     JSONObject()
                         .put("evidence_type", "ui_snapshot")
                         .put("payload", snapshot),
                 )
+            }
+            val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
+            val pendingTelemetryRaw = monitorPrefs.getString("pending_telemetry", null)
+            if (!pendingTelemetryRaw.isNullOrBlank()) {
+                val pendingTelemetry = runCatching { JSONObject(pendingTelemetryRaw) }.getOrNull()
+                if (pendingTelemetry != null) {
+                    // The Edge Function accepts at most 128 KiB of evidence payloads.
+                    // Leave telemetry buffered when existing UI evidence leaves insufficient room.
+                    val evidencePayloadBytes = (0 until evidence.length()).sumOf { index ->
+                        evidence.optJSONObject(index)?.optJSONObject("payload")?.toString()
+                            ?.toByteArray(Charsets.UTF_8)?.size ?: 0
+                    }
+                    val telemetryBytes = pendingTelemetry.toString().toByteArray(Charsets.UTF_8).size
+                    if (evidence.length() < 5 && evidencePayloadBytes + telemetryBytes <= 120 * 1024) {
+                        evidence.put(JSONObject()
+                            .put("evidence_type", "worker_diagnostic")
+                            .put("payload", pendingTelemetry))
+                        result.put("runtime_telemetry_included", true)
+                    }
+                }
             }
             api(
                 token,
@@ -213,6 +362,11 @@ class WorkerAccessibilityService : AccessibilityService() {
                     .put("result", result)
                     .put("evidence", evidence),
             )
+            if (result.optBoolean("runtime_telemetry_included") &&
+                !pendingTelemetryRaw.isNullOrBlank() &&
+                monitorPrefs.getString("pending_telemetry", null) == pendingTelemetryRaw) {
+                monitorPrefs.edit().remove("pending_telemetry").apply()
+            }
         } catch (error: Throwable) {
             runCatching {
                 api(token, JSONObject()
@@ -225,6 +379,21 @@ class WorkerAccessibilityService : AccessibilityService() {
             activeTaskId = null
             latestGameUiObservation.set(null)
             lastHeartbeatAt = 0L
+        }
+    }
+
+    /** Drain lifecycle snapshots already queued for the active game before scenario actions. */
+    private fun awaitRuntimeSnapshotForActiveGame(selectedPackage: String) {
+        // Monitoring must remain best-effort: an executor/window failure cannot fail a game task.
+        runCatching {
+            val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+            if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
+            if (!selectedGameForeground) {
+                selectedGameForeground = true
+                runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+            }
+            // Wait for queued read-only work, not a new sample.
+            runtimeMonitorExecutor.submit {}.get()
         }
     }
 
