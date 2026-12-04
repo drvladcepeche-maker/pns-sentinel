@@ -4,8 +4,10 @@ on:
   workflow_dispatch:
   pull_request:
     branches:
-      - feat/pns-survival-orchestrator-core-0.1
+      - feat/pns-sentinel-core-0.1
       - feature/pns-installed-apk-network-observer
+      - feat/pns-sentinel-psurvival-schema-0.1
+      - integration/pns-sentinel-daily-quests-1.0.10
   push:
     branches:
       - integration/migrated-worker-ocr-parity
