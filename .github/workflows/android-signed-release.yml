@@ -6,6 +6,7 @@ on:
     branches:
       - integration/migrated-worker-ocr-parity
       - release/worker-1.0.6-quests
+      - integration/pns-orchestrator-daily-quests-1.0.10
     tags:
       - "android-v*"
 
@@ -80,3 +81,5 @@ jobs:
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/android-signing.jks"
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
