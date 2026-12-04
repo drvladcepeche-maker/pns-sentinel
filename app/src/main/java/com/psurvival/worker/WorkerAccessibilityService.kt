@@ -972,9 +972,11 @@ class WorkerAccessibilityService : AccessibilityService() {
     private fun recognizeScreenshot(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
         runCatching {
             paddleOcrAdapter.recognize(bitmap)
+                .put("capture_method", "AccessibilityService.takeScreenshot")
         }.getOrElse { paddleError ->
             runCatching {
                 recognizeScreenshotWithTesseract(bitmap)
+                    .put("capture_method", "AccessibilityService.takeScreenshot")
                     .put("fallback_used", true)
                     .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
             }.getOrElse { fallbackError ->
