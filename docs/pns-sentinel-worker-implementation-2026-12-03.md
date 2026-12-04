@@ -1,8 +1,10 @@
-# PnS Orchestrator / Worker implementation record — 2026-12-03
+> Historical implementation record. The project was named PnS Orchestrator at the time; its current name is PNS Sentinel. Historical version numbers, paths and deployment statements below describe the state at the recorded dates.
+
+# PNS Sentinel / Worker implementation record — 2026-12-03
 
 ## Baseline
 
-Repository: `drvladcepeche-maker/psurvival-bot` Working copy:
+Repository: `drvladcepeche-maker/pns-sentinel` (renamed from `psurvival-bot` on 2026-12-04) Working copy:
 `/home/debian/Downloads/pns-orchestrator-core-20261201` Branch:
 `feat/pns-survival-orchestrator-core-0.1` Baseline HEAD:
 `c0fbfc6f2d085bff1b5a357bc6f1e0851512c59a` Initial worktree: clean. No
@@ -27,7 +29,7 @@ PnS-owned API.
   owner-scoped cancellation and lease-checked progress RPCs.
 - `supabase/migrations/20261203184030_pns_pairing_rate_limits.sql` — atomic
   pairing rate limits and aggregate abuse telemetry.
-- `docs/pns-orchestrator-worker-implementation-2026-12-03.md` — this record.
+- `docs/pns-sentinel-worker-implementation-2026-12-03.md` — this record.
 
 ## Files updated
 
