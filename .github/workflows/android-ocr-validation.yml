@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - integration/migrated-worker-ocr-parity
+      - feature/pns-live-state-engine
   pull_request:
     branches:
       - migration/parallel-signed-worker
+      - feature/pns-live-state-engine
 
 permissions:
   contents: read
@@ -31,6 +33,9 @@ jobs:
 
       - name: Download and verify pinned Russian OCR model
         run: bash scripts/download-russian-ocr-model.sh
+
+      - name: Download and verify pinned PaddleOCR East-Slavic models
+        run: bash scripts/prepare-ocr-models.sh
 
       - name: Run classifier tests and assemble debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
