@@ -81,6 +81,29 @@ This policy gate is now wired into `WorkerAccessibilityService.executeDailyQuest
 - Enable the single approved free-claim action only after observation parity and transition verification pass.
 - Keep PR #41 and its installed 1.0.10 APK unchanged; this work is isolated on `feature/pns-live-state-engine`.
 
+
+## Follow-up validation — 2026-12-04
+
+### Installed game package integrity
+
+All five APK splits copied from Redmi 10C were SHA-256 hashed and passed ZIP integrity checks:
+
+| File | SHA-256 |
+|---|---|
+| `base.apk` | `b9bea34c813628b3ef436953f2ba6914b14ec1c8e22ea61d06b71986a5e0198d` |
+| `split_config.arm64_v8a.apk` | `63fe25e839e31959b06f53bd14499b09377091db46964be6c9089d08ad429e98` |
+| `split_abPack1.apk` | `16fd0f14980674d282715a7a3c470343c1ad7d1aa0bf9aea7ad759fb2f40e6a7` |
+| `split_gpdeku.apk` | `e9b6eac721dfbadb30b66a28ac59c3e9475c714568cf095c8c5ebb116ab8d8d7` |
+| `split_gpdeku.config.arm64_v8a.apk` | `a436cc3cad9d4140ed98a60031f1ddf81c53582da35727020f5ac7babb529e4a` |
+
+Android Package Manager independently reports package `com.global.ztmslg`, version `7.0.301` / versionCode `371`, target SDK 36 and primary ABI `arm64-v8a`. The game was not foregrounded during this validation, so no live-screen observation result is claimed.
+
+### Worker candidate install gate
+
+The CI artifact `app-debug.apk` from run `47268495637` was inspected without installation. Its APK v2 signing certificate SHA-256 is `5cdefd3fab24257bd8bb35fd24da85b5f5e1ed7f7bd22a1fe087a1e484b30144` (Android Debug certificate), which differs from the persistent release certificate used by the installed Worker 1.0.10 (`d5cf096e…69ca290c`). It is therefore not eligible for in-place installation or distribution. The installed Worker remains at versionCode 11 / versionName `1.0.10-pns-orchestrator-daily-quests`; its Accessibility service remains enabled. No install, uninstall, data clear, or service restart was performed.
+
+A signed release artifact built with the existing persistent keystore is required before the branch can be exercised on the Redmi 10C. Observation-only validation remains pending.
+
 ## Known limitation
 
-The current Debian Desktop Commander connection timed out during the full APK inventory command after the package pull. The APK copies and bounded static report exist on the research host. The Unity IL2CPP layout, native libraries and asset-pack inventory are confirmed; full binary asset-bundle decoding, detailed manifest parsing and all split-file checksums remain pending. No game APK analysis result is claimed beyond the package metadata reported by Android Package Manager and the successful base APK pull.
+Full binary Unity asset-bundle decoding and detailed binary Android manifest parsing remain pending. The installed package metadata above is sourced from Android Package Manager, not a complete decoded manifest. Static endpoint strings remain unverified and are not treated as a live game API. No observation-parity or live-action result is claimed for this branch.
