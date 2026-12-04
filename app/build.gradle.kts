@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val targetAbi = providers.gradleProperty("targetAbi").orNull
+
 android {
     signingConfigs {
         create("migrationRelease") {
@@ -30,6 +32,11 @@ android {
         targetSdk = 35
         versionCode = 15
         versionName = "1.0.14-pns-sentinel"
+        if (!targetAbi.isNullOrBlank()) {
+            ndk {
+                abiFilters.add(targetAbi)
+            }
+        }
         buildConfigField("String", "SUPABASE_URL", "\"https://xevqbgjtxuveeqaiacvm.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_SJMrOazzL4h91DQ2nQaeaQ_FRyGSP7Y\"")
     }
