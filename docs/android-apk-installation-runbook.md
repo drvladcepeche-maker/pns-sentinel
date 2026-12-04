@@ -1,5 +1,17 @@
 # Android APK installation runbook
 
+## Current verified installation — 2026-12-04
+
+- Device: Redmi 10C (`b1c59069`).
+- Package: `com.psurvival.worker.migrated` (package ID intentionally unchanged for in-place upgrades).
+- Installed version: `1.0.13-pns-sentinel`, `versionCode=14`.
+- APK staging path on Android: `/data/local/tmp/pns-worker-install/`.
+- Installation used `adb install -r`; app data was retained.
+- AccessibilityService is enabled and bound; `Crashed services` is empty.
+- Server heartbeat reports the same app version on the existing Worker ID.
+- A read-only `observe_screen` smoke task succeeded with 3 steps and 0 daily claims.
+
+
 Status: canonical procedure for installing/updating the PNS Sentinel Worker on the Redmi 10C.
 
 ## Required method: stage through Android temporary directory
