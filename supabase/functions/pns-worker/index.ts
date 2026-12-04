@@ -173,15 +173,37 @@ export const createPnsWorkerHandler = async (req: Request) => {
     if (!worker) return json({ ok: false, error: "unauthorized" }, 401);
 
     if (action === "heartbeat") {
-      if (!hasExactKeys(body, ["action"])) {
+      if (!hasExactKeys(body, ["action"], ["capabilities"])) {
         return json({ ok: false, error: "invalid_request_fields" }, 400);
+      }
+      let capabilities: Record<string, unknown> | null = null;
+      if (body.capabilities !== undefined) {
+        if (
+          !isRecord(body.capabilities) ||
+          new TextEncoder().encode(JSON.stringify(body.capabilities)).length > 4096
+        ) {
+          return json({ ok: false, error: "invalid_capabilities" }, 400);
+        }
+        capabilities = body.capabilities;
       }
       const ok = await rpc<boolean>("pns_heartbeat_worker", {
         p_worker_id: worker.worker_id,
       });
-      return ok
-        ? json({ ok: true, worker_id: worker.worker_id })
-        : json({ ok: false, error: "worker_disabled" }, 403);
+      if (!ok) return json({ ok: false, error: "worker_disabled" }, 403);
+
+      // Allow an in-place APK upgrade to refresh its enrollment-time metadata
+      // without rotating the worker token or creating a second device record.
+      if (capabilities !== null) {
+        await db<Array<{ worker_id: string }>>(
+          `pns_workers?worker_id=eq.${encodeURIComponent(worker.worker_id)}&owner_id=eq.${encodeURIComponent(worker.owner_id)}`,
+          "PATCH",
+          {
+            capabilities,
+            updated_at: new Date().toISOString(),
+          },
+        );
+      }
+      return json({ ok: true, worker_id: worker.worker_id });
     }
 
     if (action === "claim") {
