@@ -27,4 +27,5 @@ The selected inference path is ONNX Runtime CPU. No Vulkan, GPU delegate, root, 
 - Detector ONNX downloaded from the pinned official Hugging Face revision; SHA-256 verified.
 - East-Slavic recognizer ONNX downloaded from the pinned official Hugging Face revision; SHA-256 verified.
 - East-Slavic YAML config and source dictionary downloaded; SHA-256 verified; both contain 517 character entries.
-- Android ONNX session loading and real screenshot inference are still pending CI and Redmi 10C physical validation. Hash verification is not model-runtime validation.
+- Host-side ONNX Runtime CPU smoke test passed in GitHub Actions: both detector and recognizer sessions loaded, inference returned finite tensors, and the recognizer output class count matched the 517-character East-Slavic dictionary plus space and CTC blank (519 classes).
+- Android APK packaging and signing passed in workflow run `47387781688`; physical screenshot inference and real-game recognition remain pending Redmi 10C validation. Host ONNX smoke success is not a substitute for the phone test.
