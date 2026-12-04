@@ -1,6 +1,16 @@
-# Puzzles & Survival Telegram Bot — cloud prototype
+# PNS Sentinel — Puzzles & Survival Worker and orchestration
 
-A Telegram bot backend with persistent Supabase profiles and task queue, a device-authenticated worker API, and an Android AccessibilityService worker prototype. The Android client can execute explicit UI steps supplied in a queued job; a ready-made game routine and physical-device test are not yet complete.
+PNS Sentinel is the Puzzles & Survival Worker and orchestration project. The default branch still contains the legacy Telegram relay prototype; the current Sentinel implementation and repository-wide rename are being carried in [PR #44](https://github.com/drvladcepeche-maker/pns-sentinel/pull/44). Telegram remains a separate human communication relay and is not a game controller. PNS Sentinel is distinct from the separate Osiris Orchestrator project.
+
+## Current PNS Sentinel deployment
+
+- Repository: `drvladcepeche-maker/pns-sentinel`.
+- Operator API: `https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/pns-sentinel` (active; JWT required).
+- Worker API: `https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/pns-worker`.
+- Legacy operator URL `/functions/v1/pns-orchestrator` remains a backward-compatible alias.
+- Shared Supabase project `moi-kontakty` and schema `psurvival` are intentionally unchanged because they also contain legacy services and stable PNS database identifiers.
+- Android package ID remains `com.psurvival.worker.migrated` so the branded Sentinel APK can update the installed Worker in place.
+
 
 ## Architecture
 
