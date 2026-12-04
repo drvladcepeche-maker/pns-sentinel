@@ -133,7 +133,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   if (typeof input.task_type !== "string" || !TASK_TYPES.has(input.task_type)) {
     fail(
       "unsupported_task_type",
-      "Task type is not enabled in PnS Orchestrator v1.",
+      "Task type is not enabled in PNS Sentinel v1.",
     );
   }
 
