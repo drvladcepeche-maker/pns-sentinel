@@ -107,3 +107,45 @@ A signed release artifact built with the existing persistent keystore is require
 ## Known limitation
 
 Full binary Unity asset-bundle decoding and detailed binary Android manifest parsing remain pending. The installed package metadata above is sourced from Android Package Manager, not a complete decoded manifest. Static endpoint strings remain unverified and are not treated as a live game API. No observation-parity or live-action result is claimed for this branch.
+
+## Additional APK research cross-check — 2026-12-04
+
+The five APK components in the Debian research workspace were SHA-256 hashed again on 2026-12-04. All five hashes match the values previously verified against the installed Redmi 10C package in the action-correlation research baseline:
+
+| Component | SHA-256 |
+|---|---|
+| `base.apk` | `b9bea34c813628b3ef436953f2ba6914b14ec1c8e22ea61d06b71986a5e0198d` |
+| `split_abPack1.apk` | `16fd0f14980674d282715a7a3c470343c1ad7d1aa0bf9aea7ad759fb2f40e6a7` |
+| `split_config.arm64_v8a.apk` | `63fe25e839e31959b06f53bd14499b09377091db46964be6c9089d08ad429e98` |
+| `split_gpdeku.apk` | `e9b6eac721dfbadb30b66a28ac59c3e9475c714568cf095c8c5ebb116ab8d8d7` |
+| `split_gpdeku.config.arm64_v8a.apk` | `a436cc3cad9d4140ed98a60031f1ddf81c53582da35727020f5ac7babb529e4a` |
+
+The cross-check source is the separate APK/Worker correlation research baseline at commit `77de7da8492b2828890c552d5279ebb7f3b5fff5` (`docs/apk-action-correlation-method-0.1.md`). This confirms that the current five-file analysis set is byte-identical to the previously device-verified installed split set.
+
+### Existing static protocol research
+
+The same 7.0.301 research baseline records a deeper Lua/IL2CPP catalog than the bounded inventory above:
+
+- 342 game modules/destination groups and 4,250 unique module/command pairs.
+- 3,779 Lua send call sites, 3,915 helper handler registrations and 131 direct registrations.
+- 3,721 pairs with both send and handler evidence; 13 send-only, 319 handler-only and 197 constants without a matched call.
+- A prioritised 22-command subset spanning TASK, BUILDING, COLLEGETECH, FIGHTER, UNIONHELP, WORLDMAP, WORLD_COLLECT, UNIONRESOURCE and MAP.
+- A JuFeng request-frame marker `91 20 13 14`, big-endian frame length and a 21-byte fixed request envelope. Some payload paths use Base64/zlib or command-scoped transforms. Response-body parsing remains partial.
+
+A separate research pass reports 1,340 UnityFS AssetBundles parsed with zero errors, 2,001 internal nodes and 5,051 XOR-decoded TextAssets. These are prior static-analysis results, not a fresh reproduction in this PR #42 worktree.
+
+These findings materially improve the static map of game features and candidate state observations, but they do **not** establish that a command is active in a live session, that a server accepts it, or that a command name fully describes its effects. They do not establish a supported public game API. The Worker remains UI-driven; no direct game-socket dispatch, request replay, packet injection or authentication bypass is introduced.
+
+## CI artifact inspection — 2026-12-04
+
+GitHub Actions run #883 (run ID `47268495637`) completed successfully on exact source head `e92dfe82ea5f63d984859838b0c88dc6c7e1630e`:
+
+- `validate`: success.
+- `PnS isolated Supabase integration`: success.
+- `android-build`: unit tests and debug APK build succeeded; artifact upload succeeded.
+- `deployed-smoke`: skipped by workflow condition; no deployed smoke is claimed.
+
+Artifact `psurvival-worker-debug-apk` (ID `15809193919`) has ZIP SHA-256 `aec5e7c53d07f410cdaa711409c412e963fd14ca6ab50b1b1320b6aca1b0c4a2`; extracted `app-debug.apk` SHA-256 is `2e4507d2bdb3530ba8145b0a00ed41b701dd933340d02140dd966107fee5fd5d`. ZIP integrity passed. DEX inspection confirms that the artifact contains `LiveGameStateEngine`, the event observation sources `accessibility_event` and `direct_capture`, and the post-action observation/fingerprint logic.
+
+This is a **debug** APK, not a signed migration-release APK. It does not contain `assets/tessdata/rus.traineddata`, and its debug signing identity is not the installed production signing identity. Do not use this artifact for an in-place update of the stable Redmi 10C Worker. Live observation validation still requires a release APK built by `android-signed-release.yml` with the existing signing key, followed by connection to the correct Redmi 10C and observation-only testing.
+
