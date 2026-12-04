@@ -20,7 +20,7 @@ Telegram is a bidirectional human communication channel only. It is not a game c
 
 ## Security contract for the future decision relay
 
-The Orchestrator owns pending human decisions. A relay message must contain an opaque request ID and a short expiry; the server resolves the request to the authenticated PNS Sentinel owner and task. Telegram identity is mapped server-side to that owner. The bot must not accept owner IDs, task IDs, action names, or capabilities supplied by the user as authorization evidence. Responses are allow-listed, one-time, idempotent, and rejected when expired, already answered, or not owned by the sender. A response only resumes a paused PNS Sentinel task; it never triggers a game action directly.
+PNS Sentinel owns pending human decisions. A relay message must contain an opaque request ID and a short expiry; the server resolves the request to the authenticated PNS Sentinel owner and task. Telegram identity is mapped server-side to that owner. The bot must not accept owner IDs, task IDs, action names, or capabilities supplied by the user as authorization evidence. Responses are allow-listed, one-time, idempotent, and rejected when expired, already answered, or not owned by the sender. A response only resumes a paused PNS Sentinel task; it never triggers a game action directly.
 
 ## Current implementation boundary
 

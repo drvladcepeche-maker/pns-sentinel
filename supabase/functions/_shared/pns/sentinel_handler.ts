@@ -6,13 +6,13 @@ import {
   isRecord,
   isUuid,
   json,
-  preflight,
   randomHex,
   readJson,
   rpc,
   serviceKey,
   SUPABASE_URL,
 } from "./runtime.ts";
+import { pnsSentinelCorsHeaders, withPnsSentinelCors } from "./cors.ts";
 import { validatePnsTaskCreate } from "./task_contract.ts";
 
 const MAX_REQUEST_BYTES = 32 * 1024;
@@ -48,8 +48,7 @@ async function authenticateOwner(req: Request): Promise<string | null> {
   return owners.length ? user.id : null;
 }
 
-export const createPnsSentinelHandler = async (req: Request) => {
-  if (req.method === "OPTIONS") return preflight();
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "GET") {
     return json({
       ok: true,
@@ -237,6 +236,18 @@ export const createPnsSentinelHandler = async (req: Request) => {
     console.error("pns_sentinel_request_failed", message.slice(0, 120));
     return json({ ok: false, error: "request_failed" }, 502);
   }
+}
+
+export const createPnsSentinelHandler = async (req: Request): Promise<Response> => {
+  const origin = req.headers.get("origin");
+  if (req.method === "OPTIONS") {
+    const headers = pnsSentinelCorsHeaders(origin);
+    if (!headers["access-control-allow-origin"]) {
+      return new Response(null, { status: 403 });
+    }
+    return new Response(null, { status: 204, headers });
+  }
+  return withPnsSentinelCors(await handleRequest(req), origin);
 };
 
 if (import.meta.main) Deno.serve(createPnsSentinelHandler);

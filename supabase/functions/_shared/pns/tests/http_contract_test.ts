@@ -163,6 +163,30 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
       configured: true,
     });
 
+    const allowedOrigin = "https://drvladcepeche-maker.github.io";
+    const allowedPreflight = await operatorModule.createPnsSentinelHandler(
+      new Request("http://127.0.0.1/preflight", {
+        method: "OPTIONS",
+        headers: { origin: allowedOrigin },
+      }),
+    );
+    assertEquals(allowedPreflight.status, 204);
+    assertEquals(
+      allowedPreflight.headers.get("access-control-allow-origin"),
+      allowedOrigin,
+    );
+    const rejectedPreflight = await operatorModule.createPnsSentinelHandler(
+      new Request("http://127.0.0.1/preflight", {
+        method: "OPTIONS",
+        headers: { origin: "https://untrusted.example" },
+      }),
+    );
+    assertEquals(rejectedPreflight.status, 403);
+    assertEquals(
+      rejectedPreflight.headers.get("access-control-allow-origin"),
+      null,
+    );
+
     const legacyHealth = await legacyOperatorModule.createPnsOrchestratorHandler(
       new Request("http://127.0.0.1/legacy-health"),
     );

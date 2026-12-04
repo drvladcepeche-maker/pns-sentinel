@@ -2,7 +2,7 @@
 
 ## Objective
 
-Move from a mostly pre-authored sequence of UI steps to a bounded observe-decide-act-verify controller. The Android Worker remains the only component that touches the game UI. The Orchestrator authorizes a named scenario and its limits; it does not send arbitrary coordinates or unrestricted scripts.
+Move from a mostly pre-authored sequence of UI steps to a bounded observe-decide-act-verify controller. The Android Worker remains the only component that touches the game UI. PNS Sentinel authorizes a named scenario and its limits; it does not send arbitrary coordinates or unrestricted scripts.
 
 ## Runtime boundary
 
@@ -31,7 +31,7 @@ These are static strings and packaged resources, not proof that any endpoint is 
 3. **Decide** — a pure policy engine evaluates the state, scenario allowlist, freshness, confidence, duplicate guard, action budget and time budget.
 4. **Act** — a narrow Android adapter dispatches only an approved action type after rechecking the foreground package and target bounds.
 5. **Verify** — capture a new observation. A tap is not success. Count an action only when the expected state transition is independently observed.
-6. **Report** — send bounded structured evidence and the reason for continuing/stopping to the Orchestrator. Keep credentials and raw account data out of evidence.
+6. **Report** — send bounded structured evidence and the reason for continuing/stopping to PNS Sentinel. Keep credentials and raw account data out of evidence.
 
 ## Safety invariants
 
