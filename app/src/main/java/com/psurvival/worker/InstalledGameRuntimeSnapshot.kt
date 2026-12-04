@@ -37,26 +37,43 @@ internal object InstalledGameRuntimeSnapshot {
             @Suppress("DEPRECATION")
             packageInfo.versionCode.toLong()
         }
-        val signature = buildString {
-            append(packageName).append('|').append(versionCode).append('|')
-            append(packageInfo.lastUpdateTime).append('|')
-            files.forEach {
-                append(it.optString("path")).append(':').append(it.optLong("bytes"))
-                    .append(':').append(it.optLong("last_modified")).append('|')
-            }
-        }
         val prefs = context.getSharedPreferences("game_runtime_inventory", Context.MODE_PRIVATE)
-        val hashes = if (prefs.getString("signature", null) == signature) {
-            runCatching { JSONArray(prefs.getString("sha256", "[]")) }.getOrDefault(JSONArray())
-        } else {
-            JSONArray().also { output ->
-                paths.forEach { path ->
-                    output.put(JSONObject().put("path", path).put("sha256", sha256(File(path))))
-                }
-                prefs.edit().putString("signature", signature)
-                    .putString("sha256", output.toString()).apply()
-            }
+        val cachedEntries = runCatching {
+            JSONArray(prefs.getString("sha256_by_component", "[]"))
+        }.getOrDefault(JSONArray())
+        val cachedByPath = mutableMapOf<String, JSONObject>()
+        for (index in 0 until cachedEntries.length()) {
+            val entry = cachedEntries.optJSONObject(index) ?: continue
+            val cachedPath = entry.optString("path")
+            if (cachedPath.isNotBlank()) cachedByPath[cachedPath] = entry
         }
+
+        val hashes = JSONArray()
+        val nextCache = JSONArray()
+        paths.forEach { path ->
+            val file = File(path)
+            val bytes = file.length()
+            val lastModified = file.lastModified()
+            val cached = cachedByPath[path]
+            val cachedHash = cached?.optString("sha256").orEmpty()
+            // Re-hash only the APK component whose path, size, or modification time changed.
+            // The large asset split is therefore not re-read after an unrelated split update.
+            val hash = if (cached != null && cached.optLong("bytes", -1L) == bytes &&
+                cached.optLong("last_modified", -1L) == lastModified &&
+                cachedHash.matches(Regex("[0-9a-f]{64}"))) {
+                cachedHash
+            } else {
+                sha256(file)
+            }
+            nextCache.put(JSONObject()
+                .put("path", path)
+                .put("bytes", bytes)
+                .put("last_modified", lastModified)
+                .put("sha256", hash))
+            // Do not disclose Android's private /data/app install path in uploaded evidence.
+            hashes.put(JSONObject().put("component", file.name).put("sha256", hash))
+        }
+        prefs.edit().putString("sha256_by_component", nextCache.toString()).apply()
         val uid = appInfo.uid
         val rx = TrafficStats.getUidRxBytes(uid).takeIf { it >= 0L }
         val tx = TrafficStats.getUidTxBytes(uid).takeIf { it >= 0L }
