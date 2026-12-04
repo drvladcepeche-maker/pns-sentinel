@@ -28,7 +28,7 @@ jobs:
           deno check supabase/functions/pns-worker/index.ts
           deno check supabase/functions/sherlock-worker-gateway/index.ts
           deno check supabase/functions/termux-bridge/index.ts
-      - name: Run PnS and Telegram validation unit tests
+      - name: Run PNS Sentinel and Telegram validation unit tests
         run: |
           deno test --allow-read --allow-env --allow-net supabase/functions/_shared/pns/tests/
           deno test supabase/functions/telegram-bot/tests/
