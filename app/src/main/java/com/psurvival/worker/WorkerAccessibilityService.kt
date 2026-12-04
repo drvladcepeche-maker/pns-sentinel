@@ -182,10 +182,16 @@ class WorkerAccessibilityService : AccessibilityService() {
             val previousTx = previous?.optJSONObject("network_counters")
                 ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
 
-            val pending = runCatching {
-                JSONObject(monitorPrefs.getString("pending_telemetry", "{}").orEmpty())
-            }.getOrDefault(JSONObject())
-            if (previous != null) {
+            val samePackageBaseline = previous?.optString("package") == packageName
+            val pending = if (samePackageBaseline) {
+                runCatching {
+                    JSONObject(monitorPrefs.getString("pending_telemetry", "{}").orEmpty())
+                }.getOrDefault(JSONObject())
+            } else {
+                // A changed selected package starts a new counter baseline; never mix UIDs.
+                JSONObject()
+            }
+            if (previous != null && samePackageBaseline) {
                 val rxDelta = if (currentRx >= 0L && previousRx >= 0L && currentRx >= previousRx) currentRx - previousRx else 0L
                 val txDelta = if (currentTx >= 0L && previousTx >= 0L && currentTx >= previousTx) currentTx - previousTx else 0L
                 pending.put("rx_delta_bytes", pending.optLong("rx_delta_bytes") + rxDelta)
