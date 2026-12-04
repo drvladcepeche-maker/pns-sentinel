@@ -200,7 +200,7 @@ async function refreshExistingTaskStatus() {
     if (response.status === 404) {
       setStatus(
         "task-status",
-        "Задача не найдена в доступной очереди PnS (404). Новую не создаю.",
+        "Задача не найдена в доступной очереди PNS Sentinel (404). Новую не создаю.",
       );
       return;
     }
