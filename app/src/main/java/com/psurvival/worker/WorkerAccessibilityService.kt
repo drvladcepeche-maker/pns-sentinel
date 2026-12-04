@@ -213,19 +213,58 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     private fun executeDailyQuestClaims(maxClaims: Int) {
         requireSelectedGameForeground()
-        var previousOcrText: String? = null
-        val attemptedRewardSignatures = mutableSetOf<String>()
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        val engine = LiveGameStateEngine(selectedPackage)
+        val startedAt = System.currentTimeMillis()
+        val attemptedFingerprints = mutableSetOf<String>()
+
+        data class OcrWord(
+            val text: String,
+            val left: Float,
+            val top: Float,
+            val right: Float,
+            val bottom: Float,
+            val confidence: Double,
+        ) {
+            val centerY: Float get() = (top + bottom) / 2f
+        }
+        data class OcrLine(val items: MutableList<OcrWord>) {
+            val centerY: Float get() = items.map { it.centerY }.average().toFloat()
+            val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
+            val confidence: Double get() = items.minOfOrNull { it.confidence } ?: 0.0
+        }
+        data class RewardRow(
+            val progressText: String,
+            val rewardText: String,
+            val targetY: Float,
+            val confidence: Double,
+        )
+
         repeat(maxClaims) {
-            val snapshot = captureGameUiSnapshot()
-            capturedUiSnapshots.add(snapshot)
-            val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
-            val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+            requireSelectedGameForeground()
+            val beforeSnapshot = captureGameUiSnapshot()
+            capturedUiSnapshots.add(beforeSnapshot)
+            val category = beforeSnapshot.optJSONObject("screen_classification")
+                ?.optString("category").orEmpty()
+            val ocr = beforeSnapshot.optJSONObject("screenshot_ocr")
+                ?.optString("text").orEmpty()
+            val observedAt = beforeSnapshot.optLong("captured_at_ms", System.currentTimeMillis())
+            val fingerprintInput = "$category|$ocr"
+            val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(fingerprintInput.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            val observation = LiveGameStateEngine.Observation(
+                packageName = beforeSnapshot.optString("package_name"),
+                observedAtMs = observedAt,
+                screenCategory = category,
+                ocrText = ocr,
+                fingerprint = fingerprint
+            )
+
             if (category != "quests") {
                 dailyQuestStopReason = "quest_screen_not_confirmed"
-                return
-            }
-            if (previousOcrText != null && ocr == previousOcrText) {
-                dailyQuestStopReason = "post_claim_state_unchanged"
                 return
             }
             val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
@@ -233,28 +272,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                 dailyQuestStopReason = "daily_quest_tab_not_confirmed"
                 return
             }
-            val screenSafety = DailyQuestPlanner.decide(category, ocr, emptyList())
-            if (screenSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) {
-                dailyQuestStopReason = screenSafety.reason
-                return
-            }
 
-            val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
-            data class OcrWord(
-                val text: String,
-                val left: Float,
-                val top: Float,
-                val right: Float,
-                val bottom: Float,
-                val confidence: Double,
-            ) {
-                val centerY: Float get() = (top + bottom) / 2f
-            }
-            data class OcrLine(val items: MutableList<OcrWord>) {
-                val centerY: Float get() = items.map { it.centerY }.average().toFloat()
-                val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
-            }
-
+            val ocrWordsArray = beforeSnapshot.optJSONObject("screenshot_ocr")
+                ?.optJSONArray("words") ?: JSONArray()
             val displaySize = realDisplaySize()
             val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
                 val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
@@ -272,7 +292,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                     top * displaySize.y / 10000f,
                     right * displaySize.x / 10000f,
                     bottom * displaySize.y / 10000f,
-                    confidence,
+                    confidence
                 )
             }.sortedBy { it.centerY }
 
@@ -282,46 +302,110 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
             }
 
-            var targetY: Float? = null
+            val rewardRows = mutableListOf<RewardRow>()
             for (line in lines.sortedBy { it.centerY }) {
                 val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
-                val rewardLine = lines.firstOrNull { candidate ->
+                val rewardLines = lines.filter { candidate ->
                     candidate.centerY > line.centerY + 20f &&
                         candidate.centerY < line.centerY + 65f &&
                         candidate.text.contains("Награда", ignoreCase = true) &&
                         candidate.text.contains("+5") &&
                         candidate.text.contains("Пкт", ignoreCase = true)
-                } ?: continue
+                }
+                if (rewardLines.size != 1) continue
+                val rewardLine = rewardLines.single()
                 if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
-                val signature = "${progressWord.text}|${rewardLine.text}"
-                if (signature in attemptedRewardSignatures) continue
                 val anchor = line.items.minByOrNull { it.left } ?: continue
                 if (anchor.left > displaySize.x * 0.35f) continue
 
-                // On the observed 720x1650 PnS layout, the gold "Получить" button
-                // is right-aligned in each daily-task row, 22 px below the title line.
-                // Its caption is visually legible to a human but omitted by Tesseract;
-                // we therefore require the completed fraction + adjacent +5 Pkt reward
-                // and use the verified row geometry, never the red "Перейти" button.
-                targetY = (line.centerY + 22f * displaySize.y / 1650f)
+                // The observed gold claim button is right-aligned in the verified
+                // daily-task row. Its caption is not exposed by Unity OCR, so row
+                // progress + adjacent +5 Pkt evidence determine the bounded target.
+                val targetY = (line.centerY + 22f * displaySize.y / 1650f)
                     .coerceIn(0f, (displaySize.y - 1).toFloat())
-                attemptedRewardSignatures.add(signature)
-                break
+                rewardRows.add(
+                    RewardRow(
+                        progressText = progressWord.text,
+                        rewardText = rewardLine.text,
+                        targetY = targetY,
+                        confidence = minOf(line.confidence, rewardLine.confidence)
+                    )
+                )
             }
 
-            val y = targetY
-            if (y == null) {
-                dailyQuestStopReason = "no_verified_completed_daily_point_reward"
-                return
+            val row = rewardRows.minByOrNull { it.targetY }
+            val candidate = row?.let {
+                LiveGameStateEngine.Candidate(
+                    type = LiveGameStateEngine.ActionType.CLAIM_VERIFIED_FREE_DAILY_POINTS,
+                    selector = "Получить",
+                    progressText = it.progressText,
+                    rewardText = it.rewardText,
+                    confidence = it.confidence,
+                    normalizedX = 8_400,
+                    normalizedY = (it.targetY * 10_000f / displaySize.y).toInt().coerceIn(0, 10_000),
+                    uniqueTarget = true
+                )
             }
-            val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
-            if (!tapCoordinates(x, y)) {
-                throw IllegalStateException("Daily quest reward tap was not completed by Android")
+            val decision = engine.evaluate(
+                observation = observation,
+                candidate = candidate,
+                nowMs = System.currentTimeMillis(),
+                startedAtMs = startedAt,
+                verifiedActions = dailyQuestClaimsCompleted,
+                attemptedFingerprints = attemptedFingerprints
+            )
+            when (decision) {
+                is LiveGameStateEngine.Decision.ObserveAgain -> {
+                    dailyQuestStopReason = when (decision.reason) {
+                        "no_action_candidate" -> "no_verified_completed_daily_point_reward"
+                        else -> decision.reason
+                    }
+                    return
+                }
+                is LiveGameStateEngine.Decision.Stop -> {
+                    dailyQuestStopReason = decision.reason
+                    return
+                }
+                is LiveGameStateEngine.Decision.Execute -> {
+                    attemptedFingerprints.add(fingerprint)
+                    val x = displaySize.x * decision.candidate.normalizedX / 10_000f
+                    val y = displaySize.y * decision.candidate.normalizedY / 10_000f
+                    if (!tapCoordinates(x, y)) {
+                        throw IllegalStateException("Daily quest reward tap was not completed by Android")
+                    }
+                    Thread.sleep(1_200L)
+                    requireSelectedGameForeground()
+                    val afterSnapshot = captureGameUiSnapshot()
+                    capturedUiSnapshots.add(afterSnapshot)
+                    val afterOcr = afterSnapshot.optJSONObject("screenshot_ocr")
+                        ?.optString("text").orEmpty()
+                    val afterCategory = afterSnapshot.optJSONObject("screen_classification")
+                        ?.optString("category").orEmpty()
+                    val afterFingerprintInput = "$afterCategory|$afterOcr"
+                    val afterFingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(afterFingerprintInput.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                    val afterObservation = LiveGameStateEngine.Observation(
+                        packageName = afterSnapshot.optString("package_name"),
+                        observedAtMs = afterSnapshot.optLong("captured_at_ms", System.currentTimeMillis()),
+                        screenCategory = afterCategory,
+                        ocrText = afterOcr,
+                        fingerprint = afterFingerprint
+                    )
+                    val verified = engine.verifyTransition(
+                        before = observation,
+                        after = afterObservation,
+                        candidate = decision.candidate,
+                        nowMs = System.currentTimeMillis()
+                    )
+                    if (!verified) {
+                        dailyQuestStopReason = "post_claim_state_not_verified"
+                        return
+                    }
+                    dailyQuestClaimsCompleted++
+                    dailyQuestStopReason = "claim_verified_reobserve"
+                }
             }
-            previousOcrText = ocr
-            dailyQuestClaimsCompleted++
-            dailyQuestStopReason = "daily_point_claim_tapped_reobserve"
-            Thread.sleep(1_200L)
         }
         if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
     }
