@@ -3,7 +3,7 @@ export type ScenarioStep = Record<string, unknown>;
 export type ScenarioDefinition = {
   title: string;
   description: string;
-  safety: "read_only";
+  safety: "read_only" | "bounded_claims";
   steps: (gamePackage: string) => ScenarioStep[];
 };
 
@@ -50,6 +50,25 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
     steps: (gamePackage) => [
       { type: "launch_app", package_name: gamePackage },
       { type: "wait", duration_ms: 8000 },
+      { type: "capture_ui" },
+    ],
+  },
+  daily_quests: {
+    title: "Ежедневные задания",
+    description:
+      "Открывает вкладку «Суточный квест» и забирает только подтверждённые бесплатные награды за завершённые задания (+5 Пкт). Покупки, премиальные ресурсы, неоднозначные цели и повторные сборы блокируются.",
+    safety: "bounded_claims",
+    steps: (gamePackage) => [
+      { type: "launch_app", package_name: gamePackage },
+      { type: "wait", duration_ms: 8000 },
+      { type: "ensure_city" },
+      { type: "tap_ocr_word", text: "Квесты" },
+      { type: "wait", duration_ms: 1200 },
+      { type: "assert_screen", category: "quests" },
+      { type: "tap_ocr_word", text: "Суточный" },
+      { type: "wait", duration_ms: 1200 },
+      { type: "assert_screen", category: "quests" },
+      { type: "daily_quest_claims", max_claims: 5 },
       { type: "capture_ui" },
     ],
   },
@@ -119,3 +138,5 @@ export function buildScenario(
   if (!scenario) return null;
   return scenario.steps(gamePackage).map((step) => ({ ...step }));
 }
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
