@@ -24,7 +24,7 @@ async function sha256Hex(value: string): Promise<string> {
   ).join("");
 }
 
-Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async () => {
+Deno.test("PNS Sentinel operator and Worker handlers enforce their HTTP contracts", async () => {
   const oldUrl = Deno.env.get("SUPABASE_URL");
   const oldAnon = Deno.env.get("SUPABASE_ANON_KEY");
   const oldService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
