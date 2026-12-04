@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, integration/pns-sentinel-daily-quests-1.0.10, integration/pns-orchestrator-daily-quests-1.0.10, 'integration/**', 'feature/**', 'feat/**', 'rename/**']
   pull_request:
-    branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity, feat/pns-survival-orchestrator-core-0.1, feature/pns-live-state-engine]
+    branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity, feat/pns-survival-orchestrator-core-0.1, feature/pns-live-state-engine, feature/pns-installed-apk-network-observer]
   workflow_dispatch:
 
 permissions:
