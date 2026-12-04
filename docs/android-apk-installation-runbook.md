@@ -1,6 +1,6 @@
 # Android APK installation runbook
 
-Status: canonical procedure for installing/updating the PnS Worker on the Redmi 10C.
+Status: canonical procedure for installing/updating the PNS Sentinel Worker on the Redmi 10C.
 
 ## Required method: stage through Android temporary directory
 
@@ -44,7 +44,7 @@ adb -s "$SERIAL" shell rm -rf "$STAGE"
 
 ## Acceptance record
 
-Record the following for each update: Git commit, Actions run and artifact ID, APK filename, package name, version name/code, local SHA-256, device SHA-256, `pm install` result, installed package/version verification, and whether Accessibility remains enabled/bound. Pairing codes must be generated only after installation and app readiness; the current PnS one-time code expires after five minutes.
+Record the following for each update: Git commit, Actions run and artifact ID, APK filename, package name, version name/code, local SHA-256, device SHA-256, `pm install` result, installed package/version verification, and whether Accessibility remains enabled/bound. Pairing codes must be generated only after installation and app readiness; the current PNS Sentinel one-time code expires after five minutes.
 
 
 ## Debian Desktop Commander ADB server
