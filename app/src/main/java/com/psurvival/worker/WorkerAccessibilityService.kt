@@ -151,6 +151,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         executor.shutdownNow()
         runtimeMonitorExecutor.shutdownNow()
         synchronized(ocrLock) {
+            runCatching { paddleOcrAdapter.close() }
             runCatching { tesseractApi?.recycle() }
             tesseractApi = null
         }
@@ -966,7 +967,27 @@ class WorkerAccessibilityService : AccessibilityService() {
         return result.get() ?: throw IllegalStateException(failure.get() ?: "Screenshot bitmap is empty")
     }
 
+    private val paddleOcrAdapter by lazy { PaddleOcrAdapter(this) }
+
     private fun recognizeScreenshot(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
+        runCatching {
+            paddleOcrAdapter.recognize(bitmap)
+        }.getOrElse { paddleError ->
+            runCatching {
+                recognizeScreenshotWithTesseract(bitmap)
+                    .put("fallback_used", true)
+                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
+            }.getOrElse { fallbackError ->
+                JSONObject()
+                    .put("status", "failed")
+                    .put("engine", "none")
+                    .put("error", (fallbackError.message ?: "All OCR engines failed").take(240))
+                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
+            }
+        }
+    }
+
+    private fun recognizeScreenshotWithTesseract(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
         val api = getOrCreateTesseract()
         api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
         api.setImage(bitmap)
