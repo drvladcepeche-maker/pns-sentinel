@@ -2,7 +2,7 @@ name: Validate Telegram bot
 
 on:
   push:
-    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, 'feature/**', 'feat/**']
+    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, integration/pns-orchestrator-daily-quests-1.0.10, 'integration/**', 'feature/**', 'feat/**']
   pull_request:
     branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity]
   workflow_dispatch:
@@ -188,3 +188,5 @@ jobs:
           name: psurvival-worker-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
