@@ -291,12 +291,15 @@ Deno.test({
         JSON.stringify(heartbeat.data),
       );
       const storedCapabilities = await request(
-        `/rest/v1/pns_workers?select=capabilities&worker_id=eq.${encodeURIComponent(workerId)}`,
+        `/rest/v1/pns_workers?select=capabilities&worker_id=eq.${
+          encodeURIComponent(workerId)
+        }`,
         { method: "GET", apiKey: serviceKey, token: serviceKey },
       );
       assertEquals(storedCapabilities.response.status, 200);
-      const storedWorkerRows = storedCapabilities.data as unknown as
-        Array<Record<string, unknown>>;
+      const storedWorkerRows = storedCapabilities.data as unknown as Array<
+        Record<string, unknown>
+      >;
       assertEquals(storedWorkerRows.length, 1);
       assertEquals(storedWorkerRows[0].capabilities, refreshedCapabilities);
 
