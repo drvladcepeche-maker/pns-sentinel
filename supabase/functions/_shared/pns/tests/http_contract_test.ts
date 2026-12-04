@@ -292,6 +292,27 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
     assertEquals((await heartbeat.json()).worker_id, WORKER_ID);
     assert(databaseQueries.some((query) => query.includes("token_hash=eq.")));
 
+    const reportedCapabilities = {
+      protocol: "pns-worker/0.1",
+      app_version: "1.0.13-pns-sentinel",
+      game_package: "com.global.ztmslg",
+      features: ["task_claim", "task_heartbeat", "task_report"],
+    };
+    const workerHeartbeat = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({ action: "heartbeat", capabilities: reportedCapabilities }),
+    });
+    assertEquals(workerHeartbeat.status, 200);
+    assertEquals((await workerHeartbeat.json()).ok, true);
+    const heartbeatRpc = rpcCalls.find((call) => call.name === "pns_heartbeat_worker");
+    assert(heartbeatRpc);
+    assertEquals(heartbeatRpc.body.p_worker_id, WORKER_ID);
+    assertEquals(heartbeatRpc.body.p_capabilities, reportedCapabilities);
+
     const claim = await fetch(workerUrl, {
       method: "POST",
       headers: {
@@ -385,26 +406,6 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
       "The raw Worker token must not be sent to the database.",
     );
 
-    const reportedCapabilities = {
-      protocol: "pns-worker/0.1",
-      app_version: "1.0.12-pns-heartbeat-version-sync",
-      game_package: "com.global.ztmslg",
-      features: ["task_claim", "task_heartbeat", "task_report"],
-    };
-    const workerHeartbeat = await fetch(workerUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${WORKER_TOKEN}`,
-      },
-      body: JSON.stringify({ action: "heartbeat", capabilities: reportedCapabilities }),
-    });
-    assertEquals(workerHeartbeat.status, 200);
-    assertEquals((await workerHeartbeat.json()).ok, true);
-    const heartbeatRpc = rpcCalls.find((call) => call.name === "pns_heartbeat_worker");
-    assert(heartbeatRpc);
-    assertEquals(heartbeatRpc.body.p_worker_id, WORKER_ID);
-    assertEquals(heartbeatRpc.body.p_capabilities, reportedCapabilities);
   } finally {
     await workerServer?.shutdown();
     await operatorServer?.shutdown();
