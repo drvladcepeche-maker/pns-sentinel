@@ -27,7 +27,7 @@ function inspectSection(
   ];
 }
 
-// PnS-owned, read-only game scenarios. Telegram is only a legacy presentation
+// PNS Sentinel-owned, read-only game scenarios. Telegram is only a legacy presentation
 // layer; the PNS Sentinel imports this domain catalog directly.
 export const SCENARIOS: Record<string, ScenarioDefinition> = {
   city_check: {
