@@ -119,11 +119,11 @@ Deno.test({
     }
 
     try {
-      const operatorHealth = await request("/functions/v1/pns-orchestrator", {
+      const operatorHealth = await request("/functions/v1/pns-sentinel", {
         token: anonKey,
       });
       assertEquals(operatorHealth.response.status, 200);
-      assertEquals(operatorHealth.data.service, "pns-orchestrator");
+      assertEquals(operatorHealth.data.service, "pns-sentinel");
       assertEquals(operatorHealth.data.configured, true);
 
       const workerHealth = await request("/functions/v1/pns-worker");
@@ -132,7 +132,7 @@ Deno.test({
       assertEquals(workerHealth.data.configured, true);
 
       const missingOperatorAuth = await request(
-        "/functions/v1/pns-orchestrator",
+        "/functions/v1/pns-sentinel",
         {
           method: "POST",
           body: { action: "list_tasks" },
@@ -149,7 +149,7 @@ Deno.test({
       const ownerBToken = await signIn(ownerB);
       const unregisteredToken = await signIn(unregistered);
 
-      const pairing = await request("/functions/v1/pns-orchestrator", {
+      const pairing = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: { action: "create_pairing_code", label: "CI Integration Worker" },
@@ -238,7 +238,7 @@ Deno.test({
           },
         },
       };
-      const createdTask = await request("/functions/v1/pns-orchestrator", {
+      const createdTask = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: taskRequest,
@@ -252,7 +252,7 @@ Deno.test({
       const taskId = String(task?.id ?? "");
       assertMatch(taskId, /^[0-9a-f-]{36}$/i);
 
-      const duplicateTask = await request("/functions/v1/pns-orchestrator", {
+      const duplicateTask = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: taskRequest,
@@ -347,7 +347,7 @@ Deno.test({
         "succeeded",
       );
 
-      const taskForOwner = await request("/functions/v1/pns-orchestrator", {
+      const taskForOwner = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: { action: "get_task", task_id: taskId },
@@ -358,7 +358,7 @@ Deno.test({
         "succeeded",
       );
 
-      const crossOwnerRead = await request("/functions/v1/pns-orchestrator", {
+      const crossOwnerRead = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerBToken,
         body: { action: "get_task", task_id: taskId },
@@ -366,7 +366,7 @@ Deno.test({
       assertEquals(crossOwnerRead.response.status, 404);
 
       const unregisteredOwnerRead = await request(
-        "/functions/v1/pns-orchestrator",
+        "/functions/v1/pns-sentinel",
         {
           method: "POST",
           token: unregisteredToken,
@@ -375,7 +375,7 @@ Deno.test({
       );
       assertEquals(unregisteredOwnerRead.response.status, 401);
 
-      const revoke = await request("/functions/v1/pns-orchestrator", {
+      const revoke = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: { action: "revoke_worker", worker_id: workerId },

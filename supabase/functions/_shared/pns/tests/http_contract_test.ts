@@ -134,12 +134,15 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
   let workerServer: Deno.HttpServer | undefined;
   try {
     const operatorModule = await import(
+      "../../../pns-sentinel/index.ts"
+    );
+    const legacyOperatorModule = await import(
       "../../../pns-orchestrator/index.ts"
     );
     const workerModule = await import("../../../pns-worker/index.ts");
     operatorServer = Deno.serve(
       { hostname: "127.0.0.1", port: 0, onListen: () => {} },
-      operatorModule.createPnsOrchestratorHandler,
+      operatorModule.createPnsSentinelHandler,
     );
     workerServer = Deno.serve(
       { hostname: "127.0.0.1", port: 0, onListen: () => {} },
@@ -156,7 +159,17 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
     assertEquals(operatorHealth.status, 200);
     assertEquals(await operatorHealth.json(), {
       ok: true,
-      service: "pns-orchestrator",
+      service: "pns-sentinel",
+      configured: true,
+    });
+
+    const legacyHealth = await legacyOperatorModule.createPnsOrchestratorHandler(
+      new Request("http://127.0.0.1/legacy-health"),
+    );
+    assertEquals(legacyHealth.status, 200);
+    assertEquals(await legacyHealth.json(), {
+      ok: true,
+      service: "pns-sentinel",
       configured: true,
     });
 
@@ -371,6 +384,27 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
       false,
       "The raw Worker token must not be sent to the database.",
     );
+
+    const reportedCapabilities = {
+      protocol: "pns-worker/0.1",
+      app_version: "1.0.12-pns-heartbeat-version-sync",
+      game_package: "com.global.ztmslg",
+      features: ["task_claim", "task_heartbeat", "task_report"],
+    };
+    const workerHeartbeat = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({ action: "heartbeat", capabilities: reportedCapabilities }),
+    });
+    assertEquals(workerHeartbeat.status, 200);
+    assertEquals((await workerHeartbeat.json()).ok, true);
+    const heartbeatRpc = rpcCalls.find((call) => call.name === "pns_heartbeat_worker");
+    assert(heartbeatRpc);
+    assertEquals(heartbeatRpc.body.p_worker_id, WORKER_ID);
+    assertEquals(heartbeatRpc.body.p_capabilities, reportedCapabilities);
   } finally {
     await workerServer?.shutdown();
     await operatorServer?.shutdown();
