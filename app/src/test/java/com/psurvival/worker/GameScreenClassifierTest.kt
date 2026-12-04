@@ -54,6 +54,7 @@ class GameScreenClassifierTest {
         assertEquals("heroes", result.getString("category"))
         assertEquals(2, result.getInt("evidence_line_count"))
         assertEquals(2, result.getInt("geometry_line_count"))
+        assertEquals(2, result.getInt("evidence_region_count"))
         assertFalse(result.getBoolean("actionable"))
     }
 
