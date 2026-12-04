@@ -292,7 +292,7 @@ Deno.test({
       );
       const storedCapabilities = await request(
         `/rest/v1/pns_workers?select=capabilities&worker_id=eq.${encodeURIComponent(workerId)}`,
-        { apiKey: serviceKey, token: serviceKey },
+        { method: "GET", apiKey: serviceKey, token: serviceKey },
       );
       assertEquals(storedCapabilities.response.status, 200);
       const storedWorkerRows = storedCapabilities.data as unknown as
