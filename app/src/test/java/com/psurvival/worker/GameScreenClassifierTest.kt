@@ -30,7 +30,7 @@ class GameScreenClassifierTest {
         assertFalse(result.getBoolean("actionable"))
     }
 
-    @Test fun recognizesEnglishMapLabels() {
+    @Test fun recognizesObservedHeroesCompositionHeaderWithMinimalOcrText() {\n        val result = GameScreenClassifier.classify("Геройс Состав")\n        assertEquals("heroes", result.getString("category"))\n        assertFalse(result.getBoolean("actionable"))\n    }\n\n    @Test fun recognizesEnglishMapLabels() {
         val result = GameScreenClassifier.classify("World Map Gather March")
         assertEquals("map", result.getString("category"))
     }
