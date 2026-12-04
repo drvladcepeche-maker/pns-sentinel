@@ -305,7 +305,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                     .put("result", result)
                     .put("evidence", evidence),
             )
-            if (!pendingTelemetryRaw.isNullOrBlank()) {
+            if (!pendingTelemetryRaw.isNullOrBlank() &&
+                monitorPrefs.getString("pending_telemetry", null) == pendingTelemetryRaw) {
                 monitorPrefs.edit().remove("pending_telemetry").apply()
             }
         } catch (error: Throwable) {
