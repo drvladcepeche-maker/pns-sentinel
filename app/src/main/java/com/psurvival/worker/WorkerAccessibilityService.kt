@@ -387,12 +387,14 @@ class WorkerAccessibilityService : AccessibilityService() {
                     attemptedFingerprints.add(fingerprint)
                     val x = displaySize.x * decision.candidate.normalizedX / 10_000f
                     val y = displaySize.y * decision.candidate.normalizedY / 10_000f
+                    latestGameUiObservation.set(null)
+                    val tapStartedAt = System.currentTimeMillis()
                     if (!tapCoordinates(x, y)) {
                         throw IllegalStateException("Daily quest reward tap was not completed by Android")
                     }
                     Thread.sleep(1_200L)
                     requireSelectedGameForeground()
-                    val afterSnapshot = captureLatestGameUiSnapshot(1_500L)
+                    val afterSnapshot = captureLatestGameUiSnapshot(1_500L, tapStartedAt)
                     capturedUiSnapshots.add(afterSnapshot)
                     val afterOcr = afterSnapshot.optJSONObject("screenshot_ocr")
                         ?.optString("text").orEmpty()
@@ -656,11 +658,11 @@ class WorkerAccessibilityService : AccessibilityService() {
      * Uses a recent event-triggered observation when available; otherwise performs
      * a fresh capture. The cache is memory-only and scoped to the active task.
      */
-    private fun captureLatestGameUiSnapshot(maxAgeMs: Long): JSONObject {
+    private fun captureLatestGameUiSnapshot(maxAgeMs: Long, notBeforeMs: Long = 0L): JSONObject {
         val now = System.currentTimeMillis()
         val cached = latestGameUiObservation.get()
         val capturedAt = cached?.optLong("captured_at_ms", 0L) ?: 0L
-        if (cached != null && capturedAt > 0L && now >= capturedAt && now - capturedAt <= maxAgeMs) {
+        if (cached != null && capturedAt >= notBeforeMs && capturedAt > 0L && now >= capturedAt && now - capturedAt <= maxAgeMs) {
             return JSONObject(cached.toString())
         }
         requireSelectedGameForeground()
