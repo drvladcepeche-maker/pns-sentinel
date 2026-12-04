@@ -81,7 +81,7 @@ class LiveGameStateEngineTest {
         assertEquals("verified_action_limit_reached",
             (evaluate(verified = 5) as LiveGameStateEngine.Decision.Stop).reason)
         assertEquals("live_run_time_limit_reached",
-            (evaluate(now = 100_000L) as LiveGameStateEngine.Decision.Stop).reason)
+            (evaluate(observation = observation.copy(observedAtMs = 99_900L), now = 100_000L, started = 9_000L) as LiveGameStateEngine.Decision.Stop).reason)
     }
 
     @Test fun blocksRepeatedObservationFingerprint() {
