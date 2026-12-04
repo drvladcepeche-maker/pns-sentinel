@@ -37,7 +37,7 @@ An APK is a static package, not a live state feed. It can supply static metadata
 
 `LiveGameStateEngineTest.kt` covers package mismatch, stale observations, monetization blocks, incomplete rewards, ambiguous targets, low confidence, out-of-bounds targets, duplicate fingerprints, action/time limits, and post-action verification.
 
-This slice is a policy foundation, not yet the complete runtime event loop. It must be wired into `WorkerAccessibilityService` before being enabled for live execution.
+This policy gate is now wired into `WorkerAccessibilityService.executeDailyQuestClaims`. The loop re-observes after each tap and increments the claim count only after a fresh observation confirms a changed quest screen and disappearance of the exact reward row. The broader event-driven observation cache remains a subsequent stage. Do not install or enable this branch on the phone until CI passes and observation-only validation is completed.
 
 ## Next engineering stages
 
@@ -55,9 +55,8 @@ This slice is a policy foundation, not yet the complete runtime event loop. It m
 - Recheck foreground package immediately before and after capture.
 
 ### Stage C — controller integration
-- Replace the daily-quest loop's direct tap/count logic with the state engine.
-- Count a claim only after post-action verification.
-- Feed the event-driven observation cache to the controller; fall back to a fresh capture when cache age exceeds policy.
+- The daily-quest loop now delegates action authorization to the state engine and uses post-action verification before incrementing the claim count.
+- Add the event-driven observation cache; fall back to a fresh capture when cache age exceeds policy.
 - Keep the existing server task lease/heartbeat and scenario signature checks.
 - Add a bounded controller task type rather than accepting arbitrary steps from the server.
 
