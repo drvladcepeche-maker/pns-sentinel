@@ -1,0 +1,73 @@
+# PnS live-state worker architecture
+
+## Objective
+
+Move from a mostly pre-authored sequence of UI steps to a bounded observe-decide-act-verify controller. The Android Worker remains the only component that touches the game UI. The Orchestrator authorizes a named scenario and its limits; it does not send arbitrary coordinates or unrestricted scripts.
+
+## Runtime boundary
+
+The game package observed on Redmi 10C is `com.global.ztmslg`, version `7.0.301`, versionCode `371`, target SDK 36, ARM64. The installed application is delivered as a base APK plus split APKs. A read-only copy of the installed package was pulled to the Debian research workspace; no game package or data was changed on the device.
+
+An APK is a static package, not a live state feed. It can supply static metadata, resources, localization strings and UI clues. Runtime state must be observed while the game is running. The initial implementation will use Android Accessibility events, the Accessibility window tree where available, and on-device screenshots/OCR. It will not patch the game APK, inject code into the game process, read private process memory, or intercept/decrypt game network traffic.
+
+## Target control loop
+
+1. **Observe** — capture a timestamped observation for the exact selected package. Include screen classification, visible non-editable labels, OCR text/word bounds, and a stable observation fingerprint.
+2. **Normalize** — convert the raw observation into a typed game state. Preserve uncertainty; unknown or conflicting evidence is not actionable.
+3. **Decide** — a pure policy engine evaluates the state, scenario allowlist, freshness, confidence, duplicate guard, action budget and time budget.
+4. **Act** — a narrow Android adapter dispatches only an approved action type after rechecking the foreground package and target bounds.
+5. **Verify** — capture a new observation. A tap is not success. Count an action only when the expected state transition is independently observed.
+6. **Report** — send bounded structured evidence and the reason for continuing/stopping to the Orchestrator. Keep credentials and raw account data out of evidence.
+
+## Safety invariants
+
+- Exact package match is mandatory before every observation and action.
+- Unknown, stale, ambiguous or low-confidence state fails closed.
+- Only named, versioned scenario policies are accepted; no arbitrary remote action payloads.
+- Initial live action allowlist contains only completed, explicitly verified free daily-point reward claims.
+- No purchase, premium-currency spend, paid pack, battle, attack, PvP, chat, account-setting or destructive action.
+- Per-run action and time limits are enforced on-device, not only by the server.
+- Every action has a unique evidence fingerprint; repeated claims are blocked.
+- Action completion requires a fresh post-action observation and a verified state transition.
+- Screenshots are processed on-device and are not persisted or uploaded by default. Only bounded text/metadata evidence is sent.
+
+## Current implementation slice
+
+`LiveGameStateEngine.kt` introduces a pure decision gate for the first safe live action. It checks exact package, observation freshness, run/action budgets, quest-screen classification, monetization signals, unique target, OCR confidence, normalized bounds, completed progress and the exact +5 Pkt reward. It also exposes post-action transition verification; a tap alone is never counted as a completed claim.
+
+`LiveGameStateEngineTest.kt` covers package mismatch, stale observations, monetization blocks, incomplete rewards, ambiguous targets, low confidence, out-of-bounds targets, duplicate fingerprints, action/time limits, and post-action verification.
+
+This slice is a policy foundation, not yet the complete runtime event loop. It must be wired into `WorkerAccessibilityService` before being enabled for live execution.
+
+## Next engineering stages
+
+### Stage A — static APK inventory
+- Verify SHA-256 for every pulled base/split APK.
+- Inspect package manifest, activities, permissions, signing certificate, resources and native libraries.
+- Inventory Unity/IL2CPP and asset-pack contents where present; do not treat obfuscated/native internals as a reliable runtime API.
+- Extract only UI/localization/resource clues needed to improve observation and screen classification.
+
+### Stage B — event-driven observation
+- Subscribe to selected-game window/content events independently of optional click recording.
+- Debounce event bursts and serialize capture work.
+- Keep only the latest bounded observation in memory; attach sequence number, timestamp and fingerprint.
+- Never OCR every raw accessibility event; throttle capture to avoid battery/CPU overload.
+- Recheck foreground package immediately before and after capture.
+
+### Stage C — controller integration
+- Replace the daily-quest loop's direct tap/count logic with the state engine.
+- Count a claim only after post-action verification.
+- Feed the event-driven observation cache to the controller; fall back to a fresh capture when cache age exceeds policy.
+- Keep the existing server task lease/heartbeat and scenario signature checks.
+- Add a bounded controller task type rather than accepting arbitrary steps from the server.
+
+### Stage D — validation and rollout
+- Add deterministic fixture tests from real, redacted game screens.
+- Run Android unit tests, type checks, signed APK build and existing PnS regression suite.
+- Run observation-only mode first and compare classifications with live UI without tapping.
+- Enable the single approved free-claim action only after observation parity and transition verification pass.
+- Keep PR #41 and its installed 1.0.10 APK unchanged; this work is isolated on `feature/pns-live-state-engine`.
+
+## Known limitation
+
+The current Debian Desktop Commander connection timed out during the full APK inventory command after the package pull. The APK copies exist on the research host, but manifest/resource/native-library findings and all split-file checksums remain pending. No game APK analysis result is claimed beyond the package metadata reported by Android Package Manager and the successful base APK pull.
