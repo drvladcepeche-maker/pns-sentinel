@@ -2,6 +2,8 @@ package com.psurvival.worker
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class GameScreenClassifierTest {
@@ -36,10 +38,42 @@ class GameScreenClassifierTest {
         assertFalse(result.getBoolean("actionable"))
     }
 
-    @Test fun recognizesSingleHeroHeader() {
+    @Test fun doesNotClassifyGenericHeroWordAsRoster() {
         val result = GameScreenClassifier.classify("Герой")
-        assertEquals("heroes", result.getString("category"))
+        assertEquals("unknown", result.getString("category"))
         assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun classifiesHeroRosterFromConfidentIndependentOcrRegions() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состав", 0.94, 900, 700, 4100, 1250))
+            .put(ocrLine("Сумка Оружия", 0.91, 6100, 700, 9200, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "paddleocr_test").put("lines", lines)
+        )
+        assertEquals("heroes", result.getString("category"))
+        assertEquals(2, result.getInt("evidence_line_count"))
+        assertEquals(2, result.getInt("geometry_line_count"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun fuzzyHeaderMatchSurvivesOneCharacterOcrConfusion() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состаб", 0.88, 900, 700, 4100, 1250))
+            .put(ocrLine("Сумка Оружия", 0.86, 6100, 700, 9200, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "paddleocr_test").put("lines", lines)
+        )
+        assertEquals("heroes", result.getString("category"))
+    }
+
+    @Test fun lowConfidenceHeroTextRemainsUnknown() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состав", 0.18, 900, 700, 4100, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "paddleocr_test").put("lines", lines)
+        )
+        assertEquals("unknown", result.getString("category"))
     }
 
     @Test fun recognizesObservedHeroRosterInventoryLabels() {
