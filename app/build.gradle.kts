@@ -28,8 +28,8 @@ android {
         applicationId = "com.psurvival.worker.migrated"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.0.13-pns-sentinel"
+        versionCode = 15
+        versionName = "1.0.14-pns-sentinel"
         buildConfigField("String", "SUPABASE_URL", "\"https://xevqbgjtxuveeqaiacvm.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_SJMrOazzL4h91DQ2nQaeaQ_FRyGSP7Y\"")
     }
