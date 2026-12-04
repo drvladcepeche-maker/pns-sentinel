@@ -265,12 +265,40 @@ Deno.test({
       );
 
       const workerAuth = { token: workerToken };
+      const refreshedCapabilities = {
+        protocol: "pns-worker/0.1",
+        app_version: "1.0.12-heartbeat-capability-test",
+        game_package: "com.global.ztmslg",
+        features: [
+          "task_claim",
+          "task_heartbeat",
+          "task_report",
+          "ui_snapshot",
+          "screenshot_ocr",
+        ],
+      };
       const heartbeat = await request("/functions/v1/pns-worker", {
         method: "POST",
         ...workerAuth,
-        body: { action: "heartbeat" },
+        body: {
+          action: "heartbeat",
+          capabilities: refreshedCapabilities,
+        },
       });
-      assertEquals(heartbeat.response.status, 200);
+      assertEquals(
+        heartbeat.response.status,
+        200,
+        JSON.stringify(heartbeat.data),
+      );
+      const storedCapabilities = await request(
+        `/rest/v1/pns_workers?select=capabilities&worker_id=eq.${encodeURIComponent(workerId)}`,
+        { apiKey: serviceKey, token: serviceKey },
+      );
+      assertEquals(storedCapabilities.response.status, 200);
+      const storedWorkerRows = storedCapabilities.data as unknown as
+        Array<Record<string, unknown>>;
+      assertEquals(storedWorkerRows.length, 1);
+      assertEquals(storedWorkerRows[0].capabilities, refreshedCapabilities);
 
       const claim = await request("/functions/v1/pns-worker", {
         method: "POST",
