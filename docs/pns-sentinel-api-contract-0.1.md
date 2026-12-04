@@ -292,7 +292,7 @@ Security boundary: both new endpoints are source-only in this branch. Operator
 endpoint has gateway JWT verification enabled and independently resolves the JWT
 through Supabase Auth. Worker endpoint disables gateway JWT verification and
 accepts only `pnsw_` device tokens whose SHA-256 hashes match enabled,
-non-revoked PnS Worker rows. Service-role credentials remain server-side. The
+non-revoked PNS Sentinel Worker rows. Service-role credentials remain server-side. The
 current branch is being aligned with the existing `psurvival` schema before
 remote deployment; production DDL and function replacement are performed only
 after the isolated CI gate passes.
