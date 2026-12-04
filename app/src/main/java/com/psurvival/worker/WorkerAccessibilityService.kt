@@ -31,6 +31,8 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var activeTaskId: String? = null
     @Volatile private var lastHeartbeatAt = 0L
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
+    private var dailyQuestClaimsCompleted = 0
+    private var dailyQuestStopReason = "not_run"
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -150,6 +152,8 @@ class WorkerAccessibilityService : AccessibilityService() {
         val taskId = task.optString("id")
         try {
             capturedUiSnapshots.clear()
+            dailyQuestClaimsCompleted = 0
+            dailyQuestStopReason = "not_run"
             val steps = task.optJSONArray("steps") ?: JSONArray()
             val scenarioName = task.optString("scenario_name").ifBlank { "unknown" }
             val taskPackage = task.optString("game_package").trim()
@@ -158,6 +162,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .orEmpty().trim().ifBlank { "com.global.ztmslg" }
             if (taskPackage.isBlank() || taskPackage != selectedPackage) {
                 throw IllegalArgumentException("Задание предназначено для другого экземпляра игры: $taskPackage")
+            }
+            val expectedSafetyClass = if (scenarioName == "daily_quests") "bounded_claims" else "read_only"
+            if (task.optString("safety_class") != expectedSafetyClass) {
+                throw IllegalArgumentException("Task safety class does not match the pinned scenario")
             }
             val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, taskPackage)
             if (safetyError != null) throw IllegalArgumentException(safetyError)
@@ -170,6 +178,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val step = steps.optJSONObject(i) ?: throw IllegalArgumentException("Некорректный шаг #$i")
                 executeStep(step)
             }
+            result.put("safety_class", expectedSafetyClass)
+                .put("daily_claims_completed", dailyQuestClaimsCompleted)
+                .put("daily_claim_stop_reason", dailyQuestStopReason)
             val evidence = JSONArray()
             capturedUiSnapshots.take(5).forEach { snapshot ->
                 evidence.put(
@@ -200,8 +211,131 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun executeDailyQuestClaims(maxClaims: Int) {
+        requireSelectedGameForeground()
+        var previousOcrText: String? = null
+        val attemptedRewardSignatures = mutableSetOf<String>()
+        repeat(maxClaims) {
+            val snapshot = captureGameUiSnapshot()
+            capturedUiSnapshots.add(snapshot)
+            val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
+            val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+            if (category != "quests") {
+                dailyQuestStopReason = "quest_screen_not_confirmed"
+                return
+            }
+            if (previousOcrText != null && ocr == previousOcrText) {
+                dailyQuestStopReason = "post_claim_state_unchanged"
+                return
+            }
+            val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+            if (!normalized.contains("суточный") || !normalized.contains("пункты за суточные квесты")) {
+                dailyQuestStopReason = "daily_quest_tab_not_confirmed"
+                return
+            }
+            val screenSafety = DailyQuestPlanner.decide(category, ocr, emptyList())
+            if (screenSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) {
+                dailyQuestStopReason = screenSafety.reason
+                return
+            }
+
+            val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
+            data class OcrWord(
+                val text: String,
+                val left: Float,
+                val top: Float,
+                val right: Float,
+                val bottom: Float,
+                val confidence: Double,
+            ) {
+                val centerY: Float get() = (top + bottom) / 2f
+            }
+            data class OcrLine(val items: MutableList<OcrWord>) {
+                val centerY: Float get() = items.map { it.centerY }.average().toFloat()
+                val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
+            }
+
+            val displaySize = realDisplaySize()
+            val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
+                val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
+                val bounds = item.optJSONObject("bounds") ?: return@mapNotNull null
+                val confidence = item.optDouble("confidence", -1.0)
+                if (confidence < 70.0) return@mapNotNull null
+                val left = bounds.optInt("left", -1)
+                val top = bounds.optInt("top", -1)
+                val right = bounds.optInt("right", -1)
+                val bottom = bounds.optInt("bottom", -1)
+                if (left < 0 || top < 0 || right <= left || bottom <= top) return@mapNotNull null
+                OcrWord(
+                    item.optString("text"),
+                    left * displaySize.x / 10000f,
+                    top * displaySize.y / 10000f,
+                    right * displaySize.x / 10000f,
+                    bottom * displaySize.y / 10000f,
+                    confidence,
+                )
+            }.sortedBy { it.centerY }
+
+            val lines = mutableListOf<OcrLine>()
+            for (word in parsedWords) {
+                val line = lines.firstOrNull { kotlin.math.abs(it.centerY - word.centerY) <= 12f }
+                if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
+            }
+
+            var targetY: Float? = null
+            for (line in lines.sortedBy { it.centerY }) {
+                val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
+                val rewardLine = lines.firstOrNull { candidate ->
+                    candidate.centerY > line.centerY + 20f &&
+                        candidate.centerY < line.centerY + 65f &&
+                        candidate.text.contains("Награда", ignoreCase = true) &&
+                        candidate.text.contains("+5") &&
+                        candidate.text.contains("Пкт", ignoreCase = true)
+                } ?: continue
+                if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
+                val signature = "${progressWord.text}|${rewardLine.text}"
+                if (signature in attemptedRewardSignatures) continue
+                val anchor = line.items.minByOrNull { it.left } ?: continue
+                if (anchor.left > displaySize.x * 0.35f) continue
+
+                // On the observed 720x1650 PnS layout, the gold "Получить" button
+                // is right-aligned in each daily-task row, 22 px below the title line.
+                // Its caption is visually legible to a human but omitted by Tesseract;
+                // we therefore require the completed fraction + adjacent +5 Pkt reward
+                // and use the verified row geometry, never the red "Перейти" button.
+                targetY = (line.centerY + 22f * displaySize.y / 1650f)
+                    .coerceIn(0f, (displaySize.y - 1).toFloat())
+                attemptedRewardSignatures.add(signature)
+                break
+            }
+
+            val y = targetY
+            if (y == null) {
+                dailyQuestStopReason = "no_verified_completed_daily_point_reward"
+                return
+            }
+            val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
+            if (!tapCoordinates(x, y)) {
+                throw IllegalStateException("Daily quest reward tap was not completed by Android")
+            }
+            previousOcrText = ocr
+            dailyQuestClaimsCompleted++
+            dailyQuestStopReason = "daily_point_claim_tapped_reobserve"
+            Thread.sleep(1_200L)
+        }
+        if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
+    }
+
     private fun executeStep(step: JSONObject) {
         when (step.optString("type")) {
+            "daily_quest_claims" -> {
+                if (dailyQuestClaimsCompleted != 0 || dailyQuestStopReason != "not_run") {
+                    throw IllegalStateException("Daily quest claim step may run only once per task")
+                }
+                val maxClaims = step.optInt("max_claims", -1)
+                if (maxClaims != 5) throw IllegalArgumentException("Daily quest claim limit mismatch")
+                executeDailyQuestClaims(maxClaims)
+            }
             "wait" -> {
                 val millis = step.optLong("duration_ms", 1000L).coerceIn(250L, 10_000L)
                 Thread.sleep(millis)
@@ -242,7 +376,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 }
                 val bounds = match.optJSONObject("bounds")
                     ?: throw IllegalStateException("OCR word has no bounding box: $needle")
-                val metrics = resources.displayMetrics
+                val displaySize = realDisplaySize()
                 val left = bounds.optInt("left", -1)
                 val top = bounds.optInt("top", -1)
                 val right = bounds.optInt("right", -1)
@@ -252,10 +386,10 @@ class WorkerAccessibilityService : AccessibilityService() {
                 }
                 val offsetX = step.optInt("offset_x_px", 0)
                 val offsetY = step.optInt("offset_y_px", 0)
-                val x = ((left + right) / 2f * metrics.widthPixels / 10000f + offsetX)
-                    .coerceIn(0f, (metrics.widthPixels - 1).toFloat())
-                val y = ((top + bottom) / 2f * metrics.heightPixels / 10000f + offsetY)
-                    .coerceIn(0f, (metrics.heightPixels - 1).toFloat())
+                val x = ((left + right) / 2f * displaySize.x / 10000f + offsetX)
+                    .coerceIn(0f, (displaySize.x - 1).toFloat())
+                val y = ((top + bottom) / 2f * displaySize.y / 10000f + offsetY)
+                    .coerceIn(0f, (displaySize.y - 1).toFloat())
                 val windowBounds = snapshot.optJSONObject("window_bounds")
                     ?: throw IllegalStateException("Active game window bounds are unavailable")
                 val windowLeft = windowBounds.optInt("left", 0)
@@ -325,6 +459,31 @@ class WorkerAccessibilityService : AccessibilityService() {
                     ?: throw IllegalStateException("Приложение не найдено: $packageName")
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(launch)
+            }
+            "ensure_city" -> {
+                requireSelectedGameForeground()
+                fun currentCategory(): String {
+                    val snapshot = captureGameUiSnapshot()
+                    capturedUiSnapshots.add(snapshot)
+                    return snapshot.optJSONObject("screen_classification")
+                        ?.optString("category", "unknown") ?: "unknown"
+                }
+                val initialCategory = currentCategory()
+                when (initialCategory) {
+                    "city" -> Unit
+                    "quests" -> {
+                        if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
+                            throw IllegalStateException("Не удалось вернуться из квестов в город")
+                        }
+                        Thread.sleep(700L)
+                        requireSelectedGameForeground()
+                        val returnedCategory = currentCategory()
+                        if (returnedCategory != "city") {
+                            throw IllegalStateException("City normalization failed: expected=city actual=$returnedCategory")
+                        }
+                    }
+                    else -> throw IllegalStateException("City normalization blocked: actual=$initialCategory")
+                }
             }
             "assert_screen" -> {
                 val expected = step.optString("category").trim().lowercase(java.util.Locale.ROOT)
@@ -607,6 +766,17 @@ class WorkerAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun realDisplaySize(): android.graphics.Point {
+        val size = android.graphics.Point()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as android.view.WindowManager)
+            .defaultDisplay.getRealSize(size)
+        if (size.x <= 0 || size.y <= 0) {
+            throw IllegalStateException("Unable to determine physical display dimensions")
+        }
+        return size
+    }
+
     private fun tapCoordinates(x: Float, y: Float): Boolean {
         requireSelectedGameForeground()
         if (android.os.Build.VERSION.SDK_INT < 24) return false
@@ -670,3 +840,5 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
     }
 }
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
