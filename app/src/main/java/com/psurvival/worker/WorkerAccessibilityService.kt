@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.Bitmap
 import android.view.Display
 import android.os.Build
+import android.os.SystemClock
 import com.googlecode.tesseract.android.TessBaseAPI
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +22,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 class WorkerAccessibilityService : AccessibilityService() {
@@ -30,6 +32,9 @@ class WorkerAccessibilityService : AccessibilityService() {
     @Volatile private var tesseractApi: TessBaseAPI? = null
     @Volatile private var activeTaskId: String? = null
     @Volatile private var lastHeartbeatAt = 0L
+    private val latestGameUiObservation = AtomicReference<JSONObject?>(null)
+    private val observationSequence = AtomicLong(0L)
+    private val lastObservationScheduleAt = AtomicLong(0L)
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
     private var dailyQuestClaimsCompleted = 0
     private var dailyQuestStopReason = "not_run"
@@ -42,12 +47,21 @@ class WorkerAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
         if (event == null) return
         val prefs = getSharedPreferences("worker", MODE_PRIVATE)
-        if (!prefs.getBoolean("record_game_actions", false)) return
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
         val activePackage = event.packageName?.toString().orEmpty()
         if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
 
+        // While a task is active, window/content events invalidate the current view.
+        // A debounced on-device capture refreshes the latest observation cache.
+        if (activeTaskId != null && (
+            event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        )) {
+            scheduleGameObservationCapture()
+        }
+
+        if (!prefs.getBoolean("record_game_actions", false)) return
         // Record only explicit accessibility click events. No screenshots, text fields,
         // passwords, chat contents, or events from other apps are captured.
         if (event.eventType != android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED) return
@@ -151,6 +165,8 @@ class WorkerAccessibilityService : AccessibilityService() {
     private fun executeTask(token: String, task: JSONObject) {
         val taskId = task.optString("id")
         try {
+            latestGameUiObservation.set(null)
+            lastObservationScheduleAt.set(0L)
             capturedUiSnapshots.clear()
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
@@ -207,6 +223,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         } finally {
             activeTaskId = null
+            latestGameUiObservation.set(null)
             lastHeartbeatAt = 0L
         }
     }
@@ -244,7 +261,7 @@ class WorkerAccessibilityService : AccessibilityService() {
 
         repeat(maxClaims) {
             requireSelectedGameForeground()
-            val beforeSnapshot = captureGameUiSnapshot()
+            val beforeSnapshot = captureLatestGameUiSnapshot(800L)
             capturedUiSnapshots.add(beforeSnapshot)
             val category = beforeSnapshot.optJSONObject("screen_classification")
                 ?.optString("category").orEmpty()
@@ -375,7 +392,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                     }
                     Thread.sleep(1_200L)
                     requireSelectedGameForeground()
-                    val afterSnapshot = captureGameUiSnapshot()
+                    val afterSnapshot = captureLatestGameUiSnapshot(1_500L)
                     capturedUiSnapshots.add(afterSnapshot)
                     val afterOcr = afterSnapshot.optJSONObject("screenshot_ocr")
                         ?.optString("text").orEmpty()
@@ -614,6 +631,46 @@ class WorkerAccessibilityService : AccessibilityService() {
      * Captures visible game accessibility labels and performs on-device OCR on a screenshot.
      * The bitmap is processed in memory only; no screenshot file is written to disk.
      */
+    private fun scheduleGameObservationCapture() {
+        val now = SystemClock.elapsedRealtime()
+        while (true) {
+            val previous = lastObservationScheduleAt.get()
+            if (now - previous < 500L) return
+            if (lastObservationScheduleAt.compareAndSet(previous, now)) break
+        }
+        runCatching {
+            executor.schedule({
+                if (activeTaskId == null) return@schedule
+                runCatching {
+                    requireSelectedGameForeground()
+                    val snapshot = captureGameUiSnapshot()
+                    snapshot.put("observation_sequence", observationSequence.incrementAndGet())
+                    snapshot.put("observation_source", "accessibility_event")
+                    latestGameUiObservation.set(snapshot)
+                }
+            }, 300L, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * Uses a recent event-triggered observation when available; otherwise performs
+     * a fresh capture. The cache is memory-only and scoped to the active task.
+     */
+    private fun captureLatestGameUiSnapshot(maxAgeMs: Long): JSONObject {
+        val now = System.currentTimeMillis()
+        val cached = latestGameUiObservation.get()
+        val capturedAt = cached?.optLong("captured_at_ms", 0L) ?: 0L
+        if (cached != null && capturedAt > 0L && now >= capturedAt && now - capturedAt <= maxAgeMs) {
+            return JSONObject(cached.toString())
+        }
+        requireSelectedGameForeground()
+        val fresh = captureGameUiSnapshot()
+        fresh.put("observation_sequence", observationSequence.incrementAndGet())
+        fresh.put("observation_source", "direct_capture")
+        latestGameUiObservation.set(fresh)
+        return JSONObject(fresh.toString())
+    }
+
     private fun captureGameUiSnapshot(): JSONObject {
         val root = rootInActiveWindow ?: throw IllegalStateException("Нет активного окна для capture_ui")
         val activePackage = root.packageName?.toString().orEmpty()
