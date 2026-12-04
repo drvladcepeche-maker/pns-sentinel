@@ -302,7 +302,4 @@ Deployment alignment: the current GitHub feature branch targets `psurvival`, not
 owner/Worker data. The rate-limit table and RPC are the only missing database
 objects identified in the read-only inspection.
 
-Live deployment status (2026-12-03): CI run #798 passed; incremental
-`pns_pairing_rate_limits` migration is applied in `psurvival`; Edge Functions
-`pns-orchestrator` v9 and `pns-worker` v3 are active. Android client update and
-device re-pairing remain in progress.
+Live deployment status (2026-12-04): `pns-sentinel` v1 is ACTIVE with `verify_jwt=true`; legacy `/functions/v1/pns-orchestrator` is retained as a compatibility alias and is ACTIVE at v10; `pns-worker` v4 remains active. Both operator endpoints use the PNS Sentinel shared handler with the exact GitHub Pages origin allowlist. The installed Android client remains 1.0.12 / versionCode 13; the branded 1.0.13 / versionCode 14 in-place update awaits the signed CI artifact and verification.
