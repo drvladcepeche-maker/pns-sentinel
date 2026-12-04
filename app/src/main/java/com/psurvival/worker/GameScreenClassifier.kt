@@ -73,7 +73,8 @@ internal object GameScreenClassifier {
             val item = sourceLines.optJSONObject(index) ?: continue
             val text = item.optString("text").trim().take(160)
             if (text.isEmpty()) continue
-            val confidence = item.optDouble("confidence", 1.0).coerceIn(0.0, 1.0)
+            val rawConfidence = item.optDouble("confidence", 1.0)
+            val confidence = (if (rawConfidence > 1.0) rawConfidence / 100.0 else rawConfidence).coerceIn(0.0, 1.0)
             if (confidence < 0.25) continue
             val bounds = item.optJSONObject("bounds")
             lines.add(
