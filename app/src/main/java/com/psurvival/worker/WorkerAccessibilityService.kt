@@ -360,14 +360,17 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     /** Drain lifecycle snapshots already queued for the active game before scenario actions. */
     private fun awaitRuntimeSnapshotForActiveGame(selectedPackage: String) {
-        val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
-        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
-        if (!selectedGameForeground) {
-            selectedGameForeground = true
-            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        // Monitoring must remain best-effort: an executor/window failure cannot fail a game task.
+        runCatching {
+            val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+            if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
+            if (!selectedGameForeground) {
+                selectedGameForeground = true
+                runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+            }
+            // Wait for queued read-only work, not a new sample.
+            runtimeMonitorExecutor.submit {}.get()
         }
-        // The monitor is best-effort; wait for its queued read-only snapshot, not a new sample.
-        runCatching { runtimeMonitorExecutor.submit {}.get() }
     }
 
     private fun executeDailyQuestClaims(maxClaims: Int) {
