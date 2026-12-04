@@ -17,7 +17,7 @@ internal object GameScreenClassifier {
         Rule("city", listOf("стро", "стром", "улучш", "казарм", "склад", "ферм", "завод", "лагер", "стрелков", "стрепк", "наук", "транспорт", "лаборатор", "штаб-квартир", "база", "город", "building", "upgrade", "barracks", "warehouse", "farm", "headquarters"), 3),
         Rule("quests", listOf("квест", "основной квест", "суточный квест", "основной", "суточный", "активность альянса", "рекомендация", "задан", "ежеднев", "награ", "мисси", "активност", "получить", "daily", "quest", "mission", "claim reward"), 4),
         Rule("map", listOf("мир", "карта", "координат", "ресурсная точка", "сбор", "пустош", "world", "map", "gather", "march"), 4),
-        Rule("heroes", listOf("геройс состав", "геро", "оскол", "навык", "формац", "звезд", "heroes", "hero", "shards", "formation", "skill"), 2),
+        Rule("heroes", listOf("геройс состав", "геро", "оскол", "навык", "формац", "звезд", "heroes", "hero", "shards", "formation", "skill"), 1),
         Rule("alliance", listOf("альянс", "участник", "помощь альянса", "технолог", "донат альянса", "rally", "alliance", "members"), 4),
         Rule("mail", listOf("почта", "письмо", "входящие", "отправитель", "mail", "inbox", "sender"), 4),
         Rule("events", listOf("событи", "ивент", "этап", "очки события", "рейтинг", "event", "leaderboard", "ranking"), 4),
