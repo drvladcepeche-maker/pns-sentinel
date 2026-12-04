@@ -11,7 +11,7 @@ PNS Sentinel is separated from the legacy Telegram bot and its legacy `psurvival
 
 The API contract is in `docs/pns-sentinel-api-contract-0.1.md`. The initial queue/schema migration is `20261201000000_pns_survival_orchestrator.sql`; the follow-up cancellation/progress RPC migration is `20261203000000_pns_orchestrator_cancel_task.sql`.
 
-The canonical operator API `/functions/v1/pns-sentinel` is deployed and active (Edge Function v1). The former `/functions/v1/pns-orchestrator` endpoint remains active as a compatibility alias (v10); `pns-worker` v4 remains active. The PNS schema and queue remain in the shared Supabase project; do not rename the shared project or legacy Telegram tables. First-owner enrollment remains a manual administrative gate.
+The canonical operator API `/functions/v1/pns-sentinel` is deployed and active (Edge Function v2). The former `/functions/v1/pns-orchestrator` endpoint remains active as a compatibility alias (v11); `pns-worker` v4 remains active. The PNS schema and queue remain in the shared Supabase project; do not rename the shared project or legacy Telegram tables. First-owner enrollment remains a manual administrative gate.
 
 ## Architecture
 
