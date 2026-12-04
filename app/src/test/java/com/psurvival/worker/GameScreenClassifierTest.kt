@@ -42,6 +42,12 @@ class GameScreenClassifierTest {
         assertFalse(result.getBoolean("actionable"))
     }
 
+    @Test fun recognizesObservedHeroRosterInventoryLabels() {
+        val result = GameScreenClassifier.classify("Не в наличии Сумка Оружия Фильтр Реквием Маккарти")
+        assertEquals("heroes", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
     @Test fun recognizesEnglishMapLabels() {
         val result = GameScreenClassifier.classify("World Map Gather March")
         assertEquals("map", result.getString("category"))
