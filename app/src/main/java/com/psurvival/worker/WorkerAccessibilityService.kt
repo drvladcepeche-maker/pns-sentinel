@@ -968,7 +968,7 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     private fun recognizeScreenshot(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
         val api = getOrCreateTesseract()
-        api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+        api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
         api.setImage(bitmap)
         try {
             val text = api.getUTF8Text().orEmpty().take(12000)
@@ -981,7 +981,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("status", "ok")
                 .put("engine", "tesseract4android_5.5.1")
                 .put("language", "rus")
-                .put("page_segmentation", "single_block")
+                .put("page_segmentation", "sparse_text")
                 .put("processed_on_device", true)
                 .put("image_width", width)
                 .put("image_height", height)
