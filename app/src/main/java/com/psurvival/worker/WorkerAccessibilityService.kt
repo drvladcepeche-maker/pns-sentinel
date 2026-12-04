@@ -37,13 +37,15 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val lastObservationScheduleAt = AtomicLong(0L)
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
     private val runtimeMonitorRunning = AtomicBoolean(false)
+    @Volatile private var selectedGameForeground = false
     private var dailyQuestClaimsCompleted = 0
     private var dailyQuestStopReason = "not_run"
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // One baseline snapshot per Worker service start; no periodic polling.
+        executor.execute { monitorInstalledGameRuntime() }
         executor.scheduleWithFixedDelay({ pollOrHeartbeat() }, 2, 10, TimeUnit.SECONDS)
-        executor.scheduleWithFixedDelay({ monitorInstalledGameRuntime() }, 20, 60, TimeUnit.SECONDS)
     }
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
@@ -52,7 +54,19 @@ class WorkerAccessibilityService : AccessibilityService() {
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
         val activePackage = event.packageName?.toString().orEmpty()
-        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
+        val isSelectedGame = GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)
+        if (!isSelectedGame) {
+            if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                selectedGameForeground = false
+            }
+            return
+        }
+        if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            !selectedGameForeground) {
+            selectedGameForeground = true
+            // One snapshot when the game enters foreground, before any Worker scenario starts.
+            executor.execute { monitorInstalledGameRuntime() }
+        }
 
         // While a task is active, window/content events invalidate the current view.
         // A debounced on-device capture refreshes the latest observation cache.
@@ -240,12 +254,6 @@ class WorkerAccessibilityService : AccessibilityService() {
             capturedUiSnapshots.clear()
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
-            val selectedGamePackageForSnapshot = getSharedPreferences("worker", MODE_PRIVATE)
-                .getString("selected_game_package", "com.global.ztmslg")
-                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
-            val gameRuntimeBefore = runCatching {
-                InstalledGameRuntimeSnapshot.capture(this, selectedGamePackageForSnapshot)
-            }.getOrNull()
             val steps = task.optJSONArray("steps") ?: JSONArray()
             val scenarioName = task.optString("scenario_name").ifBlank { "unknown" }
             val taskPackage = task.optString("game_package").trim()
@@ -270,11 +278,6 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val step = steps.optJSONObject(i) ?: throw IllegalArgumentException("Некорректный шаг #$i")
                 executeStep(step)
             }
-            val gameRuntimeAfter = runCatching {
-                InstalledGameRuntimeSnapshot.capture(this, selectedGamePackageForSnapshot)
-            }.getOrNull()
-            gameRuntimeBefore?.let { result.put("game_runtime_before", it) }
-            gameRuntimeAfter?.let { result.put("game_runtime_after", it) }
             result.put("safety_class", expectedSafetyClass)
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
