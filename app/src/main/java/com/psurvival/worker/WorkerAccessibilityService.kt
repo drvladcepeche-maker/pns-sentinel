@@ -735,27 +735,23 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             "ensure_city" -> {
                 requireSelectedGameForeground()
-                fun currentCategory(): String {
-                    val snapshot = captureGameUiSnapshot()
-                    capturedUiSnapshots.add(snapshot)
-                    return snapshot.optJSONObject("screen_classification")
-                        ?.optString("category", "unknown") ?: "unknown"
-                }
-                val initialCategory = currentCategory()
-                when (initialCategory) {
-                    "city" -> Unit
-                    "quests" -> {
+                var actual = captureClassifiedScreenWithUnknownRetry(capturedUiSnapshots).first
+                if (actual != "city") {
+                    val safeReturnScreens = setOf("building", "quests", "map", "heroes", "alliance", "mail", "events", "battle")
+                    var backPresses = 0
+                    while (actual in safeReturnScreens && backPresses < 2) {
+                        requireSelectedGameForeground()
                         if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
-                            throw IllegalStateException("Не удалось вернуться из квестов в город")
+                            throw IllegalStateException("Не удалось выполнить безопасный возврат в город")
                         }
                         Thread.sleep(700L)
-                        requireSelectedGameForeground()
-                        val returnedCategory = currentCategory()
-                        if (returnedCategory != "city") {
-                            throw IllegalStateException("City normalization failed: expected=city actual=$returnedCategory")
-                        }
+                        actual = captureClassifiedScreenWithUnknownRetry(capturedUiSnapshots).first
+                        backPresses++
+                        if (actual == "city") break
                     }
-                    else -> throw IllegalStateException("City normalization blocked: actual=$initialCategory")
+                }
+                if (actual != "city") {
+                    throw IllegalStateException("City normalization blocked: actual=$actual")
                 }
             }
             "assert_screen" -> {
@@ -764,11 +760,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (expected !in allowed) {
                     throw IllegalArgumentException("assert_screen category must be one of: ${allowed.joinToString()}")
                 }
-                val snapshot = captureGameUiSnapshot()
-                capturedUiSnapshots.add(snapshot)
-                val classification = snapshot.optJSONObject("screen_classification")
-                val actual = classification?.optString("category", "unknown") ?: "unknown"
+                val (actual, snapshot) = captureClassifiedScreenWithUnknownRetry(capturedUiSnapshots)
                 if (actual != expected) {
+                    val classification = snapshot.optJSONObject("screen_classification")
                     val reason = classification?.optString("reason", "classification_missing") ?: "classification_missing"
                     throw IllegalStateException("Screen guard failed: expected=$expected actual=$actual reason=$reason")
                 }
@@ -778,6 +772,30 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             else -> throw IllegalArgumentException("Неизвестный тип шага: ${step.optString("type")}")
         }
+    }
+
+    /**
+     * Retries only an unknown OCR classification. A recognized but unexpected screen
+     * is returned immediately so callers fail closed instead of navigating blindly.
+     */
+    private fun captureClassifiedScreenWithUnknownRetry(
+        capturedUiSnapshots: MutableList<JSONObject>,
+    ): Pair<String, JSONObject> {
+        var lastSnapshot = JSONObject()
+        repeat(ScreenGuardRetryPolicy.MAX_UNKNOWN_ATTEMPTS) { attempt ->
+            requireSelectedGameForeground()
+            lastSnapshot = captureGameUiSnapshot()
+            capturedUiSnapshots.add(lastSnapshot)
+            val category = lastSnapshot.optJSONObject("screen_classification")
+                ?.optString("category", "unknown") ?: "unknown"
+            if (!ScreenGuardRetryPolicy.shouldRetry(category, attempt)) {
+                return category to lastSnapshot
+            }
+            Thread.sleep(ScreenGuardRetryPolicy.RETRY_DELAY_MS)
+        }
+        val category = lastSnapshot.optJSONObject("screen_classification")
+            ?.optString("category", "unknown") ?: "unknown"
+        return category to lastSnapshot
     }
 
     private fun requireSelectedGameForeground() {
