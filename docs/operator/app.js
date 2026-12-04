@@ -25,10 +25,13 @@ const DAILY_QUEST_DATE = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Moscow",
 }).format(new Date());
 const DAILY_QUEST_STORAGE_KEY = "pns_daily_quests_redmi10c_" + DAILY_QUEST_DATE;
-const DAILY_QUEST_IDEMPOTENCY_KEY = "pns-daily-quests-redmi10c-" + DAILY_QUEST_DATE;
-let currentTaskId = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_task_id") || "";
+const DAILY_QUEST_IDEMPOTENCY_KEY = "pns-daily-quests-redmi10c-" +
+  DAILY_QUEST_DATE;
+let currentTaskId =
+  localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_task_id") || "";
 let dailyQuestBusy = false;
-let dailyQuestSubmitted = localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_submitted") === "true";
+let dailyQuestSubmitted =
+  localStorage.getItem(DAILY_QUEST_STORAGE_KEY + "_submitted") === "true";
 
 function setStatus(id, message) {
   $(id).textContent = message;
@@ -58,7 +61,10 @@ function showOperator(email) {
   $("daily-quests-button").disabled = !session || dailyQuestSubmitted;
   $("check-task-button").disabled = !session || !currentTaskId;
   if (dailyQuestSubmitted) {
-    setStatus("daily-quests-status", "Задача на эту дату уже отправлена из этого браузера. Повтор не создаётся.");
+    setStatus(
+      "daily-quests-status",
+      "Задача на эту дату уже отправлена из этого браузера. Повтор не создаётся.",
+    );
   }
 }
 function authMessage(payload) {
@@ -192,11 +198,17 @@ async function refreshExistingTaskStatus() {
       return;
     }
     if (response.status === 404) {
-      setStatus("task-status", "Задача не найдена в доступной очереди PnS (404). Новую не создаю.");
+      setStatus(
+        "task-status",
+        "Задача не найдена в доступной очереди PnS (404). Новую не создаю.",
+      );
       return;
     }
     if (!response.ok || payload.ok !== true || !payload.task) {
-      setStatus("task-status", "Не удалось получить серверный статус (HTTP " + response.status + ").");
+      setStatus(
+        "task-status",
+        "Не удалось получить серверный статус (HTTP " + response.status + ").",
+      );
       return;
     }
     const task = payload.task;
@@ -207,11 +219,16 @@ async function refreshExistingTaskStatus() {
       task.started_at ? "Старт: " + task.started_at : "",
       task.finished_at ? "Завершение: " + task.finished_at : "",
       task.last_error ? "Ошибка: " + task.last_error : "",
-      task.result ? "Результат: " + JSON.stringify(task.result).slice(0, 1800) : "Результат Worker пока отсутствует.",
+      task.result
+        ? "Результат: " + JSON.stringify(task.result).slice(0, 1800)
+        : "Результат Worker пока отсутствует.",
     ].filter(Boolean);
     setStatus("task-status", parts.join("\\n"));
   } catch {
-    setStatus("task-status", "Связь прервана; серверный статус не подтверждён.");
+    setStatus(
+      "task-status",
+      "Связь прервана; серверный статус не подтверждён.",
+    );
   } finally {
     taskStatusBusy = false;
     $("check-task-button").disabled = !session;
@@ -593,7 +610,6 @@ $("copy-button").addEventListener("click", async () => {
   }
 });
 
-
 $("daily-quests-button").addEventListener("click", async () => {
   if (!session || dailyQuestBusy || dailyQuestSubmitted) return;
   dailyQuestBusy = true;
@@ -631,20 +647,31 @@ $("daily-quests-button").addEventListener("click", async () => {
     if (response.status === 401) {
       dailyQuestSubmitted = false;
       localStorage.removeItem(DAILY_QUEST_STORAGE_KEY + "_submitted");
-      showLogin("Сессия недействительна или права владельца отозваны. Войдите снова.");
+      showLogin(
+        "Сессия недействительна или права владельца отозваны. Войдите снова.",
+      );
       return;
     }
     dailyQuestSubmitted = true;
     if (response.status === 409) {
-      setStatus("daily-quests-status", "Задача с этим ключом уже существует. Повторно не отправляю.");
+      setStatus(
+        "daily-quests-status",
+        "Задача с этим ключом уже существует. Повторно не отправляю.",
+      );
       return;
     }
     if (!response.ok || payload.ok !== true || !payload.task) {
-      if (response.status >= 400 && response.status < 500 && response.status !== 409) {
+      if (
+        response.status >= 400 && response.status < 500 &&
+        response.status !== 409
+      ) {
         dailyQuestSubmitted = false;
         localStorage.removeItem(DAILY_QUEST_STORAGE_KEY + "_submitted");
       }
-      setStatus("daily-quests-status", "Сервер не подтвердил создание задачи. Повтор не выполняю, чтобы исключить дублирование.");
+      setStatus(
+        "daily-quests-status",
+        "Сервер не подтвердил создание задачи. Повтор не выполняю, чтобы исключить дублирование.",
+      );
       return;
     }
     const taskId = typeof payload.task.id === "string" ? payload.task.id : "";
@@ -652,11 +679,18 @@ $("daily-quests-button").addEventListener("click", async () => {
       currentTaskId = taskId;
       localStorage.setItem(DAILY_QUEST_STORAGE_KEY + "_task_id", taskId);
     }
-    setStatus("daily-quests-status", "Сценарий ежедневных квестов поставлен в очередь" +
-      (taskId ? " (ID: " + taskId + ")" : "") + ". Worker выполнит его и отправит отчёт.");
+    setStatus(
+      "daily-quests-status",
+      "Сценарий ежедневных квестов поставлен в очередь" +
+        (taskId ? " (ID: " + taskId + ")" : "") +
+        ". Worker выполнит его и отправит отчёт.",
+    );
   } catch {
     dailyQuestSubmitted = true;
-    setStatus("daily-quests-status", "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.");
+    setStatus(
+      "daily-quests-status",
+      "Связь прервана; результат неизвестен. Повтор не выполняю, чтобы исключить дублирование.",
+    );
   } finally {
     dailyQuestBusy = false;
     $("daily-quests-button").disabled = !session || dailyQuestSubmitted;
