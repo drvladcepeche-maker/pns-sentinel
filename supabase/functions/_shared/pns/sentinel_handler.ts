@@ -238,7 +238,9 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 }
 
-export const createPnsSentinelHandler = async (req: Request): Promise<Response> => {
+export const createPnsSentinelHandler = async (
+  req: Request,
+): Promise<Response> => {
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") {
     const headers = pnsSentinelCorsHeaders(origin);
