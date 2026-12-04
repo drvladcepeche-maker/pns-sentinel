@@ -28,8 +28,8 @@ android {
         applicationId = "com.psurvival.worker.migrated"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.7-pns-orchestrator"
+        versionCode = 11
+        versionName = "1.0.10-pns-orchestrator-daily-quests"
         buildConfigField("String", "SUPABASE_URL", "\"https://xevqbgjtxuveeqaiacvm.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_SJMrOazzL4h91DQ2nQaeaQ_FRyGSP7Y\"")
     }
@@ -56,3 +56,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
