@@ -3,7 +3,7 @@ import { matchesSecret } from "./_shared/webhook_secret.ts";
 import { sanitizeDiagnostic } from "./_shared/diagnostic.ts";
 import { resolveDailyRoutine, validateDailySteps } from "./daily_steps.ts";
 import { SCENARIOS, buildScenario, listScenarioNames } from "./scenarios.ts";
-import { isCommandAddressedToBot, isCommandAllowedInChat, isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
+import { isCommandAddressedToBot, isCommandAllowedInChat, isGameControlCommand, isPrivateTelegramChat, parseTelegramCommand } from "./telegram_command.ts";
 import { formatWorkerStatus, type WorkerDeviceStatus } from "./worker_status.ts";
 
 const WEBHOOK_URL = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/telegram-bot";
@@ -497,6 +497,8 @@ Deno.serve(async (req: Request) => {
   let reply: string;
   if (!isCommandAllowedInChat(command, telegramUserId, chatId)) {
     reply = "Команда доступна только в личном чате.";
+  } else if (isGameControlCommand(command)) {
+    reply = "Эта функция отключена: Telegram — только канал связи с PnS Orchestrator/Worker. Игровые сценарии и действия выполняются исключительно оркестратором и Worker.";
   } else switch (command) {
     case "myid":
       reply = telegramUserId !== undefined && chatId === telegramUserId
@@ -504,10 +506,10 @@ Deno.serve(async (req: Request) => {
         : "Команда доступна только в личном чате.";
       break;
     case "start":
-      reply = "Бот подключён. Это облачный прототип для Puzzles & Survival. Используй /help для списка команд.";
+      reply = "Telegram-канал PnS подключён. Бот не управляет игрой и не запускает игровые сценарии. Он предназначен для связи пользователя с PnS Orchestrator/Worker.";
       break;
     case "help":
-      reply = "Команды бота:\n/start — проверить подключение\n/help — список команд\n/status — проверить облачный вебхук\n/settings — показать сохранённые настройки\n/set — изменить настройку\n/tasks — последние задания\n/daily — поставить сохранённый сценарий в очередь\n/scenarios — список готовых сценариев\n/scenario <имя> — запустить готовый сценарий\n/worker_status — состояние Android Worker\n/point <имя> <x> <y> — откалибровать точку\n/register_worker — зарегистрировать Android-исполнитель\n/rotate_worker — перевыпустить токен исполнителя\n/about — возможности прототипа\n/telegram_match — проверить номера контактов через серверную MTProto-сессию (только владелец)\n/telegram_status — состояние проверки контактов\n/sherlock <username> — поиск публичных профилей по username\n/sherlock_status — последние поисковые задания Sherlock\n/sherlock_history — история поисков Sherlock";
+      reply = "Команды канала связи:\n/start — подключение\n/help — список команд\n/status — состояние вебхука\n/tasks — история заданий (только чтение)\n/worker_status — состояние Worker (только чтение)\n/about — назначение канала\n\nБот не управляет игрой, не запускает сценарии, не собирает награды, не меняет настройки и не регистрирует Worker. Запросы на решение пользователя должны поступать от Orchestrator; ответы будут передаваться ему через канал связи.";
       break;
     case "settings": {
       if (telegramUserId === undefined || !serviceKey()) {
@@ -767,7 +769,7 @@ Deno.serve(async (req: Request) => {
       break;
     }
     case "about":
-      reply = "Бот поддерживает очередь заданий, Android-исполнителя, проверку Telegram-контактов и Sherlock для поиска публичных профилей по username. Sherlock запускается отдельным Python Worker; используй /sherlock и /sherlock_status."
+      reply = "Telegram — двусторонний канал связи пользователя с PnS Orchestrator и Worker. Бот передаёт статусы, вопросы и ответы пользователя; игровые действия выполняет только Worker по заданиям Orchestrator."
       break;
     case "status": {
       const info = await telegramApi<{ url?: string; pending_update_count?: number; last_error_message?: string }>(botToken, "getWebhookInfo");
@@ -792,3 +794,5 @@ Deno.serve(async (req: Request) => {
   }
   return json({ ok: true });
 });
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
