@@ -9,7 +9,7 @@ PNS Sentinel is the Puzzles & Survival Worker and orchestration project. The def
 - Worker API: `https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/pns-worker`.
 - Legacy operator URL `/functions/v1/pns-orchestrator` remains a backward-compatible alias.
 - Shared Supabase project `moi-kontakty` and schema `psurvival` are intentionally unchanged because they also contain legacy services and stable PNS database identifiers.
-- Android package ID remains `com.psurvival.worker.migrated` so the branded Sentinel APK can update the installed Worker in place.
+- Android package ID remains `com.psurvival.worker.migrated` so the branded Sentinel APK can update the installed Worker in place. Redmi 10C is verified on `1.0.13-pns-sentinel` / versionCode 14.
 
 
 ## Architecture
