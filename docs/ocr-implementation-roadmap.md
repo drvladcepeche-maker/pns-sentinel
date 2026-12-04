@@ -76,8 +76,11 @@ At every checkpoint:
 ## Current state
 
 - C0: approved research baseline; architecture and staged checkpoint plan committed.
-- C1: official PaddleOCR Android SDK inspected; ONNX Runtime selected over ncnn. Official detector and East-Slavic ONNX recognizer downloaded from immutable Hugging Face revisions; detector, recognizer, YAML config and source dictionary SHA-256 values pinned. The recognizer YAML and source dictionary both contain 517 entries. See `ocr-model-provenance.md`. Host-side ONNX inference smoke test remains pending.
-- C2: official SDK Kotlin sources vendored; ONNX Runtime/OpenCV/coroutines dependencies and CPU inference adapter added. Debug and signed release CI builds are currently validating integration; physical Redmi 10C inference remains pending.
-- C3–C7: pending implementation/validation.
+- C1: **complete** — official detector and East-Slavic ONNX recognizer downloaded from immutable revisions; all four SHA-256 checks pass; YAML and source dictionary each contain 517 entries; CI CPU smoke test successfully loads both ONNX sessions, runs inference, and verifies the 519-class CTC output. See `ocr-model-provenance.md` and workflow run `47388127136`.
+- C2: **implemented; CI release build passed** — official PaddleOCR Android SDK Kotlin sources vendored; ONNX Runtime/OpenCV/coroutines dependencies and CPU adapter integrated; model assets packaged into the APK; Tesseract retained as an explicit fallback. Signed release workflow `47387781688` passed and produced version `1.0.14-pns-sentinel` / versionCode 15. A newer build including the ONNX smoke-test packaging changes is pending.
+- C3: **implemented; classifier tests passed** — classifier now uses line confidence, normalized text-region geometry, independent evidence, phrase anchors and bounded fuzzy matching. Tests cover generic-word false positives, OCR confusion, low confidence and legacy Tesseract percentage confidence. Debug workflow `47387731586` passed.
+- C4: pending — collect and label the Redmi 10C real-screen regression corpus.
+- C5–C6: pending — complete physical scenarios, performance and stability qualification on Redmi 10C, then freeze the release candidate.
+- C7: deferred — five additional phones remain out of the physical test matrix until C6 passes.
 - Physical device scope: Redmi 10C only.
 - Five additional devices: explicitly deferred until C6 passes.
