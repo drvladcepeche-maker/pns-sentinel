@@ -1,4 +1,4 @@
-name: Validate Telegram bot
+name: Validate PNS Sentinel and Telegram relay
 
 on:
   push:
