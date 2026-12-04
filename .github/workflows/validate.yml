@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, integration/pns-orchestrator-daily-quests-1.0.10, 'integration/**', 'feature/**', 'feat/**']
   pull_request:
-    branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity]
+    branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity, feat/pns-survival-orchestrator-core-0.1]
   workflow_dispatch:
 
 permissions:
