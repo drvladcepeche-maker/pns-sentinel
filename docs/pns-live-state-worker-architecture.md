@@ -61,16 +61,16 @@ This policy gate is now wired into `WorkerAccessibilityService.executeDailyQuest
 - Inventory Unity/IL2CPP and asset-pack contents where present; do not treat obfuscated/native internals as a reliable runtime API.
 - Extract only UI/localization/resource clues needed to improve observation and screen classification.
 
-### Stage B — event-driven observation
-- Subscribe to selected-game window/content events independently of optional click recording.
-- Debounce event bursts and serialize capture work.
-- Keep only the latest bounded observation in memory; attach sequence number, timestamp and fingerprint.
-- Never OCR every raw accessibility event; throttle capture to avoid battery/CPU overload.
-- Recheck foreground package immediately before and after capture.
+### Stage B — event-driven observation — implemented
+- Subscribe to selected-game window/content events independently of optional click recording, while a scenario task is active.
+- Debounce event bursts (500 ms gate plus 300 ms delayed capture).
+- Keep only the latest observation in memory; attach sequence number and source (`accessibility_event` or `direct_capture`).
+- Do not OCR every raw accessibility event; a fresh direct capture is used when the cached observation exceeds the scenario's age limit.
+- Recheck the foreground package before each capture. The cache is cleared at task start/end and is never persisted.
 
 ### Stage C — controller integration
-- The daily-quest loop now delegates action authorization to the state engine and uses post-action verification before incrementing the claim count.
-- Add the event-driven observation cache; fall back to a fresh capture when cache age exceeds policy.
+- The daily-quest loop delegates action authorization to the state engine and uses post-action verification before incrementing the claim count.
+- The loop consumes a recent event-triggered observation when available and falls back to direct capture when the cache is stale.
 - Keep the existing server task lease/heartbeat and scenario signature checks.
 - Add a bounded controller task type rather than accepting arbitrary steps from the server.
 
