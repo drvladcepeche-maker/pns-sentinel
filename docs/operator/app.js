@@ -53,7 +53,7 @@ function showOperator(email) {
   $("login-panel").classList.add("hidden");
   $("recovery-panel").classList.add("hidden");
   $("operator-panel").classList.remove("hidden");
-  $("owner-email").textContent = email || "Активный владелец PnS";
+  $("owner-email").textContent = email || "Активный владелец PNS Sentinel";
   updateCooldown();
   $("daily-quests-button").disabled = !session || dailyQuestSubmitted;
   $("check-task-button").disabled = !session || !currentTaskId;
@@ -158,7 +158,7 @@ async function refreshSession() {
 async function operatorRequest(action, fields = {}) {
   await refreshSession();
   const response = await fetch(
-    CONFIG.supabaseUrl + "/functions/v1/pns-orchestrator",
+    CONFIG.supabaseUrl + "/functions/v1/pns-sentinel",
     {
       method: "POST",
       headers: {
@@ -563,7 +563,7 @@ $("issue-button").addEventListener("click", async () => {
       new Date(expiry).toLocaleString();
     setStatus(
       "issue-status",
-      "Код создан. Введите его в PnS Worker на Redmi 10C. Код одноразовый.",
+      "Код создан. Введите его в PNS Sentinel Worker на Redmi 10C. Код одноразовый.",
     );
   } catch {
     setStatus(
@@ -583,7 +583,7 @@ $("copy-button").addEventListener("click", async () => {
     await navigator.clipboard.writeText(code);
     setStatus(
       "issue-status",
-      "Код скопирован. Используйте его в PnS Worker до истечения срока.",
+      "Код скопирован. Используйте его в PNS Sentinel Worker до истечения срока.",
     );
   } catch {
     setStatus(
@@ -600,7 +600,7 @@ $("daily-quests-button").addEventListener("click", async () => {
   dailyQuestSubmitted = true;
   localStorage.setItem(DAILY_QUEST_STORAGE_KEY + "_submitted", "true");
   $("daily-quests-button").disabled = true;
-  setStatus("daily-quests-status", "Передаю PnS-сценарий Worker…");
+  setStatus("daily-quests-status", "Передаю сценарий PNS Sentinel Worker…");
   try {
     const { response, payload } = await operatorRequest("create_task", {
       task: {
