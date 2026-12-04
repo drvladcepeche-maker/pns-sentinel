@@ -170,6 +170,12 @@ class WorkerAccessibilityService : AccessibilityService() {
             capturedUiSnapshots.clear()
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
+            val selectedGamePackageForSnapshot = getSharedPreferences("worker", MODE_PRIVATE)
+                .getString("selected_game_package", "com.global.ztmslg")
+                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+            val gameRuntimeBefore = runCatching {
+                InstalledGameRuntimeSnapshot.capture(this, selectedGamePackageForSnapshot)
+            }.getOrNull()
             val steps = task.optJSONArray("steps") ?: JSONArray()
             val scenarioName = task.optString("scenario_name").ifBlank { "unknown" }
             val taskPackage = task.optString("game_package").trim()
@@ -194,6 +200,11 @@ class WorkerAccessibilityService : AccessibilityService() {
                 val step = steps.optJSONObject(i) ?: throw IllegalArgumentException("Некорректный шаг #$i")
                 executeStep(step)
             }
+            val gameRuntimeAfter = runCatching {
+                InstalledGameRuntimeSnapshot.capture(this, selectedGamePackageForSnapshot)
+            }.getOrNull()
+            gameRuntimeBefore?.let { result.put("game_runtime_before", it) }
+            gameRuntimeAfter?.let { result.put("game_runtime_after", it) }
             result.put("safety_class", expectedSafetyClass)
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
