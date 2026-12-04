@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validatePnsTaskCreate } from "../_shared/pns/task_contract.ts";
+import { pnsCorsHeaders, withPnsCors } from "./cors.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -89,7 +90,7 @@ async function ownerFromRequest(req: Request): Promise<string | null> {
   return owners[0]?.status === "active" ? owners[0].owner_id : null;
 }
 
-Deno.serve(async (req: Request) => {
+async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "GET") {
     return json({
       ok: true,
@@ -219,4 +220,15 @@ Deno.serve(async (req: Request) => {
     );
     return fail("internal_error", 500);
   }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    const headers = pnsCorsHeaders(req.headers.get("origin"));
+    if (!headers["access-control-allow-origin"]) {
+      return new Response(null, { status: 403 });
+    }
+    return new Response(null, { status: 204, headers });
+  }
+  return withPnsCors(await handleRequest(req), req.headers.get("origin"));
 });

@@ -1,4 +1,4 @@
-name: Validate Telegram bot
+name: Validate PNS Sentinel and Telegram relay
 
 on:
   push:
@@ -25,6 +25,7 @@ jobs:
           deno check supabase/functions/telegram-bot/index.ts
           deno check supabase/functions/psurvival-worker/index.ts
           deno check supabase/functions/pns-orchestrator/index.ts
+          deno check supabase/functions/pns-operator-ui/index.ts
           deno check supabase/functions/pns-worker/index.ts
           deno check supabase/functions/sherlock-worker-gateway/index.ts
           deno check supabase/functions/termux-bridge/index.ts
@@ -33,7 +34,13 @@ jobs:
       - name: Check PnS Orchestrator formatting
         run: deno fmt --check supabase/functions/_shared/pns/scenarios.ts supabase/functions/_shared/pns/task_contract.ts supabase/functions/_shared/pns/tests/migration_test.ts supabase/functions/_shared/pns/tests/task_contract_test.ts
       - name: Run PnS Orchestrator contract and migration tests
-        run: deno test --allow-read=supabase/migrations supabase/functions/_shared/pns/tests/
+        run: deno test --allow-read=supabase/migrations,$HOME/.cache/deno/npm supabase/functions/_shared/pns/tests/
+      - name: Check PnS operator UI formatting
+        run: deno fmt --check supabase/functions/pns-operator-ui/ supabase/functions/pns-orchestrator/ docs/operator/
+      - name: Run PnS operator UI tests
+        run: deno test --allow-read=docs/operator supabase/functions/pns-operator-ui/ supabase/functions/pns-orchestrator/cors_test.ts
+      - name: Check browser operator JavaScript syntax
+        run: node --check docs/operator/app.js
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
       - name: Syntax-check vendored Termux bridge
@@ -105,6 +112,6 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: psurvival-worker-debug-apk
+          name: pns-sentinel-worker-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
