@@ -3,7 +3,7 @@ package com.psurvival.worker
 import org.json.JSONArray
 
 /**
- * Defense-in-depth validation for the PnS Orchestrator-owned scenario catalog.
+ * Defense-in-depth validation for the PNS Sentinel-owned scenario catalog.
  * Only named, reviewed presets are accepted; custom steps fail closed.
  */
 internal object ScenarioSafetyPolicy {
