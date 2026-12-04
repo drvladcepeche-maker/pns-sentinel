@@ -16,7 +16,8 @@ See [ocr-multidevice-architecture.md](ocr-multidevice-architecture.md) for the f
 
 Selected direction:
 - PaddleOCR PP-OCRv5 mobile detector + East-Slavic/Cyrillic recognizer.
-- ncnn Android inference, CPU baseline.
+- Official PaddleOCR Android SDK architecture using ONNX Runtime Android 1.21.1 + OpenCV 4.5.3; CPU baseline.
+- The East-Slavic Paddle recognizer must be exported and validated as ONNX with its exact matching Cyrillic dictionary before Android integration.
 - OpenCV or equivalent deterministic preprocessing only where required by the model.
 - Preserve Tesseract temporarily as diagnostic fallback during migration.
 - Phrase/geometry/confidence-aware screen classification; conservative `unknown` on ambiguity.
@@ -30,8 +31,8 @@ Each checkpoint is a separate Git commit on `feature/pns-live-state-engine`. A c
 | Checkpoint | Scope | Required evidence / exit condition |
 |---|---|---|
 | C0 — Research baseline | Root-cause analysis and design decision | Architecture and this roadmap committed; selected repositories and licensing constraints recorded |
-| C1 — Model provenance | Obtain and convert PP-OCRv5 East-Slavic detector/recognizer for ncnn | Reproducible conversion script; pinned upstream revisions; model metadata, dictionary, licenses and SHA-256 manifest; no unverified assets |
-| C2 — Android inference adapter | Add native ncnn runtime and Kotlin adapter | APK builds for Redmi 10C ABI; CPU-only inference; model load/unload lifecycle; text, confidence and quadrilateral output; no game actions |
+| C1 — Model provenance | Obtain official PP-OCRv5 detector ONNX and export East-Slavic recognizer to ONNX | Reproducible conversion script; pinned upstream revisions and conversion toolchain; model metadata, exact dictionary alignment, licenses and SHA-256 manifest; host-side Cyrillic smoke test; no unverified assets |
+| C2 — Android inference adapter | Integrate official PaddleOCR Android SDK components with ONNX Runtime and Kotlin adapter | APK builds for Redmi 10C ABI; CPU-only inference; model load/unload lifecycle; text, confidence and quadrilateral output; no game actions |
 | C3 — Geometry and classifier | Normalize screenshot, OCR boxes and semantic evidence | Scale/rotation invariance tests; coordinate round-trip tests; fuzzy phrase tests; confidence thresholds; ambiguity stays `unknown` |
 | C4 — Offline regression corpus | Build versioned real-screen dataset from Redmi 10C | City, heroes, quests, daily quests, map, dialogs/offers, transitions and unknown screens; expected labels; OCR/classifier metrics; no false actionable result |
 | C5 — Redmi 10C physical qualification | Install and exercise the signed APK on the one approved device | In-place update with data and Worker ID preserved; all screen categories and end-to-end read-only scenarios pass; latency/memory/crash evidence recorded |
@@ -74,7 +75,8 @@ At every checkpoint:
 
 ## Current state
 
-- C0: approved research baseline; architecture decision recorded.
-- C1–C7: pending implementation/validation.
+- C0: approved research baseline; architecture and staged checkpoint plan committed.
+- C1: official PaddleOCR Android SDK inspected; ONNX Runtime selected over ncnn for first integration. Model acquisition/export and Cyrillic dictionary validation remain pending.
+- C2–C7: pending implementation/validation.
 - Physical device scope: Redmi 10C only.
 - Five additional devices: explicitly deferred until C6 passes.
