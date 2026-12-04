@@ -2,6 +2,9 @@ package com.psurvival.worker
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import com.paddle.ocr.EngineConfig
 import com.paddle.ocr.PaddleOCR
 import com.paddle.ocr.PaddleOCRConfig
@@ -86,6 +89,28 @@ internal class PaddleOcrAdapter(context: Context) {
             .put("rec_input_shapes", JSONArray().also { array ->
                 result.recInputShapes.forEach { shape -> array.put(JSONArray(shape)) }
             })
+            .put("device_profile", deviceProfile(bitmap))
+    }
+
+    private fun deviceProfile(bitmap: Bitmap): JSONObject {
+        val metrics = DisplayMetrics()
+        val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(metrics)
+        return JSONObject()
+            .put("manufacturer", Build.MANUFACTURER)
+            .put("model", Build.MODEL)
+            .put("android_api", Build.VERSION.SDK_INT)
+            .put("abis", JSONArray(Build.SUPPORTED_ABIS.toList()))
+            .put("primary_abi", Build.SUPPORTED_ABIS.firstOrNull().orEmpty())
+            .put("density_dpi", metrics.densityDpi)
+            .put("display_width_px", metrics.widthPixels)
+            .put("display_height_px", metrics.heightPixels)
+            .put("rotation", display.rotation)
+            .put("screenshot_width_px", bitmap.width)
+            .put("screenshot_height_px", bitmap.height)
     }
 
     fun close() = synchronized(lock) {
