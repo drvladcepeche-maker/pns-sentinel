@@ -60,7 +60,7 @@ jobs:
           NODE
 
   pns-supabase-integration:
-    name: PnS isolated Supabase integration
+    name: PNS Sentinel isolated Supabase integration
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
