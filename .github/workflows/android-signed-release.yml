@@ -5,12 +5,14 @@ on:
   pull_request:
     branches:
       - feat/pns-survival-orchestrator-core-0.1
+      - feature/pns-installed-apk-network-observer
   push:
     branches:
       - integration/migrated-worker-ocr-parity
       - release/worker-1.0.6-quests
       - integration/pns-sentinel-daily-quests-1.0.10
       - integration/pns-orchestrator-daily-quests-1.0.10
+      - rename/pns-sentinel
       - feature/pns-installed-apk-network-observer
     tags:
       - "android-v*"
