@@ -41,10 +41,32 @@ class ScenarioSafetyPolicyTest {
         .put(step("assert_screen", mapOf("category" to "city")))
         .put(step("capture_ui"))
 
+    private fun dailyQuests(packageName: String = "com.global.ztmslg") = JSONArray()
+        .put(step("launch_app", mapOf("package_name" to packageName)))
+        .put(step("wait", mapOf("duration_ms" to 8_000)))
+        .put(step("ensure_city"))
+        .put(step("tap_ocr_word", mapOf("text" to "Квесты")))
+        .put(step("wait", mapOf("duration_ms" to 1_200)))
+        .put(step("assert_screen", mapOf("category" to "quests")))
+        .put(step("tap_ocr_word", mapOf("text" to "Суточный")))
+        .put(step("wait", mapOf("duration_ms" to 1_200)))
+        .put(step("assert_screen", mapOf("category" to "quests")))
+        .put(step("daily_quest_claims", mapOf("max_claims" to 5)))
+        .put(step("capture_ui"))
+
+    @Test fun acceptsOnlyPinnedDailyQuestScenarioAndClaimLimit() {
+        assertNull(ScenarioSafetyPolicy.validate("daily_quests", dailyQuests(), "com.global.ztmslg"))
+        val altered = dailyQuests().put(9, step("daily_quest_claims", mapOf("max_claims" to 6)))
+        assertNotNull(ScenarioSafetyPolicy.validate("daily_quests", altered, "com.global.ztmslg"))
+        val wrongTab = dailyQuests().put(6, step("tap_ocr_word", mapOf("text" to "Награда")))
+        assertNotNull(ScenarioSafetyPolicy.validate("daily_quests", wrongTab, "com.global.ztmslg"))
+    }
+
     @Test fun acceptsReviewedBuiltInPresets() {
         assertNull(ScenarioSafetyPolicy.validate("city_check", cityCheck(), "com.global.ztmslg"))
         assertNull(ScenarioSafetyPolicy.validate("screen_snapshot", snapshot(), "com.global.ztmslg"))
         assertNull(ScenarioSafetyPolicy.validate("shooter_camp_roundtrip", shooterCamp(), "com.global.ztmslg"))
+        assertNull(ScenarioSafetyPolicy.validate("daily_quests", dailyQuests(), "com.global.ztmslg"))
     }
 
     @Test fun acceptsSelectedGamePackageForEveryPreset() {
@@ -52,12 +74,13 @@ class ScenarioSafetyPolicyTest {
         assertNull(ScenarioSafetyPolicy.validate("city_check", cityCheck(selected), selected))
         assertNull(ScenarioSafetyPolicy.validate("screen_snapshot", snapshot(selected), selected))
         assertNull(ScenarioSafetyPolicy.validate("shooter_camp_roundtrip", shooterCamp(selected), selected))
+        assertNull(ScenarioSafetyPolicy.validate("daily_quests", dailyQuests(selected), selected))
     }
 
     @Test fun rejectsUnknownPresetAndInvalidStepCount() {
         assertNotNull(ScenarioSafetyPolicy.validate("upgrade_everything", cityCheck(), "com.global.ztmslg"))
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", JSONArray(), "com.global.ztmslg"))
-        assertNull(ScenarioSafetyPolicy.validate("custom", JSONArray().put(step("wait")), "com.global.ztmslg"))
+        assertNotNull(ScenarioSafetyPolicy.validate("custom", JSONArray().put(step("wait")), "com.global.ztmslg"))
     }
 
     @Test fun rejectsExtraStepsAndChangedTapCoordinates() {
@@ -77,3 +100,5 @@ class ScenarioSafetyPolicyTest {
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", cityCheck("com.example.other"), "com.global.ztmslg"))
     }
 }
+
+[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
