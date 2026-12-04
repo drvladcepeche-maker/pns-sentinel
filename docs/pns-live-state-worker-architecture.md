@@ -166,3 +166,17 @@ The Worker now has a read-only runtime snapshot component, `InstalledGameRuntime
 Android's ordinary app sandbox does not expose raw per-packet capture for another app's UID. `TrafficStats` supplies cumulative per-UID byte counters, not packet headers, payloads, or per-flow attribution. A `VpnService` capture would become a network path intermediary and is explicitly excluded because the accepted requirement is no redirection or traffic modification. The separate ADB research sampler may continue collecting passive socket metadata when attached to the research host; it is not represented as an in-app packet sniffer.
 
 No TLS decryption, payload collection, credential capture, packet replay, injection, or game-socket dispatch is implemented.
+
+
+### Continuous background sampling — 2026-12-04
+
+The accessibility service schedules a best-effort runtime sampler every 60 seconds while the service is connected:
+
+- Reads the selected game's Package Manager inventory and cached APK component hashes.
+- Detects changes in version code, package update time, or component SHA-256 inventory.
+- Samples cumulative RX/TX bytes for the game's UID and accumulates non-negative deltas between samples.
+- Keeps the latest baseline and a bounded aggregate pending telemetry record in private Worker preferences.
+- Includes the pending aggregate as an allowed `worker_diagnostic` evidence item on the next authenticated task completion. It clears the pending record only after the task report succeeds and only if no newer sample replaced it during upload.
+- If the game is absent or Android does not expose UID counters, sampling is best-effort and does not block heartbeats or task execution.
+
+The sampling interval is 60 seconds, not packet-level capture. Telemetry is buffered locally until a task report is available; there is no new standalone telemetry endpoint or additional background network traffic. APK update detection and network byte deltas are separate signals; neither is interpreted as proof of a specific game-server request.
