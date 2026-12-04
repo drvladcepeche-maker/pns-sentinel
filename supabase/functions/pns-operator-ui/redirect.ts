@@ -1,5 +1,5 @@
 export const PNS_OPERATOR_UI_URL =
-  "https://drvladcepeche-maker.github.io/psurvival-bot/operator/";
+  "https://drvladcepeche-maker.github.io/pns-sentinel/operator/";
 
 export function operatorUiResponse(method: string): Response {
   if (method === "GET" || method === "HEAD") {
