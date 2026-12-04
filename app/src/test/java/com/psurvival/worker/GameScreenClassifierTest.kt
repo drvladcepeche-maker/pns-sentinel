@@ -68,6 +68,17 @@ class GameScreenClassifierTest {
         assertEquals("heroes", result.getString("category"))
     }
 
+    @Test fun normalizesLegacyTesseractConfidencePercent() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состав", 88.0, 900, 700, 4100, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "tesseract_fallback").put("lines", lines)
+        )
+        assertEquals("heroes", result.getString("category"))
+        val alternatives = result.getJSONArray("alternatives")
+        assertEquals(0.88, alternatives.getJSONObject(0).getDouble("average_ocr_confidence"), 0.01)
+    }
+
     @Test fun lowConfidenceHeroTextRemainsUnknown() {
         val lines = JSONArray()
             .put(ocrLine("Геройс Состав", 0.18, 900, 700, 4100, 1250))
