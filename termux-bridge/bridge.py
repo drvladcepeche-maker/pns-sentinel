@@ -3,7 +3,7 @@
 import json, os, pathlib, subprocess, time, uuid, urllib.request, urllib.error
 
 API = "https://xevqbgjtxuveeqaiacvm.supabase.co/functions/v1/termux-bridge"
-BASE = pathlib.Path.home() / "psurvival-bot"
+BASE = pathlib.Path.home() / "pns-sentinel"
 CONFIG = pathlib.Path.home() / ".config" / "termux-bridge" / "config.json"
 MAX_OUTPUT = 40000
 POLL_SECONDS = 4

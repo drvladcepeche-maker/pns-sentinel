@@ -498,7 +498,7 @@ Deno.serve(async (req: Request) => {
   if (!isCommandAllowedInChat(command, telegramUserId, chatId)) {
     reply = "Команда доступна только в личном чате.";
   } else if (isGameControlCommand(command)) {
-    reply = "Эта функция отключена: Telegram — только канал связи с PnS Orchestrator/Worker. Игровые сценарии и действия выполняются исключительно оркестратором и Worker.";
+    reply = "Эта функция отключена: Telegram — только канал связи с PNS Sentinel/Worker. Игровые сценарии и действия выполняются исключительно PNS Sentinel и Worker.";
   } else switch (command) {
     case "myid":
       reply = telegramUserId !== undefined && chatId === telegramUserId
@@ -506,10 +506,10 @@ Deno.serve(async (req: Request) => {
         : "Команда доступна только в личном чате.";
       break;
     case "start":
-      reply = "Telegram-канал PnS подключён. Бот не управляет игрой и не запускает игровые сценарии. Он предназначен для связи пользователя с PnS Orchestrator/Worker.";
+      reply = "Telegram-канал PNS Sentinel подключён. Бот не управляет игрой и не запускает игровые сценарии. Он предназначен для связи пользователя с PNS Sentinel/Worker.";
       break;
     case "help":
-      reply = "Команды канала связи:\n/start — подключение\n/help — список команд\n/status — состояние вебхука\n/tasks — история заданий (только чтение)\n/worker_status — состояние Worker (только чтение)\n/about — назначение канала\n\nБот не управляет игрой, не запускает сценарии, не собирает награды, не меняет настройки и не регистрирует Worker. Запросы на решение пользователя должны поступать от Orchestrator; ответы будут передаваться ему через канал связи.";
+      reply = "Команды канала связи:\n/start — подключение\n/help — список команд\n/status — состояние вебхука\n/tasks — история заданий (только чтение)\n/worker_status — состояние Worker (только чтение)\n/about — назначение канала\n\nБот не управляет игрой, не запускает сценарии, не собирает награды, не меняет настройки и не регистрирует Worker. Запросы на решение пользователя должны поступать от PNS Sentinel; ответы будут передаваться в PNS Sentinel через канал связи.";
       break;
     case "settings": {
       if (telegramUserId === undefined || !serviceKey()) {
@@ -769,7 +769,7 @@ Deno.serve(async (req: Request) => {
       break;
     }
     case "about":
-      reply = "Telegram — двусторонний канал связи пользователя с PnS Orchestrator и Worker. Бот передаёт статусы, вопросы и ответы пользователя; игровые действия выполняет только Worker по заданиям Orchestrator."
+      reply = "Telegram — двусторонний канал связи пользователя с PNS Sentinel и Worker. Бот передаёт статусы, вопросы и ответы пользователя; игровые действия выполняет только Worker по заданиям PNS Sentinel."
       break;
     case "status": {
       const info = await telegramApi<{ url?: string; pending_update_count?: number; last_error_message?: string }>(botToken, "getWebhookInfo");

@@ -2,6 +2,8 @@ package com.psurvival.worker
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class GameScreenClassifierTest {
@@ -27,6 +29,68 @@ class GameScreenClassifierTest {
                 "Jlarepb CTpenKOB TpaHcnopTHbIY 3aBoA ynyywTe Narepb UTab-KBapTupa"
         )
         assertEquals("city", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun recognizesObservedHeroesCompositionHeaderWithMinimalOcrText() {
+        val result = GameScreenClassifier.classify("Геройс Состав")
+        assertEquals("heroes", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun doesNotClassifyGenericHeroWordAsRoster() {
+        val result = GameScreenClassifier.classify("Герой")
+        assertEquals("unknown", result.getString("category"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun classifiesHeroRosterFromConfidentIndependentOcrRegions() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состав", 0.94, 900, 700, 4100, 1250))
+            .put(ocrLine("Сумка Оружия", 0.91, 6100, 700, 9200, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "paddleocr_test").put("lines", lines)
+        )
+        assertEquals("heroes", result.getString("category"))
+        assertEquals(2, result.getInt("evidence_line_count"))
+        assertEquals(2, result.getInt("geometry_line_count"))
+        assertEquals(2, result.getInt("evidence_region_count"))
+        assertFalse(result.getBoolean("actionable"))
+    }
+
+    @Test fun fuzzyHeaderMatchSurvivesOneCharacterOcrConfusion() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состаб", 0.88, 900, 700, 4100, 1250))
+            .put(ocrLine("Сумка Оружия", 0.86, 6100, 700, 9200, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "paddleocr_test").put("lines", lines)
+        )
+        assertEquals("heroes", result.getString("category"))
+    }
+
+    @Test fun normalizesLegacyTesseractConfidencePercent() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состав", 88.0, 900, 700, 4100, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "tesseract_fallback").put("lines", lines)
+        )
+        assertEquals("heroes", result.getString("category"))
+        val alternatives = result.getJSONArray("alternatives")
+        assertEquals(0.88, alternatives.getJSONObject(0).getDouble("average_ocr_confidence"), 0.01)
+    }
+
+    @Test fun lowConfidenceHeroTextRemainsUnknown() {
+        val lines = JSONArray()
+            .put(ocrLine("Геройс Состав", 0.18, 900, 700, 4100, 1250))
+        val result = GameScreenClassifier.classify(
+            JSONObject().put("engine", "paddleocr_test").put("lines", lines)
+        )
+        assertEquals("unknown", result.getString("category"))
+    }
+
+    @Test fun recognizesObservedHeroRosterInventoryLabels() {
+        val result = GameScreenClassifier.classify("Не в наличии Сумка Оружия Фильтр Реквием Маккарти")
+        assertEquals("heroes", result.getString("category"))
         assertFalse(result.getBoolean("actionable"))
     }
 
@@ -97,4 +161,14 @@ class GameScreenClassifierTest {
         assertEquals("unknown", result.getString("category"))
         assertEquals("empty_ocr_text", result.getString("reason"))
     }
+    private fun ocrLine(text: String, confidence: Double, left: Int, top: Int, right: Int, bottom: Int): JSONObject =
+        JSONObject()
+            .put("text", text)
+            .put("confidence", confidence)
+            .put("bounds", JSONObject()
+                .put("left", left)
+                .put("top", top)
+                .put("right", right)
+                .put("bottom", bottom))
+
 }

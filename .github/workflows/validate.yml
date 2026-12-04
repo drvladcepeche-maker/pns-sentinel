@@ -1,10 +1,10 @@
-name: Validate Telegram bot
+name: Validate PNS Sentinel and Telegram relay
 
 on:
   push:
-    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, integration/pns-orchestrator-daily-quests-1.0.10, 'integration/**', 'feature/**', 'feat/**']
+    branches: [main, fix/game-automation-and-bridge, feature/sherlock-telegram-integration, integration/migrated-worker-ocr-parity, integration/pns-sentinel-daily-quests-1.0.10, 'integration/**', 'feature/**', 'feat/**', 'rename/**']
   pull_request:
-    branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity, feat/pns-survival-orchestrator-core-0.1]
+    branches: [main, migration/parallel-signed-worker, integration/migrated-worker-ocr-parity, feat/pns-sentinel-core-0.1, feature/pns-live-state-engine, feature/pns-installed-apk-network-observer, feat/pns-sentinel-psurvival-schema-0.1, integration/pns-sentinel-daily-quests-1.0.10]
   workflow_dispatch:
 
 permissions:
@@ -24,11 +24,11 @@ jobs:
         run: |
           deno check supabase/functions/telegram-bot/index.ts
           deno check supabase/functions/psurvival-worker/index.ts
-          deno check supabase/functions/pns-orchestrator/index.ts
+          deno check supabase/functions/pns-sentinel/index.ts supabase/functions/pns-orchestrator/index.ts
           deno check supabase/functions/pns-worker/index.ts
           deno check supabase/functions/sherlock-worker-gateway/index.ts
           deno check supabase/functions/termux-bridge/index.ts
-      - name: Run PnS and Telegram validation unit tests
+      - name: Run PNS Sentinel and Telegram validation unit tests
         run: |
           deno test --allow-read --allow-env --allow-net supabase/functions/_shared/pns/tests/
           deno test supabase/functions/telegram-bot/tests/
@@ -60,7 +60,7 @@ jobs:
           NODE
 
   pns-supabase-integration:
-    name: PnS isolated Supabase integration
+    name: PNS Sentinel isolated Supabase integration
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -116,7 +116,7 @@ jobs:
           } >> "$GITHUB_ENV"
           ready=0
           for attempt in $(seq 1 45); do
-            if curl -fsS -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" "$SUPABASE_URL/functions/v1/pns-orchestrator" >/dev/null \
+            if curl -fsS -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" "$SUPABASE_URL/functions/v1/pns-sentinel" >/dev/null \
               && curl -fsS -H "apikey: $SUPABASE_ANON_KEY" "$SUPABASE_URL/functions/v1/pns-worker" >/dev/null; then
               ready=1
               break
@@ -185,6 +185,6 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: psurvival-worker-debug-apk
+          name: pns-sentinel-worker-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

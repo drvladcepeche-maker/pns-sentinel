@@ -24,7 +24,7 @@ async function sha256Hex(value: string): Promise<string> {
   ).join("");
 }
 
-Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async () => {
+Deno.test("PNS Sentinel operator and Worker handlers enforce their HTTP contracts", async () => {
   const oldUrl = Deno.env.get("SUPABASE_URL");
   const oldAnon = Deno.env.get("SUPABASE_ANON_KEY");
   const oldService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -117,7 +117,8 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
         );
       }
       if (resource === "pns_workers" && req.method === "PATCH") {
-        workerEnabled = false;
+        const patch = await req.json() as Record<string, unknown>;
+        if (patch.enabled === false) workerEnabled = false;
         return jsonResponse([{ worker_id: WORKER_ID }]);
       }
       if (resource.startsWith("pns_tasks")) return jsonResponse([]);
@@ -134,12 +135,15 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
   let workerServer: Deno.HttpServer | undefined;
   try {
     const operatorModule = await import(
+      "../../../pns-sentinel/index.ts"
+    );
+    const legacyOperatorModule = await import(
       "../../../pns-orchestrator/index.ts"
     );
     const workerModule = await import("../../../pns-worker/index.ts");
     operatorServer = Deno.serve(
       { hostname: "127.0.0.1", port: 0, onListen: () => {} },
-      operatorModule.createPnsOrchestratorHandler,
+      operatorModule.createPnsSentinelHandler,
     );
     workerServer = Deno.serve(
       { hostname: "127.0.0.1", port: 0, onListen: () => {} },
@@ -156,7 +160,42 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
     assertEquals(operatorHealth.status, 200);
     assertEquals(await operatorHealth.json(), {
       ok: true,
-      service: "pns-orchestrator",
+      service: "pns-sentinel",
+      configured: true,
+    });
+
+    const allowedOrigin = "https://drvladcepeche-maker.github.io";
+    const allowedPreflight = await operatorModule.createPnsSentinelHandler(
+      new Request("http://127.0.0.1/preflight", {
+        method: "OPTIONS",
+        headers: { origin: allowedOrigin },
+      }),
+    );
+    assertEquals(allowedPreflight.status, 204);
+    assertEquals(
+      allowedPreflight.headers.get("access-control-allow-origin"),
+      allowedOrigin,
+    );
+    const rejectedPreflight = await operatorModule.createPnsSentinelHandler(
+      new Request("http://127.0.0.1/preflight", {
+        method: "OPTIONS",
+        headers: { origin: "https://untrusted.example" },
+      }),
+    );
+    assertEquals(rejectedPreflight.status, 403);
+    assertEquals(
+      rejectedPreflight.headers.get("access-control-allow-origin"),
+      null,
+    );
+
+    const legacyHealth = await legacyOperatorModule
+      .createPnsOrchestratorHandler(
+        new Request("http://127.0.0.1/legacy-health"),
+      );
+    assertEquals(legacyHealth.status, 200);
+    assertEquals(await legacyHealth.json(), {
+      ok: true,
+      service: "pns-sentinel",
       configured: true,
     });
 
@@ -278,6 +317,32 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
     assertEquals(heartbeat.status, 200);
     assertEquals((await heartbeat.json()).worker_id, WORKER_ID);
     assert(databaseQueries.some((query) => query.includes("token_hash=eq.")));
+
+    const reportedCapabilities = {
+      protocol: "pns-worker/0.1",
+      app_version: "1.0.13-pns-sentinel",
+      game_package: "com.global.ztmslg",
+      features: ["task_claim", "task_heartbeat", "task_report"],
+    };
+    const workerHeartbeat = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({
+        action: "heartbeat",
+        capabilities: reportedCapabilities,
+      }),
+    });
+    assertEquals(workerHeartbeat.status, 200);
+    assertEquals((await workerHeartbeat.json()).ok, true);
+    const heartbeatRpc = rpcCalls.filter((call) =>
+      call.name === "pns_heartbeat_worker"
+    ).at(-1);
+    assert(heartbeatRpc);
+    assertEquals(heartbeatRpc.body.p_worker_id, WORKER_ID);
+    assertEquals(heartbeatRpc.body.p_capabilities, reportedCapabilities);
 
     const claim = await fetch(workerUrl, {
       method: "POST",

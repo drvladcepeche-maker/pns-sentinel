@@ -29,7 +29,7 @@ async function expectRejected(
   assert(rejected, label);
 }
 
-Deno.test("PnS Orchestrator migration enforces owner-scoped queue and lease invariants", async () => {
+Deno.test("PNS Sentinel migration enforces owner-scoped queue and lease invariants", async () => {
   const db = new PGlite();
   try {
     await db.exec(`

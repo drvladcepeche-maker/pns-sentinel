@@ -1,15 +1,21 @@
-name: Signed Android worker APK
+name: PNS Sentinel signed Android Worker APK
 
 on:
   workflow_dispatch:
   pull_request:
     branches:
-      - feat/pns-survival-orchestrator-core-0.1
+      - feat/pns-sentinel-core-0.1
+      - feature/pns-installed-apk-network-observer
+      - feat/pns-sentinel-psurvival-schema-0.1
+      - integration/pns-sentinel-daily-quests-1.0.10
   push:
     branches:
       - integration/migrated-worker-ocr-parity
       - release/worker-1.0.6-quests
-      - integration/pns-orchestrator-daily-quests-1.0.10
+      - integration/pns-sentinel-daily-quests-1.0.10
+      - rename/pns-sentinel
+      - feature/pns-live-state-engine
+      - feature/pns-installed-apk-network-observer
     tags:
       - "android-v*"
 
@@ -34,8 +40,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Download and verify pinned Russian OCR model
+      - name: Download and verify pinned Russian Tesseract fallback model
         run: bash scripts/download-russian-ocr-model.sh
+
+      - name: Download and verify pinned PaddleOCR East-Slavic models
+        run: bash scripts/prepare-ocr-models.sh
 
       - name: Validate signing secrets
         env:
@@ -73,10 +82,20 @@ jobs:
           unzip -p "$APK" assets/tessdata/rus.traineddata > "$RUNNER_TEMP/rus.traineddata"
           echo "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225  $RUNNER_TEMP/rus.traineddata" | sha256sum --check -
 
+      - name: Verify packaged PaddleOCR models
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -p "$APK" assets/ocr/models/det/inference.onnx > "$RUNNER_TEMP/paddle-det.onnx"
+          unzip -p "$APK" assets/ocr/models/rec/inference.onnx > "$RUNNER_TEMP/paddle-rec.onnx"
+          unzip -p "$APK" assets/ocr/models/rec/inference.yml > "$RUNNER_TEMP/paddle-rec.yml"
+          echo "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d  $RUNNER_TEMP/paddle-det.onnx" | sha256sum --check -
+          echo "b3018ef2b09a0250b6e0c8e871c927098363e5fd4df890cc68e8358eb0aaf1bd  $RUNNER_TEMP/paddle-rec.onnx" | sha256sum --check -
+          echo "025039bac23eb4a308efcefa4d58eab3af440767815c6ba6938468bf6353ee5a  $RUNNER_TEMP/paddle-rec.yml" | sha256sum --check -
+
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: psurvival-worker-signed-apk
+          name: pns-sentinel-worker-signed-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - integration/migrated-worker-ocr-parity
+      - feature/pns-live-state-engine
   pull_request:
     branches:
       - migration/parallel-signed-worker
+      - feature/pns-live-state-engine
 
 permissions:
   contents: read
@@ -31,6 +33,19 @@ jobs:
 
       - name: Download and verify pinned Russian OCR model
         run: bash scripts/download-russian-ocr-model.sh
+
+      - name: Download and verify pinned PaddleOCR East-Slavic models
+        run: bash scripts/prepare-ocr-models.sh
+
+      - name: Set up Python for ONNX model smoke test
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run PaddleOCR ONNX CPU smoke test
+        run: |
+          python -m pip install --disable-pip-version-check onnxruntime==1.21.1 numpy==2.2.6
+          python scripts/smoke-test-ocr-onnx.py
 
       - name: Run classifier tests and assemble debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug

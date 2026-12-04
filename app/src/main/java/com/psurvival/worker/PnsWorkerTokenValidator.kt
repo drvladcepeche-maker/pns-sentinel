@@ -1,6 +1,6 @@
 package com.psurvival.worker
 
-/** Validates the two PnS Worker credential formats during the token migration. */
+/** Validates the two PNS Sentinel Worker credential formats during the token migration. */
 object PnsWorkerTokenValidator {
     private val authenticationPattern = Regex("^pnsw_(?:[0-9a-f]{64}|[A-Za-z0-9_-]{40,100})$")
     private val enrollmentPattern = Regex("^pnsw_[0-9a-f]{64}$")
