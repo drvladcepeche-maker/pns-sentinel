@@ -332,7 +332,9 @@ Deno.test("PnS operator and Worker handlers enforce their HTTP contracts", async
     });
     assertEquals(workerHeartbeat.status, 200);
     assertEquals((await workerHeartbeat.json()).ok, true);
-    const heartbeatRpc = rpcCalls.find((call) => call.name === "pns_heartbeat_worker");
+    const heartbeatRpc = rpcCalls.filter((call) =>
+      call.name === "pns_heartbeat_worker"
+    ).at(-1);
     assert(heartbeatRpc);
     assertEquals(heartbeatRpc.body.p_worker_id, WORKER_ID);
     assertEquals(heartbeatRpc.body.p_capabilities, reportedCapabilities);
