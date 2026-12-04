@@ -25,5 +25,3 @@ The Orchestrator owns pending human decisions. A relay message must contain an o
 ## Current implementation boundary
 
 Legacy game-control and non-relay commands are blocked at command dispatch. Telegram's scenario catalog is an intentionally empty module, independent of the PnS Orchestrator catalog. Read-only status/history commands remain available during the transition. The authenticated pending-decision relay endpoint and owner-bound response persistence are a separate implementation slice and must be added before `/reply` or approval commands are exposed.
-
-[executed on device: Debian (eb4108a3-7d1c-4c16-8ebb-3e44f93e76dc)]
