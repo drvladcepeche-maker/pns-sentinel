@@ -358,6 +358,31 @@ Deno.test("PNS Sentinel operator and Worker handlers enforce their HTTP contract
       "Heartbeat must not write capabilities through a second service-role PATCH.",
     );
 
+    const legacyHeartbeat = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({
+        action: "heartbeat",
+        capabilities: {
+          protocol: "pns-worker-v0.1",
+          app_version: "1.0.10-pns-sentinel",
+          game_package: "com.global.ztmslg",
+        },
+      }),
+    });
+    assertEquals(legacyHeartbeat.status, 200);
+    const legacyHeartbeatRpc = rpcCalls.filter((call) =>
+      call.name === "pns_heartbeat_worker"
+    ).at(-1);
+    assertEquals(legacyHeartbeatRpc?.body.p_capabilities, {
+      protocol: "pns-worker/0.1",
+      app_version: "1.0.10-pns-sentinel",
+      game_package: "com.global.ztmslg",
+    });
+
     const forgedCapabilities = await fetch(workerUrl, {
       method: "POST",
       headers: {
