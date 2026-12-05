@@ -93,7 +93,7 @@ Actions:
 
 - enroll: exchange a valid, unexpired, single-use pairing code for a Worker
   identity and one-time device token.
-- heartbeat: renew device liveness and report bounded version/capabilities.
+- heartbeat: renew device liveness and report bounded descriptive metadata (`protocol`, `app_version`, `game_package`). Worker-supplied feature grants are ignored; authorization capabilities remain owner-managed.
 - claim: atomically claim one queued task for this owner/Worker and create a
   lease.
 - heartbeat_task: renew a task lease only when it is currently leased to this
