@@ -12,7 +12,7 @@ as $$
 begin
   if p_capabilities is not null and (
     jsonb_typeof(p_capabilities) is distinct from 'object'
-    or jsonb_object_length(p_capabilities) <> 3
+    or (p_capabilities - 'protocol' - 'app_version' - 'game_package') <> '{}'::jsonb
     or not (p_capabilities ?& array['protocol', 'app_version', 'game_package'])
     or jsonb_typeof(p_capabilities -> 'protocol') is distinct from 'string'
     or p_capabilities ->> 'protocol' <> 'pns-worker/0.1'
