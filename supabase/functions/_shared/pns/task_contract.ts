@@ -50,6 +50,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+
+export const MIN_INTERACTIVE_WORKER_VERSION = "1.0.16-pns-sentinel";
+
+/** Interactive tasks are unavailable until every enabled owner Worker can validate them. */
+export function isInteractiveWorkerCompatible(
+  capabilities: unknown,
+  gamePackage: string,
+): boolean {
+  if (!isRecord(capabilities)) return false;
+  if (
+    capabilities.protocol !== "pns-worker/0.1" ||
+    capabilities.game_package !== gamePackage ||
+    typeof capabilities.app_version !== "string"
+  ) return false;
+  const match = capabilities.app_version.match(/^(\\d+)\\.(\\d+)\\.(\\d+)-pns-sentinel$/);
+  if (!match) return false;
+  const actual = match.slice(1).map(Number);
+  const minimum = [1, 0, 16];
+  for (let index = 0; index < minimum.length; index++) {
+    if (actual[index] > minimum[index]) return true;
+    if (actual[index] < minimum[index]) return false;
+  }
+  return true;
+}
+
 function hasExactKeys(
   value: Record<string, unknown>,
   expected: string[],

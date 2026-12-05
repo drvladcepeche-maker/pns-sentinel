@@ -4,6 +4,7 @@ import {
   PNS_TASK_PAYLOAD_MAX_BYTES,
   PNS_TASK_TYPE_BY_SCENARIO,
   type PnsScenarioName,
+  isInteractiveWorkerCompatible,
   validatePnsTaskCreate,
 } from "../task_contract.ts";
 
@@ -102,6 +103,26 @@ function validDailyQuestActionSteps(): Record<string, unknown>[] {
     { type: "capture_ui" },
   ];
 }
+
+
+Deno.test("interactive tasks require every enabled Worker to report a compatible build", () => {
+  const compatible = {
+    protocol: "pns-worker/0.1",
+    app_version: "1.0.16-pns-sentinel",
+    game_package: "com.global.ztmslg",
+  };
+  assertEquals(isInteractiveWorkerCompatible(compatible, "com.global.ztmslg"), true);
+  assertEquals(isInteractiveWorkerCompatible({
+    ...compatible,
+    app_version: "1.0.15-pns-sentinel",
+  }, "com.global.ztmslg"), false);
+  assertEquals(isInteractiveWorkerCompatible({
+    ...compatible,
+    game_package: "com.example.other",
+  }, "com.global.ztmslg"), false);
+  assertEquals(isInteractiveWorkerCompatible({}, "com.global.ztmslg"), false);
+  assertEquals(isInteractiveWorkerCompatible(null, "com.global.ztmslg"), false);
+});
 
 Deno.test("interactive resource march requires fresh map observations and a gather action", () => {
   const request = interactiveRequestFor("resource_march", validResourceMarchSteps());

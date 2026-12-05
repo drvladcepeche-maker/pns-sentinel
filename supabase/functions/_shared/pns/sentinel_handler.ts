@@ -13,7 +13,11 @@ import {
   SUPABASE_URL,
 } from "./runtime.ts";
 import { pnsSentinelCorsHeaders, withPnsSentinelCors } from "./cors.ts";
-import { validatePnsTaskCreate } from "./task_contract.ts";
+import {
+  isInteractiveWorkerCompatible,
+  MIN_INTERACTIVE_WORKER_VERSION,
+  validatePnsTaskCreate,
+} from "./task_contract.ts";
 
 const MAX_REQUEST_BYTES = 32 * 1024;
 
@@ -90,7 +94,26 @@ async function handleRequest(req: Request): Promise<Response> {
           }, 400);
         }
         const task = validation.value;
-        const created = await rpc<{ task: TaskRow; created: boolean }>(
+        if (task.payload.safety_class === "interactive_ui") {
+          const workers = await db<Array<{
+            worker_id: string;
+            capabilities: unknown;
+          }>>(
+            `pns_workers?select=worker_id,capabilities&owner_id=eq.${ownerId}&enabled=eq.true&revoked_at=is.null`,
+          );
+          const incompatibleWorkers = workers.filter((worker) =>
+            !isInteractiveWorkerCompatible(worker.capabilities, task.payload.game_package)
+          );
+          if (workers.length === 0 || incompatibleWorkers.length > 0) {
+            return json({
+              ok: false,
+              error: "worker_upgrade_required",
+              required_worker_version: MIN_INTERACTIVE_WORKER_VERSION,
+              incompatible_worker_count: Math.max(incompatibleWorkers.length, workers.length === 0 ? 1 : 0),
+            }, 409);
+          }
+        }
+        const created = await rpc<{ task: TaskRow; created: boolean }> (
           "pns_create_task",
           {
             p_owner_id: ownerId,
