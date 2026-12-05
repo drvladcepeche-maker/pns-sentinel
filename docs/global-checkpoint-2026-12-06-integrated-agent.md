@@ -1,0 +1,71 @@
+# Global checkpoint — PNS Sentinel integrated agent build
+
+**Timestamp:** 2026-12-06  
+**Decision:** proceed directly to the integrated three-channel agent release; no extra intermediate product releases.
+
+## Decision and requested additions captured
+- User explicitly rejected repeated intermediate versions. Next product version is the complete integrated agent.
+- Three parallel channels: APK Intelligence, Visual Intelligence, Network Intelligence.
+- Network analysis must inspect packet/frame structure and readable payloads, correlate with APK methods and game actions; counters alone are insufficient.
+- User authorization/privacy boundary: do not expose or retain game authorization keys, credentials, tokens, cookies or personal data. Redact secrets. Encrypted payloads remain labeled encrypted.
+- Add active resource marches/gathering and daily quest execution, with post-action outcome verification.
+- Use Debian for heavy APK/PCAP analysis; Redmi 10C for live game/visual/action runtime; Sentinel + Supabase for orchestration/evidence/correlation.
+- Keep all work within PNS Sentinel project scope.
+
+## Verified repository state
+- Repository: drvladcepeche-maker/pns-sentinel
+- PR #49: open, not merged; head branch feat/field-testing-ocr-fusion-2026-12-06
+- Head SHA: d521dfa260e34bd821fc8b428d59295629432f0b
+- PR title: feat(worker): enable observed field exploration and OCR fusion
+- PR has 21 commits, 13 changed files, +1090/-57.
+- PR contains Worker 1.0.16-pns-sentinel / versionCode 17; observed UI sequences, resource_march and daily_quest_action profiles, PaddleOCR/Tesseract fallback, NetworkStatsManager counters and CI updates.
+- PR description explicitly says no packet capture/payload, no VPN service, no install on Redmi 10C, no live march or daily quest verification. It is an intermediate capability set, not the final product.
+
+## Verified Supabase research inventory
+Project xevqbgjtxuveeqaiacvm, schema psurvival:
+- pns_research_sources: 98
+- pns_research_artifacts: 74
+- pns_research_findings: 123
+The source registry includes developer_claim/community_claim/unverified trust classes. Counts are database-verified; quality and functionality of sources require independent validation.
+The previously referenced separate list of 66 reusable projects and a 99-source corpus are not yet recovered as independent records. Do not invent them.
+
+## Prior APK static analysis already performed (retain, reproduce)
+- Target game package com.global.ztmslg, version 7.0.301, versionCode 371.
+- Five APK components/splits, approx. 548 MiB; ~1,400 ZIP entries, 2,001 internal nodes.
+- IL2CPP metadata v31; 14,259 string literal records; 70,890 decoded metadata strings.
+- 1,340 UnityFS bundles; 5,051 XOR-decoded TextAssets.
+- 342 module/destination groups; 4,250 module/command pairs; 3,779 Lua send call sites; 3,915 helper handler registrations; 131 direct registrations.
+- 3,721 matched send/handler pairs; 13 send-only; 319 handler-only; 197 unmatched constants.
+- Candidate JuFeng framing identifiers and methods recorded in docs/pns-sentinel-agent-build-spec-2.0.md. These remain static candidates until runtime corroboration.
+
+## Prior live-device observations and limitations
+- Redmi 10C model 220333QNY, Android 13.
+- Worker package com.psurvival.worker.migrated; last confirmed installed version 1.0.15-pns-sentinel / code 16. Version 1.0.16 is not confirmed installed.
+- Worker ID pns_android_41ea1b46-9f76-41e4-a4ca-fa5a8864c34b.
+- Historical city OCR: resources 219K, 218K, 79.0K, 2,631; VIP10; power 29,758,932; X:176 Y:516. Not a current reading.
+- Previous task history: 34 tasks (17 success / 17 failed), 171 events, 42 ui_snapshot evidence; historical OCR evidence retention 30 days.
+- PaddleOCR produced text lines but no word boxes; fallback now present in PR #49 but not field-qualified.
+- Prior task failures included timing/step constraints; no confirmed resource march or quest progress.
+- Termux input tap failed with INJECT_EVENTS SecurityException; ADB to Redmi was offline. Worker/Supabase task channel was available in prior sessions.
+- Previous NetworkStatsManager totals: RX 162,946,682 bytes; TX 38,575,083 bytes (historical aggregate, not packet payload).
+- Previous socket snapshot: about 9 ESTABLISHED, 2 CLOSE_WAIT, mostly port 443 and one 8013. Endpoint identity not proven from IP/port.
+- No packet payload captured; no worker_diagnostic evidence uploaded; no VpnService/BIND_VPN_SERVICE; Termux tcpdump unavailable.
+- Debian Desktop Commander is online in current check; Redmi 10C is not listed as online in that account's current device list.
+
+## Existing merged work and prior state
+- PR #45 merged (OpenCV fix + Worker 1.0.15).
+- PR #42 merged (daily reward claim engine).
+- PR #46 merged (heartbeat metadata allowlist/security cleanup).
+- PR #48 merged (three-channel research worker spec 0.1; commit 1b33493a5dc94b046bdd99e4f8ff909d05aadcb6).
+- PR #49 remains open and is a capability contribution to be integrated into the full agent, not the end product.
+- Earlier checkpoints: standalone checkpoint 29d85be8-9b79-45b5-a5ae-59eb42fa8f8d (2026-12-03); OCR C0-C3 completed, C4-C6 not completed, C7 deferred.
+- Edge function state last recorded: pns-worker v6 ACTIVE, pns-sentinel v2 ACTIVE, pns-orchestrator v11 ACTIVE (compatibility alias). Recheck before any production change.
+
+## Next execution directive
+1. Inspect PR #49 source tree and Debian checkout; identify exact modules and build system.
+2. Reconstruct the 98-source / 74-artifact / 123-finding evidence matrix, including all records and any hidden 66-project grouping. No fabricated list.
+3. Implement integrated Android Visual + action + event runtime; Debian APK intelligence and PCAP/protocol analysis; Sentinel orchestration/correlation.
+4. Implement consented, connectivity-preserving network capture and payload decoding for readable data; no credential extraction or traffic modification.
+5. Build integrated APK + Debian companion bundle, run tests, produce hashes/signature/manifest.
+6. Install/test only on designated Redmi 10C when its approved control channel is online and artifact verification is complete.
+7. Update this checkpoint with actual commits, test results, artifacts and field evidence. Do not report unverified steps as complete.
