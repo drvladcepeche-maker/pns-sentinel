@@ -71,15 +71,15 @@ internal object AgentEventBus {
         require(windowMs in 1L..60_000L)
         val all = events.map { JSONObject(it.toString()) }
         val result = JSONArray()
-        all.forEach { event ->
+        for (event in all) {
             val related = JSONArray()
             val task = event.optString("task_id").takeIf { it.isNotBlank() && it != "null" }
             val stamp = event.optLong("timestamp_ms")
-            all.forEach { other ->
-                if (other.optLong("sequence") == event.optLong("sequence")) return@forEach
-                if (kotlin.math.abs(other.optLong("timestamp_ms") - stamp) > windowMs) return@forEach
+            for (other in all) {
+                if (other.optLong("sequence") == event.optLong("sequence")) continue
+                if (kotlin.math.abs(other.optLong("timestamp_ms") - stamp) > windowMs) continue
                 val otherTask = other.optString("task_id").takeIf { it.isNotBlank() && it != "null" }
-                if (task != null && otherTask != null && task != otherTask) return@forEach
+                if (task != null && otherTask != null && task != otherTask) continue
                 related.put(other.optLong("sequence"))
             }
             if (related.length() > 0) {
@@ -91,5 +91,4 @@ internal object AgentEventBus {
             }
         }
         return result
-    }
-}
+    }}
