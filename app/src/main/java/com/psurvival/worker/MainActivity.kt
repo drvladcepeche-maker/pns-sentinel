@@ -221,6 +221,14 @@ class MainActivity : Activity() {
             text = "Открыть настройки службы доступности"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }, matchWidth())
+
+        root.addView(Button(this).apply {
+            text = "Разрешить доступ к статистике трафика игры"
+            setOnClickListener {
+                runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                    .onFailure { status.text = "Не удалось открыть Usage Access: ${it.message}" }
+            }
+        }, matchWidth())
         root.addView(Button(this).apply {
             text = "Проверить доступность API"
             setOnClickListener {
