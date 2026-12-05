@@ -6,6 +6,7 @@ Python 3.10+ standard-library companion for APK inventory, offline PCAP analysis
 
 ```bash
 python3 research-node/sentinel_research.py apk /path/to/base.apk --out apk-inventory.json
+python3 research-node/sentinel_research.py apk /path/to/base.apk --deep --out-dir /data/pns-analysis/game-7.0.301 --out deep-inventory.json
 python3 research-node/sentinel_research.py pcap /path/to/capture.pcap --out pcap-analysis.json
 python3 research-node/sentinel_research.py correlate events.jsonl --out correlations.json
 ```
