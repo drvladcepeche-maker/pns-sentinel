@@ -1,14 +1,134 @@
 #!/usr/bin/env python3
-"""PNS Sentinel Debian research companion. Standard-library core; optional external analyzers."""
+"""PNS Sentinel Debian research companion. Standard-library core."""
 from __future__ import annotations
-import argparse, hashlib, ipaddress, json, os, re, shutil, socket, struct, subprocess, sys, time, zipfile
+import argparse, hashlib, json, re, shutil, socket, struct, subprocess, zipfile
 from collections import defaultdict
 from pathlib import Path
 
 SECRET_PATTERNS = [
     re.compile(rb"""(?i)(authorization|access_token|refresh_token|token|password|session|cookie)(["\s:=]+)[^\s,;"']{4,}"""),
-    re.compile(rb"(?i)(bearer\s+)[A-Za-z0-9._~+/-]{12,}"),"event_count":len(events)}
-    encoded=json.dumps(result,ensure_ascii=False,indent=2)
-    if args.out: args.out.write_text(encoded+"\n")
-    else: print(encoded)
+    re.compile(rb"(?i)(bearer\s+)[A-Za-z0-9._~+/-]{12,}"),
+]
+def redact(data: bytes) -> bytes:
+    out=data
+    for pattern in SECRET_PATTERNS:
+        out=pattern.sub(lambda m: m.group(1)+m.group(2)+b"[REDACTED]",out)
+    return out
+
+def sha256_file(path: Path) -> str:
+    h=hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""): h.update(chunk)
+    return h.hexdigest()
+
+def tool_info(name: str) -> dict:
+    exe=shutil.which(name)
+    if not exe: return {"available":False}
+    try:
+        p=subprocess.run([exe,"--version"],capture_output=True,text=True,timeout=8)
+        return {"available":True,"path":exe,"version":(p.stdout or p.stderr).strip().splitlines()[:2]}
+    except Exception as exc: return {"available":True,"path":exe,"error":str(exc)}
+
+def apk_inventory(path: Path) -> dict:
+    result={"kind":"apk_inventory","path":str(path),"size_bytes":path.stat().st_size,"sha256":sha256_file(path)}
+    with zipfile.ZipFile(path) as archive:
+        names=archive.namelist()
+        result["zip"]={"entries":len(names),"dex_files":[n for n in names if re.fullmatch(r"classes(\d*)\.dex",n)],
+          "native_libraries":[n for n in names if n.startswith("lib/") and n.endswith(".so")],
+          "unity_assets":[n for n in names if "assets/bin/Data" in n or n.endswith(".assets") or n.endswith(".bundle")],
+          "manifest_present":"AndroidManifest.xml" in names}
+    result["analyzers"]={n:tool_info(n) for n in ("apkanalyzer","aapt","jadx","apktool","strings")}
+    if shutil.which("apkanalyzer"):
+        try:
+            p=subprocess.run(["apkanalyzer","manifest","application-id",str(path)],capture_output=True,text=True,timeout=30)
+            if p.returncode==0: result["package_id"]=p.stdout.strip()
+            else: result["package_id_error"]=p.stderr[-1000:]
+        except Exception as exc: result["package_id_error"]=str(exc)
+    return result
+
+def parse_pcap(path: Path):
+    """Yield sanitized IPv4 TCP/UDP records from classic PCAP Ethernet/raw-IP captures."""
+    with path.open("rb") as f:
+        hdr=f.read(24)
+        if len(hdr)!=24: raise ValueError("truncated PCAP global header")
+        formats={b"\xd4\xc3\xb2\xa1":("<",1e-6),b"\xa1\xb2\xc3\xd4":(">",1e-6),
+                 b"\x4d\x3c\xb2\xa1":("<",1e-9),b"\xa1\xb2\x3c\x4d":(">",1e-9)}
+        if hdr[:4] not in formats: raise ValueError("unsupported PCAP format; classic PCAP required")
+        endian,scale=formats[hdr[:4]]
+        _,major,minor,_,_,snaplen,linktype=struct.unpack(endian+"IHHIIII",hdr)
+        if linktype not in (1,101): raise ValueError(f"unsupported linktype {linktype}; Ethernet or raw IPv4 required")
+        while True:
+            ph=f.read(16)
+            if not ph: break
+            if len(ph)!=16: raise ValueError("truncated PCAP packet header")
+            sec,frac,caplen,origlen=struct.unpack(endian+"IIII",ph)
+            pkt=f.read(caplen)
+            if len(pkt)!=caplen: raise ValueError("truncated PCAP packet body")
+            off=14 if linktype==1 else 0
+            if linktype==1:
+                if len(pkt)<14 or struct.unpack("!H",pkt[12:14])[0]!=0x0800: continue
+            if len(pkt)<off+20 or pkt[off]>>4!=4: continue
+            ihl=(pkt[off]&15)*4
+            if ihl<20 or len(pkt)<off+ihl: continue
+            total=struct.unpack("!H",pkt[off+2:off+4])[0]
+            proto=pkt[off+9]
+            src=socket.inet_ntoa(pkt[off+12:off+16]); dst=socket.inet_ntoa(pkt[off+16:off+20])
+            frag=struct.unpack("!H",pkt[off+6:off+8])[0]
+            if frag & 0x1fff: continue
+            pos=off+ihl
+            if proto==6:
+                if len(pkt)<pos+20: continue
+                sp,dp,seq,ack=struct.unpack("!HHII",pkt[pos:pos+12]); hlen=(pkt[pos+12]>>4)*4
+                flags=pkt[pos+13]; payload=pkt[pos+hlen:min(len(pkt),off+total)]; transport="tcp"
+            elif proto==17:
+                if len(pkt)<pos+8: continue
+                sp,dp=struct.unpack("!HH",pkt[pos:pos+4]); seq=ack=flags=0
+                payload=pkt[pos+8:min(len(pkt),off+total)]; transport="udp"
+            else: continue
+            clean=redact(payload)
+            yield {"timestamp":sec+frac*scale,"transport":transport,"src_ip":src,"src_port":sp,
+              "dst_ip":dst,"dst_port":dp,"seq":seq,"ack":ack,"tcp_flags":flags,
+              "captured_payload_bytes":len(payload),"payload_redacted_hex":clean.hex(),
+              "payload_redacted_text":clean.decode("utf-8","replace")[:4096] if clean else "",
+              "payload_sha256":hashlib.sha256(payload).hexdigest(),"redaction_applied":clean!=payload,
+              "original_length":origlen}
+
+def pcap_report(path: Path) -> dict:
+    packets=list(parse_pcap(path)); flows=defaultdict(lambda:{"packets":0,"payload_bytes":0,"first":None,"last":None})
+    for p in packets:
+        key=(p["transport"],p["src_ip"],p["src_port"],p["dst_ip"],p["dst_port"]); flow=flows[key]
+        flow["packets"]+=1; flow["payload_bytes"]+=p["captured_payload_bytes"]
+        flow["first"]=p["timestamp"] if flow["first"] is None else min(flow["first"],p["timestamp"])
+        flow["last"]=p["timestamp"] if flow["last"] is None else max(flow["last"],p["timestamp"])
+    return {"kind":"pcap_analysis","path":str(path),"sha256":sha256_file(path),"packet_count":len(packets),
+      "flows":[{"key":list(k),**v} for k,v in flows.items()],"packets":packets}
+
+def correlate(events):
+    ordered=sorted(events,key=lambda e:float(e.get("timestamp",0))); links=[]
+    for i,event in enumerate(ordered):
+        if event.get("channel") not in ("visual","game","network"): continue
+        stamp=float(event.get("timestamp",0)); task=event.get("task_id") or event.get("session_id"); related=[]
+        for other in ordered[max(0,i-40):i+41]:
+            if other is event or abs(float(other.get("timestamp",0))-stamp)>5: continue
+            other_task=other.get("task_id") or other.get("session_id")
+            if task and other_task and task!=other_task: continue
+            if other.get("channel") in ("apk","visual","game","network"): related.append(other)
+        if related: links.append({"event":event,"related":related,"window_seconds":5,"confidence":"temporal_candidate_only"})
+    return links
+
+def main():
+    parser=argparse.ArgumentParser(description="PNS Sentinel Debian research companion")
+    sub=parser.add_subparsers(dest="cmd",required=True)
+    apk=sub.add_parser("apk"); apk.add_argument("path",type=Path); apk.add_argument("--out",type=Path)
+    pcap=sub.add_parser("pcap"); pcap.add_argument("path",type=Path); pcap.add_argument("--out",type=Path)
+    corr=sub.add_parser("correlate"); corr.add_argument("events",type=Path); corr.add_argument("--out",type=Path)
+    args=parser.parse_args()
+    if args.cmd=="apk": result=apk_inventory(args.path)
+    elif args.cmd=="pcap": result=pcap_report(args.path)
+    else:
+        events=[json.loads(line) for line in args.events.read_text().splitlines() if line.strip()]
+        result={"kind":"event_correlation","candidate_links":correlate(events),"event_count":len(events)}
+    output=json.dumps(result,ensure_ascii=False,indent=2)
+    if args.out: args.out.write_text(output+"\n")
+    else: print(output)
 if __name__=="__main__": main()
