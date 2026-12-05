@@ -15,7 +15,7 @@ const migrationUrls = [
     import.meta.url,
   ),
   new URL(
-    "../../../../migrations/20261205161500_pns_worker_heartbeat_metadata_allowlist.sql",
+    "../../../../migrations/20261205130000_pns_worker_heartbeat_metadata_allowlist.sql",
     import.meta.url,
   ),
 ];
