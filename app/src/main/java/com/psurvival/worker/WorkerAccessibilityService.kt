@@ -955,7 +955,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             if (ocr.optString("status") == "ok") ocr else JSONObject()
         )
 
-        return JSONObject()
+        val observation = JSONObject()
             .put("package_name", activePackage)
             .put("window_bounds", JSONObject()
                 .put("left", windowBounds.left)
@@ -970,6 +970,8 @@ class WorkerAccessibilityService : AccessibilityService() {
             .put("note", if (labels.length() == 0 && ocr.optString("status") != "ok") {
                 "No accessibility labels and screenshot OCR unavailable; Unity-rendered UI may not be readable."
             } else "")
+        AgentEventBus.publishVisualObservation(observation, activeTaskId)
+        return observation
     }
 
     @android.annotation.TargetApi(30)
