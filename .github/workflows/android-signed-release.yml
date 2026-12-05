@@ -17,6 +17,7 @@ on:
       - feature/pns-live-state-engine
       - feature/pns-installed-apk-network-observer
       - fix/opencv-4530-native-load-redmi10c
+      - feat/field-testing-ocr-fusion-2026-12-06
     tags:
       - "android-v*"
 
