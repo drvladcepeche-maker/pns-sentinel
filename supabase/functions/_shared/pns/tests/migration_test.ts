@@ -18,6 +18,10 @@ const migrationUrls = [
     "../../../../migrations/20261205130000_pns_worker_heartbeat_metadata_allowlist.sql",
     import.meta.url,
   ),
+  new URL(
+    "../../../../migrations/20261205130200_pns_worker_clear_self_reported_capabilities.sql",
+    import.meta.url,
+  ),
 ];
 
 async function expectRejected(
@@ -68,7 +72,11 @@ Deno.test("PNS Sentinel migration enforces owner-scoped queue and lease invarian
 
     await db.query(
       "update psurvival.pns_workers set capabilities=$1::jsonb where worker_id=$2",
-      [JSON.stringify({ features: ["owner_approved_read_only"] }), "worker-a"],
+      [JSON.stringify({
+        features: ["self_reported_feature"],
+        read_only: false,
+        scenarios: ["unreviewed_scenario"],
+      }), "worker-a"],
     );
     const heartbeatMetadata = {
       protocol: "pns-worker/0.1",
@@ -84,10 +92,7 @@ Deno.test("PNS Sentinel migration enforces owner-scoped queue and lease invarian
       "select capabilities from psurvival.pns_workers where worker_id=$1",
       ["worker-a"],
     );
-    assertEquals(storedWorkerMetadata.rows[0].capabilities, {
-      features: ["owner_approved_read_only"],
-      ...heartbeatMetadata,
-    });
+    assertEquals(storedWorkerMetadata.rows[0].capabilities, heartbeatMetadata);
     await expectRejected(
       db.query(
         "select psurvival.pns_heartbeat_worker($1,$2::jsonb)",
@@ -96,7 +101,7 @@ Deno.test("PNS Sentinel migration enforces owner-scoped queue and lease invarian
           features: ["owner_approved_read_only", "execute_purchases"],
         })],
       ),
-      "Worker heartbeat must not be able to modify owner-managed feature grants.",
+      "Worker heartbeat must reject self-reported feature grants.",
     );
     await expectRejected(
       db.query(
