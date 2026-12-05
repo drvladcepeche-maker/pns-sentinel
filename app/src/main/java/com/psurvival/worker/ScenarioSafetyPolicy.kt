@@ -150,7 +150,23 @@ internal object ScenarioSafetyPolicy {
     fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
         if (scenarioName == "custom") return "Custom scenarios are disabled for the PNS Sentinel Worker"
-        if (scenarioName == "field_exploration") return validateFieldExploration(steps, selectedGamePackage)
+        if (scenarioName in setOf("field_exploration", "resource_march", "daily_quest_action")) {
+            val error = validateFieldExploration(steps, selectedGamePackage)
+            if (error != null) return error
+            if (scenarioName == "resource_march") {
+                val actions = (0 until steps.length()).mapNotNull { steps.optJSONObject(it) }
+                    .count { it.optString("type") in setOf("tap_text", "tap_description", "tap_ocr_word", "tap_coordinates", "tap_relative", "tap_point", "swipe", "back") }
+                val observations = (0 until steps.length()).mapNotNull { steps.optJSONObject(it) }
+                    .count { it.optString("type") in setOf("capture_ui", "assert_screen", "ensure_city") }
+                if (actions < 2 || observations < 2) return "Resource march requires at least two observed UI actions and two observations"
+            }
+            if (scenarioName == "daily_quest_action") {
+                val actions = (0 until steps.length()).mapNotNull { steps.optJSONObject(it) }
+                    .count { it.optString("type") in setOf("tap_text", "tap_description", "tap_ocr_word", "tap_coordinates", "tap_relative", "tap_point", "swipe", "back") }
+                if (actions < 1) return "Daily quest action requires at least one observed UI action"
+            }
+            return null
+        }
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
