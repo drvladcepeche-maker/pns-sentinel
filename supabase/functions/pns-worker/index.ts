@@ -147,11 +147,8 @@ export const createPnsWorkerHandler = async (req: Request) => {
         : null;
       const capabilities = body.capabilities === undefined
         ? {}
-        : body.capabilities;
-      if (
-        !code || !workerId || !isRecord(capabilities) ||
-        new TextEncoder().encode(JSON.stringify(capabilities)).length > 4096
-      ) {
+        : workerMetadata(body.capabilities);
+      if (!code || !workerId || capabilities === null) {
         return json({ ok: false, error: "invalid_enrollment_request" }, 400);
       }
       const clientAddress = req.headers.get("cf-connecting-ip");
