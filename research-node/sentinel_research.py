@@ -71,52 +71,11 @@ def apk_inventory(path: Path, deep_dir: Path | None = None) -> dict:
     return result
 
 def parse_pcap(path: Path):
-    """Yield sanitized IPv4 TCP/UDP records from classic PCAP Ethernet/raw-IP captures."""
-    with path.open("rb") as f:
-        hdr=f.read(24)
-        if len(hdr)!=24: raise ValueError("truncated PCAP global header")
-        formats={b"\xd4\xc3\xb2\xa1":("<",1e-6),b"\xa1\xb2\xc3\xd4":(">",1e-6),
-                 b"\x4d\x3c\xb2\xa1":("<",1e-9),b"\xa1\xb2\x3c\x4d":(">",1e-9)}
-        if hdr[:4] not in formats: raise ValueError("unsupported PCAP format; classic PCAP required")
-        endian,scale=formats[hdr[:4]]
-        _,major,minor,_,_,snaplen,linktype=struct.unpack(endian+"IHHIIII",hdr)
-        if linktype not in (1,101): raise ValueError(f"unsupported linktype {linktype}; Ethernet or raw IPv4 required")
-        while True:
-            ph=f.read(16)
-            if not ph: break
-            if len(ph)!=16: raise ValueError("truncated PCAP packet header")
-            sec,frac,caplen,origlen=struct.unpack(endian+"IIII",ph)
-            pkt=f.read(caplen)
-            if len(pkt)!=caplen: raise ValueError("truncated PCAP packet body")
-            off=14 if linktype==1 else 0
-            if linktype==1:
-                if len(pkt)<14 or struct.unpack("!H",pkt[12:14])[0]!=0x0800: continue
-            if len(pkt)<off+20 or pkt[off]>>4!=4: continue
-            ihl=(pkt[off]&15)*4
-            if ihl<20 or len(pkt)<off+ihl: continue
-            total=struct.unpack("!H",pkt[off+2:off+4])[0]
-            proto=pkt[off+9]
-            src=socket.inet_ntoa(pkt[off+12:off+16]); dst=socket.inet_ntoa(pkt[off+16:off+20])
-            frag=struct.unpack("!H",pkt[off+6:off+8])[0]
-            if frag & 0x1fff: continue
-            pos=off+ihl
-            if proto==6:
-                if len(pkt)<pos+20: continue
-                sp,dp,seq,ack=struct.unpack("!HHII",pkt[pos:pos+12]); hlen=(pkt[pos+12]>>4)*4
-                flags=pkt[pos+13]; payload=pkt[pos+hlen:min(len(pkt),off+total)]; transport="tcp"
-            elif proto==17:
-                if len(pkt)<pos+8: continue
-                sp,dp=struct.unpack("!HH",pkt[pos:pos+4]); seq=ack=flags=0
-                payload=pkt[pos+8:min(len(pkt),off+total)]; transport="udp"
-            else: continue
-            clean=redact(payload)
-            yield {"timestamp":sec+frac*scale,"transport":transport,"src_ip":src,"src_port":sp,
-              "dst_ip":dst,"dst_port":dp,"seq":seq,"ack":ack,"tcp_flags":flags,
-              "captured_payload_bytes":len(payload),"payload_redacted_hex":clean.hex() if transport=="udp" else "",
-              "payload_redacted_text":clean.decode("utf-8","replace")[:4096] if clean and transport=="udp" else "",
-              "_payload_hex":payload.hex(),
-              "payload_sha256":hashlib.sha256(payload).hexdigest(),"redaction_applied":clean!=payload,
-              "original_length":origlen}
+    """Yield sanitized IPv4/IPv6 TCP/UDP records from classic PCAP or PCAPNG."""
+    # Lazy import avoids a module cycle: the format decoder uses this module's
+    # shared redaction function only when it decodes an actual packet.
+    from pns_capture_formats import parse_capture
+    yield from parse_capture(path)
 
 def tcp_streams(packets):
     """Best-effort per-direction TCP payload reassembly; gaps are retained as incomplete evidence."""
