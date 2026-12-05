@@ -69,3 +69,29 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 5. Build integrated APK + Debian companion bundle, run tests, produce hashes/signature/manifest.
 6. Install/test only on designated Redmi 10C when its approved control channel is online and artifact verification is complete.
 7. Update this checkpoint with actual commits, test results, artifacts and field evidence. Do not report unverified steps as complete.
+
+
+## Implementation log — after checkpoint creation
+- Integrated build specification 2.0 and this checkpoint were committed to the active PR branch.
+- PR #49 title/body were updated to describe the integrated three-channel agent build line; PR remains open and unmerged.
+- Added `research-node/sentinel_research.py`:
+  - APK inventory with SHA-256, ZIP/split/DEX/native/Unity asset inventory.
+  - Optional deep analyzer invocation for JADX, apktool and strings, with explicit per-tool status.
+  - Classic PCAP parser for Ethernet/raw IPv4 TCP/UDP.
+  - Best-effort per-direction TCP stream reconstruction; gaps are flagged and heuristic frame parsing is disabled for incomplete streams.
+  - Candidate 2-/4-byte length-prefix frame detection is marked heuristic, never protocol proof.
+  - Secret redaction occurs after TCP reassembly so bearer/token values split across TCP segments are also masked; raw TCP payload previews are not exported per packet.
+  - Event correlation emits temporal candidates only, not causal proof.
+- Added Debian research-node unit tests and CI workflow; main validation workflow also compiles/runs these tests.
+- First research-node CI run exposed a bearer-redaction regression. The regex ordering/group handling was fixed and subsequent research-node CI run completed successfully (run 47583534150, commit ce5c2169228fb6c5dab4895b666cd5c18864ead6). Later changes on the branch trigger fresh runs; verify latest head before release.
+- Latest recorded PR head after the above updates: 9b0c704b01ec6d8a4f21ab589d109a97f399d59d (confirm again; additional commits may have followed).
+- Debian Remote Desktop Commander connection timed out during local checkout verification; do not claim local Debian test/build/install was performed.
+- Current device listing shows Debian online at initial check, but later remote calls timed out; Redmi 10C was not listed online in the selected Remote Desktop Commander account.
+- Android APK signing/build at latest branch head has not yet been verified; the 1.0.16 / code 17 build is not installed on Redmi 10C and is not the final integrated agent.
+- Official game terms prohibit bots/unauthorized automation; automation may risk restrictions or account termination. No stealth or ban-evasion behavior is part of the project.
+
+## Updated research registry breakdown
+- Sources by trust: official 9, developer_claim 41, community_claim 29, unverified 19.
+- Sources by status: active 78, discovered 17, unavailable 2, archived 1.
+- Artifacts by analysis status: metadata_only 47, static_review 27.
+- Findings by status: confirmed 8, monitoring 10, open 105.
