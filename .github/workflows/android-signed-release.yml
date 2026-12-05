@@ -16,6 +16,7 @@ on:
       - rename/pns-sentinel
       - feature/pns-live-state-engine
       - feature/pns-installed-apk-network-observer
+      - fix/opencv-4530-native-load-redmi10c
     tags:
       - "android-v*"
 
@@ -75,6 +76,16 @@ jobs:
         run: |
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Verify OpenCV ARM64 native library compatibility
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -p "$APK" lib/arm64-v8a/libopencv_java4.so > "$RUNNER_TEMP/libopencv_java4.so"
+          test -s "$RUNNER_TEMP/libopencv_java4.so"
+          if readelf --dyn-syms "$RUNNER_TEMP/libopencv_java4.so" | grep -q '__sfp_handle_exceptions'; then
+            echo "::error::OpenCV ARM64 library contains the unavailable __sfp_handle_exceptions symbol"
+            exit 1
+          fi
 
       - name: Verify packaged Russian OCR model
         run: |
