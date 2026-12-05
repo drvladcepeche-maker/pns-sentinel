@@ -439,6 +439,27 @@ Deno.test("PNS Sentinel operator and Worker handlers enforce their HTTP contract
     assertEquals(throttledEnroll.headers.get("retry-after"), "42");
     rateLimited = false;
 
+    const forgedEnrollment = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "cf-connecting-ip": "192.0.2.11",
+      },
+      body: JSON.stringify({
+        action: "enroll",
+        pairing_code: "pnsp-test-code",
+        worker_id: "forged-worker",
+        capabilities: {
+          protocol: "pns-worker/0.1",
+          app_version: "1.0.14-pns-sentinel",
+          game_package: "com.global.ztmslg",
+          can_execute_unreviewed_tasks: true,
+        },
+      }),
+    });
+    assertEquals(forgedEnrollment.status, 400);
+    assertEquals((await forgedEnrollment.json()).error, "invalid_enrollment_request");
+
     const enroll = await fetch(workerUrl, {
       method: "POST",
       headers: {
