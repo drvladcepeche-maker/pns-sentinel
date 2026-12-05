@@ -60,16 +60,18 @@ internal object AgentEventBus {
     }
 
     @Synchronized
-    fun snapshot(): JSONArray {
+    fun snapshot(maxEvents: Int = MAX_EVENTS): JSONArray {
+        require(maxEvents in 1..MAX_EVENTS)
         val result = JSONArray()
-        events.forEach { result.put(JSONObject(it.toString())) }
+        events.takeLast(maxEvents).forEach { result.put(JSONObject(it.toString())) }
         return result
     }
 
     @Synchronized
-    fun temporalCandidates(windowMs: Long = 5_000L): JSONArray {
+    fun temporalCandidates(windowMs: Long = 5_000L, maxEvents: Int = MAX_EVENTS): JSONArray {
         require(windowMs in 1L..60_000L)
-        val all = events.map { JSONObject(it.toString()) }
+        require(maxEvents in 1..MAX_EVENTS)
+        val all = events.takeLast(maxEvents).map { JSONObject(it.toString()) }
         val result = JSONArray()
         for (event in all) {
             val related = JSONArray()
