@@ -34,6 +34,12 @@ jobs:
           deno test supabase/functions/telegram-bot/tests/
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
+      - name: Compile and test Debian research companion
+        run: |
+          python3 -m py_compile research-node/sentinel_research.py
+          cd research-node
+          python3 -m unittest discover -s tests -v
+
       - name: Syntax-check vendored Termux bridge
         run: |
           node --check termux-bridge/bridge.mjs
