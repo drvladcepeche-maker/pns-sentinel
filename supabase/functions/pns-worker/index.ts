@@ -34,6 +34,38 @@ function hasExactKeys(
     keys.every((key) => required.includes(key) || optional.includes(key));
 }
 
+function workerMetadata(value: unknown): Record<string, string> | null {
+  if (!isRecord(value)) return null;
+  const allowedKeys = new Set([
+    "protocol",
+    "app_version",
+    "game_package",
+    // Older Worker builds send this field. It is validated for compatibility,
+    // then deliberately discarded because feature grants are owner-managed.
+    "features",
+  ]);
+  if (Object.keys(value).some((key) => !allowedKeys.has(key))) return null;
+  if (
+    value.protocol !== "pns-worker/0.1" ||
+    typeof value.app_version !== "string" ||
+    !/^[0-9]+\.[0-9]+\.[0-9]+-pns-sentinel$/.test(value.app_version) ||
+    value.game_package !== "com.global.ztmslg"
+  ) return null;
+  if (
+    value.features !== undefined &&
+    (!Array.isArray(value.features) ||
+      value.features.length > 16 ||
+      value.features.some((item) =>
+        typeof item !== "string" || item.length > 64
+      ))
+  ) return null;
+  return {
+    protocol: value.protocol,
+    app_version: value.app_version,
+    game_package: value.game_package,
+  };
+}
+
 type WorkerRecord = { worker_id: string; owner_id: string };
 
 async function authenticateWorker(req: Request): Promise<WorkerRecord | null> {
@@ -176,34 +208,17 @@ export const createPnsWorkerHandler = async (req: Request) => {
       if (!hasExactKeys(body, ["action"], ["capabilities"])) {
         return json({ ok: false, error: "invalid_request_fields" }, 400);
       }
-      let capabilities: Record<string, unknown> | null = null;
-      if (body.capabilities !== undefined) {
-        if (
-          !isRecord(body.capabilities) ||
-          new TextEncoder().encode(JSON.stringify(body.capabilities)).length > 4096
-        ) {
-          return json({ ok: false, error: "invalid_worker_capabilities" }, 400);
-        }
-        capabilities = body.capabilities;
+      const metadata = body.capabilities === undefined
+        ? null
+        : workerMetadata(body.capabilities);
+      if (body.capabilities !== undefined && metadata === null) {
+        return json({ ok: false, error: "invalid_worker_metadata" }, 400);
       }
       const ok = await rpc<boolean>("pns_heartbeat_worker", {
         p_worker_id: worker.worker_id,
-        p_capabilities: capabilities ?? null,
+        p_capabilities: metadata,
       });
       if (!ok) return json({ ok: false, error: "worker_disabled" }, 403);
-
-      // Allow an in-place APK upgrade to refresh its enrollment-time metadata
-      // without rotating the worker token or creating a second device record.
-      if (capabilities !== null) {
-        await db<Array<{ worker_id: string }>>(
-          `pns_workers?worker_id=eq.${encodeURIComponent(worker.worker_id)}&owner_id=eq.${encodeURIComponent(worker.owner_id)}`,
-          "PATCH",
-          {
-            capabilities,
-            updated_at: new Date().toISOString(),
-          },
-        );
-      }
       return json({ ok: true, worker_id: worker.worker_id });
     }
 
