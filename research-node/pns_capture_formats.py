@@ -12,10 +12,10 @@ import struct
 from pathlib import Path
 from typing import BinaryIO, Iterator
 
-from sentinel_research import redact
 
 
 def _network_packet(frame: bytes, linktype: int, timestamp: float, original_length: int) -> dict | None:
+    from sentinel_research import redact
     offset = 0
     ethertype = None
     if linktype == 1:  # Ethernet, including VLAN tags
