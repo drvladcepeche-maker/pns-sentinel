@@ -46,7 +46,8 @@ function workerMetadata(value: unknown): Record<string, string> | null {
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return null;
   if (
-    value.protocol !== "pns-worker/0.1" ||
+    typeof value.protocol !== "string" ||
+    !["pns-worker/0.1", "pns-worker-v0.1"].includes(value.protocol) ||
     typeof value.app_version !== "string" ||
     !/^[0-9]+\.[0-9]+\.[0-9]+-pns-sentinel$/.test(value.app_version) ||
     value.game_package !== "com.global.ztmslg"
@@ -60,7 +61,7 @@ function workerMetadata(value: unknown): Record<string, string> | null {
       ))
   ) return null;
   return {
-    protocol: value.protocol,
+    protocol: "pns-worker/0.1",
     app_version: value.app_version,
     game_package: value.game_package,
   };
