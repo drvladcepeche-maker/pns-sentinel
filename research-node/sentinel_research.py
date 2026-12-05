@@ -88,8 +88,9 @@ def parse_pcap(path: Path):
             clean=redact(payload)
             yield {"timestamp":sec+frac*scale,"transport":transport,"src_ip":src,"src_port":sp,
               "dst_ip":dst,"dst_port":dp,"seq":seq,"ack":ack,"tcp_flags":flags,
-              "captured_payload_bytes":len(payload),"payload_redacted_hex":clean.hex(),
-              "payload_redacted_text":clean.decode("utf-8","replace")[:4096] if clean else "",
+              "captured_payload_bytes":len(payload),"payload_redacted_hex":clean.hex() if transport=="udp" else "",
+              "payload_redacted_text":clean.decode("utf-8","replace")[:4096] if clean and transport=="udp" else "",
+              "_payload_hex":payload.hex(),
               "payload_sha256":hashlib.sha256(payload).hexdigest(),"redaction_applied":clean!=payload,
               "original_length":origlen}
 
@@ -105,7 +106,7 @@ def tcp_streams(packets):
         segments.sort(key=lambda p:p["seq"])
         assembled=bytearray(); expected=None; gaps=0
         for packet in segments:
-            raw=bytes.fromhex(packet["payload_redacted_hex"])
+            raw=bytes.fromhex(packet["_payload_hex"])
             seq=packet["seq"]
             if expected is None:
                 assembled.extend(raw); expected=seq+len(raw); continue
@@ -117,11 +118,11 @@ def tcp_streams(packets):
                 overlap=expected-seq
                 assembled.extend(raw[max(0,overlap):])
                 expected=seq+len(raw)
-        stream=bytes(assembled)
+        stream=redact(bytes(assembled))
         reports.append({"flow":list(key),"segments":len(segments),"reassembled_bytes":len(stream),
           "gaps_detected":gaps,"complete":gaps==0,"stream_redacted_hex":stream.hex(),
           "stream_redacted_text":stream.decode("utf-8","replace")[:16384],
-          "candidate_frames":candidate_length_frames(stream)})
+          "candidate_frames":candidate_length_frames(stream) if gaps==0 else []})
     return reports
 
 def candidate_length_frames(stream: bytes):
@@ -151,8 +152,10 @@ def pcap_report(path: Path) -> dict:
         flow["packets"]+=1; flow["payload_bytes"]+=p["captured_payload_bytes"]
         flow["first"]=p["timestamp"] if flow["first"] is None else min(flow["first"],p["timestamp"])
         flow["last"]=p["timestamp"] if flow["last"] is None else max(flow["last"],p["timestamp"])
+    streams=tcp_streams(packets)
+    for packet in packets: packet.pop("_payload_hex",None)
     return {"kind":"pcap_analysis","path":str(path),"sha256":sha256_file(path),"packet_count":len(packets),
-      "flows":[{"key":list(k),**v} for k,v in flows.items()],"tcp_streams":tcp_streams(packets),"packets":packets}
+      "flows":[{"key":list(k),**v} for k,v in flows.items()],"tcp_streams":streams,"packets":packets}
 
 def correlate(events):
     ordered=sorted(events,key=lambda e:float(e.get("timestamp",0))); links=[]
