@@ -96,6 +96,46 @@ class ScenarioSafetyPolicyTest {
         assertNotNull(ScenarioSafetyPolicy.validate("shooter_camp_roundtrip", wrongScreen, "com.global.ztmslg"))
     }
 
+    @Test fun acceptsObservedInteractiveFieldExploration() {
+        val steps = JSONArray()
+            .put(step("launch_app", mapOf("package_name" to "com.global.ztmslg")))
+            .put(step("wait", mapOf("duration_ms" to 2_000)))
+            .put(step("capture_ui"))
+            .put(step("tap_relative", mapOf("x" to 9_326, "y" to 9_854)))
+            .put(step("wait", mapOf("duration_ms" to 1_000)))
+            .put(step("capture_ui"))
+            .put(step("swipe", mapOf("start_x" to 8_000, "start_y" to 5_000, "end_x" to 2_000, "end_y" to 5_000, "duration_ms" to 450)))
+            .put(step("capture_ui"))
+        assertNull(ScenarioSafetyPolicy.validate("field_exploration", steps, "com.global.ztmslg"))
+    }
+
+    @Test fun fieldExplorationRequiresFreshObservationBeforeEachAction() {
+        val steps = JSONArray()
+            .put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+        assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", steps, "com.global.ztmslg"))
+    }
+
+    @Test fun fieldExplorationRejectsExternalAppsAndExcessiveActions() {
+        val external = JSONArray()
+            .put(step("launch_app", mapOf("package_name" to "com.example.other")))
+        assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", external, "com.global.ztmslg"))
+
+        val tooMany = JSONArray()
+        repeat(13) {
+            tooMany.put(step("capture_ui"))
+            tooMany.put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+        }
+        assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", tooMany, "com.global.ztmslg"))
+    }
+
+    @Test fun fieldExplorationRejectsUnboundedOrUnknownSteps() {
+        val badWait = JSONArray()
+            .put(step("wait", mapOf("duration_ms" to 60_000)))
+        assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", badWait, "com.global.ztmslg"))
+        val unsupported = JSONArray().put(step("inject_packet"))
+        assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", unsupported, "com.global.ztmslg"))
+    }
+
     @Test fun rejectsLaunchOfAnotherPackage() {
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", cityCheck("com.example.other"), "com.global.ztmslg"))
     }
