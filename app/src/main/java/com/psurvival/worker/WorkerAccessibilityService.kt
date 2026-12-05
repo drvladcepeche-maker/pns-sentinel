@@ -304,7 +304,11 @@ class WorkerAccessibilityService : AccessibilityService() {
             if (taskPackage.isBlank() || taskPackage != selectedPackage) {
                 throw IllegalArgumentException("Задание предназначено для другого экземпляра игры: $taskPackage")
             }
-            val expectedSafetyClass = if (scenarioName == "daily_quests") "bounded_claims" else "read_only"
+            val expectedSafetyClass = when (scenarioName) {
+                "daily_quests" -> "bounded_claims"
+                "field_exploration" -> "interactive_ui"
+                else -> "read_only"
+            }
             if (task.optString("safety_class") != expectedSafetyClass) {
                 throw IllegalArgumentException("Task safety class does not match the pinned scenario")
             }
@@ -986,23 +990,49 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val paddleOcrAdapter by lazy { PaddleOcrAdapter(this) }
 
     private fun recognizeScreenshot(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
-        runCatching {
-            paddleOcrAdapter.recognize(bitmap)
+        val paddle = runCatching { paddleOcrAdapter.recognize(bitmap) }
+        val paddleResult = paddle.getOrNull()
+        val paddleWords = paddleResult?.optJSONArray("words")?.length() ?: 0
+        val paddleLines = paddleResult?.optJSONArray("lines")?.length() ?: 0
+
+        // PaddleOCR currently supplies reliable line boxes but may return no word boxes.
+        // Tesseract is therefore a complementary geometry pass, not merely an exception fallback.
+        val needsTesseract = paddleResult == null || paddleWords == 0 || paddleLines == 0
+        val tesseract = if (needsTesseract) {
+            runCatching { recognizeScreenshotWithTesseract(bitmap) }
+        } else null
+
+        if (paddleResult == null && tesseract?.isSuccess != true) {
+            return@synchronized JSONObject()
+                .put("status", "failed")
+                .put("engine", "none")
+                .put("error", (tesseract?.exceptionOrNull()?.message ?: "All OCR engines failed").take(240))
+                .put("primary_engine_error", (paddle.exceptionOrNull()?.message ?: "PaddleOCR failed").take(240))
                 .put("capture_method", "AccessibilityService.takeScreenshot")
-        }.getOrElse { paddleError ->
-            runCatching {
-                recognizeScreenshotWithTesseract(bitmap)
-                    .put("capture_method", "AccessibilityService.takeScreenshot")
-                    .put("fallback_used", true)
-                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
-            }.getOrElse { fallbackError ->
-                JSONObject()
-                    .put("status", "failed")
-                    .put("engine", "none")
-                    .put("error", (fallbackError.message ?: "All OCR engines failed").take(240))
-                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
-            }
         }
+
+        val primary = paddleResult ?: tesseract!!.getOrThrow()
+        val fallback = tesseract?.getOrNull()
+        val merged = JSONObject(primary.toString())
+        if ((merged.optJSONArray("words")?.length() ?: 0) == 0 && fallback != null) {
+            merged.put("words", fallback.optJSONArray("words") ?: JSONArray())
+        }
+        if ((merged.optJSONArray("lines")?.length() ?: 0) == 0 && fallback != null) {
+            merged.put("lines", fallback.optJSONArray("lines") ?: JSONArray())
+        }
+        merged.put("engine", when {
+            paddleResult != null && fallback != null -> "paddleocr+tesseract_fusion"
+            paddleResult != null -> "paddleocr"
+            else -> "tesseract_fallback"
+        })
+        merged.put("primary_engine", if (paddleResult != null) "paddleocr" else "tesseract")
+        merged.put("secondary_engine", if (fallback != null) "tesseract" else JSONObject.NULL)
+        merged.put("word_boxes_source", if (paddleWords > 0) "paddleocr" else if (fallback != null) "tesseract" else "none")
+        merged.put("paddle_line_count", paddleLines)
+        merged.put("paddle_word_count", paddleWords)
+        merged.put("tesseract_used", fallback != null)
+        if (paddle.isFailure) merged.put("primary_engine_error", (paddle.exceptionOrNull()?.message ?: "PaddleOCR failed").take(240))
+        merged.put("capture_method", "AccessibilityService.takeScreenshot")
     }
 
     private fun recognizeScreenshotWithTesseract(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
