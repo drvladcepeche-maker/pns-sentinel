@@ -93,6 +93,57 @@ def parse_pcap(path: Path):
               "payload_sha256":hashlib.sha256(payload).hexdigest(),"redaction_applied":clean!=payload,
               "original_length":origlen}
 
+def tcp_streams(packets):
+    """Best-effort per-direction TCP payload reassembly; gaps are retained as incomplete evidence."""
+    groups=defaultdict(list)
+    for packet in packets:
+        if packet["transport"]=="tcp" and packet["captured_payload_bytes"]:
+            key=(packet["src_ip"],packet["src_port"],packet["dst_ip"],packet["dst_port"])
+            groups[key].append(packet)
+    reports=[]
+    for key,segments in groups.items():
+        segments.sort(key=lambda p:p["seq"])
+        assembled=bytearray(); expected=None; gaps=0
+        for packet in segments:
+            raw=bytes.fromhex(packet["payload_redacted_hex"])
+            seq=packet["seq"]
+            if expected is None:
+                assembled.extend(raw); expected=seq+len(raw); continue
+            if seq>expected:
+                gaps+=1
+                assembled.extend(b"\n[GAP]\n")
+                assembled.extend(raw); expected=seq+len(raw)
+            elif seq+len(raw)>expected:
+                overlap=expected-seq
+                assembled.extend(raw[max(0,overlap):])
+                expected=seq+len(raw)
+        stream=bytes(assembled)
+        reports.append({"flow":list(key),"segments":len(segments),"reassembled_bytes":len(stream),
+          "gaps_detected":gaps,"complete":gaps==0,"stream_redacted_hex":stream.hex(),
+          "stream_redacted_text":stream.decode("utf-8","replace")[:16384],
+          "candidate_frames":candidate_length_frames(stream)})
+    return reports
+
+def candidate_length_frames(stream: bytes):
+    """Test common 2/4-byte length prefixes; results are hypotheses, never protocol proof."""
+    found=[]
+    for width in (2,4):
+        for endian in ("big","little"):
+            for includes_header in (False,True):
+                pos=0; frames=[]
+                while pos+width<=len(stream) and len(frames)<256:
+                    size=int.from_bytes(stream[pos:pos+width],endian)
+                    frame_size=size if includes_header else size+width
+                    if size<=0 or frame_size<width or frame_size>1024*1024 or pos+frame_size>len(stream): break
+                    body=stream[pos:pos+frame_size]
+                    frames.append({"offset":pos,"declared_length":size,"frame_bytes":frame_size,
+                      "sha256":hashlib.sha256(body).hexdigest(),"redacted_hex":redact(body).hex()})
+                    pos+=frame_size
+                if len(frames)>=2 and pos==len(stream):
+                    found.append({"length_width":width,"byte_order":endian,"length_includes_header":includes_header,
+                      "frame_count":len(frames),"confidence":"heuristic_candidate","frames":frames})
+    return found
+
 def pcap_report(path: Path) -> dict:
     packets=list(parse_pcap(path)); flows=defaultdict(lambda:{"packets":0,"payload_bytes":0,"first":None,"last":None})
     for p in packets:
@@ -101,7 +152,7 @@ def pcap_report(path: Path) -> dict:
         flow["first"]=p["timestamp"] if flow["first"] is None else min(flow["first"],p["timestamp"])
         flow["last"]=p["timestamp"] if flow["last"] is None else max(flow["last"],p["timestamp"])
     return {"kind":"pcap_analysis","path":str(path),"sha256":sha256_file(path),"packet_count":len(packets),
-      "flows":[{"key":list(k),**v} for k,v in flows.items()],"packets":packets}
+      "flows":[{"key":list(k),**v} for k,v in flows.items()],"tcp_streams":tcp_streams(packets),"packets":packets}
 
 def correlate(events):
     ordered=sorted(events,key=lambda e:float(e.get("timestamp",0))); links=[]
