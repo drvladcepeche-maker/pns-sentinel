@@ -147,7 +147,11 @@ class ScenarioSafetyPolicyTest {
             .put(step("assert_screen", mapOf("category" to "map")))
             .put(step("capture_ui"))
             .put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+            .put(step("wait", mapOf("duration_ms" to 800)))
+            .put(step("capture_ui"))
+            .put(step("tap_ocr_word", mapOf("text" to "Собрать")))
             .put(step("wait", mapOf("duration_ms" to 1_000)))
+            .put(step("assert_screen", mapOf("category" to "map")))
             .put(step("capture_ui"))
         assertNull(ScenarioSafetyPolicy.validate("resource_march", resourceMarch, "com.global.ztmslg"))
 
@@ -156,19 +160,55 @@ class ScenarioSafetyPolicyTest {
             .put(step("wait", mapOf("duration_ms" to 2_000)))
             .put(step("ensure_city"))
             .put(step("tap_ocr_word", mapOf("text" to "Квесты")))
-            .put(step("wait", mapOf("duration_ms" to 1_000)))
+            .put(step("wait", mapOf("duration_ms" to 800)))
+            .put(step("assert_screen", mapOf("category" to "quests")))
+            .put(step("capture_ui"))
+            .put(step("back"))
+            .put(step("assert_screen", mapOf("category" to "city")))
+            .put(step("tap_ocr_word", mapOf("text" to "Карта")))
+            .put(step("wait", mapOf("duration_ms" to 800)))
+            .put(step("assert_screen", mapOf("category" to "map")))
+            .put(step("capture_ui"))
+            .put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+            .put(step("capture_ui"))
+            .put(step("tap_ocr_word", mapOf("text" to "Собрать")))
+            .put(step("capture_ui"))
+            .put(step("back"))
+            .put(step("assert_screen", mapOf("category" to "city")))
+            .put(step("tap_ocr_word", mapOf("text" to "Квесты")))
+            .put(step("wait", mapOf("duration_ms" to 800)))
+            .put(step("assert_screen", mapOf("category" to "quests")))
             .put(step("capture_ui"))
         assertNull(ScenarioSafetyPolicy.validate("daily_quest_action", dailyQuestAction, "com.global.ztmslg"))
     }
 
-    @Test fun resourceMarchRequiresMultipleObservedActions() {
-        val tooShort = JSONArray()
+    @Test fun interactiveScenariosRequirePostActionObservationAndBlockPremiumSelectors() {
+        val missingFinalObservation = JSONArray()
             .put(step("launch_app", mapOf("package_name" to "com.global.ztmslg")))
             .put(step("capture_ui"))
             .put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+        assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", missingFinalObservation, "com.global.ztmslg"))
+
+        val premium = JSONArray()
+            .put(step("launch_app", mapOf("package_name" to "com.global.ztmslg")))
             .put(step("capture_ui"))
-        assertNotNull(ScenarioSafetyPolicy.validate("resource_march", tooShort, "com.global.ztmslg"))
+            .put(step("tap_ocr_word", mapOf("text" to "Купить")))
+            .put(step("capture_ui"))
+        assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", premium, "com.global.ztmslg"))
     }
+
+    @Test fun resourceMarchRequiresGatherActionAndPostActionMapObservation() {
+        val invalid = JSONArray()
+            .put(step("launch_app", mapOf("package_name" to "com.global.ztmslg")))
+            .put(step("ensure_city"))
+            .put(step("tap_ocr_word", mapOf("text" to "Карта")))
+            .put(step("assert_screen", mapOf("category" to "map")))
+            .put(step("capture_ui"))
+            .put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+            .put(step("capture_ui"))
+        assertNotNull(ScenarioSafetyPolicy.validate("resource_march", invalid, "com.global.ztmslg"))
+    }
+
 
     @Test fun rejectsLaunchOfAnotherPackage() {
         assertNotNull(ScenarioSafetyPolicy.validate("city_check", cityCheck("com.example.other"), "com.global.ztmslg"))

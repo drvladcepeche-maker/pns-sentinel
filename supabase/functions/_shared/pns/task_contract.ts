@@ -12,6 +12,9 @@ export const PNS_TASK_TYPE_BY_SCENARIO = {
   heroes_overview: "inspect_heroes",
   world_map_overview: "inspect_world_map",
   shooter_camp_roundtrip: "inspect_building",
+  field_exploration: "explore_field",
+  resource_march: "send_resource_march",
+  daily_quest_action: "execute_daily_quest_action",
 } as const;
 
 export type PnsScenarioName = keyof typeof PNS_TASK_TYPE_BY_SCENARIO;
@@ -25,7 +28,7 @@ export type PnsTaskCreateRequest = {
     schema_version: typeof PNS_TASK_SCHEMA_VERSION;
     game_package: string;
     scenario_name: PnsScenarioName;
-    safety_class: "read_only" | "bounded_claims";
+    safety_class: "read_only" | "bounded_claims" | "interactive_ui";
     steps: ScenarioStep[];
   };
 };
@@ -81,9 +84,229 @@ function byteLength(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
+const INTERACTIVE_SCREEN_CATEGORIES = new Set([
+  "city", "building", "quests", "map", "heroes", "alliance", "mail", "events", "battle",
+]);
+const BLOCKED_SELECTOR_TERMS = [
+  "купить", "покуп", "магазин", "премиум", "алмаз",
+  "diamond", "gem", "buy", "purchase", "store", "shop", "vip", "pack", "bundle",
+];
+
+function exactStepKeys(
+  step: Record<string, unknown>,
+  required: string[],
+  optional: string[] = [],
+): boolean {
+  const keys = Object.keys(step);
+  return required.every((key) => keys.includes(key)) &&
+    keys.every((key) => required.includes(key) || optional.includes(key));
+}
+
+function safeInteractiveSelector(value: string): boolean {
+  const normalized = value.toLowerCase().replaceAll("ё", "е");
+  return !BLOCKED_SELECTOR_TERMS.some((term) => normalized.includes(term));
+}
+
+/**
+ * Dynamic interactive tasks are deliberately narrower than arbitrary UI macros:
+ * only known UI primitives, a fresh observation before each action, bounded waits,
+ * a final post-action observation, and scenario-specific map/quest checks are accepted.
+ */
+function validateInteractiveSteps(
+  scenarioName: string,
+  rawSteps: unknown,
+  gamePackage: string,
+): string | null {
+  if (!Array.isArray(rawSteps) || rawSteps.length < 1 || rawSteps.length > 30) {
+    return "Interactive scenario must contain 1–30 steps.";
+  }
+
+  const allowedActions = new Set([
+    "back", "tap_text", "tap_description", "tap_ocr_word",
+    "tap_coordinates", "tap_relative", "tap_point", "swipe",
+  ]);
+  let observed = false;
+  let observationAgeMs = 0;
+  let actionCount = 0;
+  let observationCount = 0;
+  let postActionObservation = false;
+  let gatherActionSeen = false;
+  let mapBeforeGather = false;
+  let mapAfterGather = false;
+  let questBeforeGather = false;
+  let questAfterGather = false;
+
+  const consumeAction = (): string | null => {
+    if (!observed || observationAgeMs > 5_000) {
+      return "Capture or classify a fresh screen before every interactive action.";
+    }
+    actionCount++;
+    observed = false;
+    observationAgeMs = 0;
+    postActionObservation = false;
+    return null;
+  };
+  const checkSelector = (value: unknown): string | null => {
+    if (typeof value !== "string" || value.trim().length < 1 || value.length > 120) {
+      return "Interactive selectors must be non-empty strings up to 120 characters.";
+    }
+    if (!safeInteractiveSelector(value)) {
+      return "Purchase, premium, shop, and currency selectors are blocked.";
+    }
+    const normalized = value.toLowerCase().replaceAll("ё", "е");
+    if (["собрать", "сбор", "gather"].some((term) => normalized.includes(term))) {
+      gatherActionSeen = true;
+    }
+    return null;
+  };
+
+  for (let index = 0; index < rawSteps.length; index++) {
+    const step = rawSteps[index];
+    if (!isRecord(step) || typeof step.type !== "string") {
+      return `Interactive step ${index} must be an object with a type.`;
+    }
+    switch (step.type) {
+      case "launch_app":
+        if (!exactStepKeys(step, ["type", "package_name"]) ||
+            step.package_name !== gamePackage) {
+          return "launch_app must target only the selected game package.";
+        }
+        observed = false;
+        observationAgeMs = 0;
+        break;
+      case "wait": {
+        if (!exactStepKeys(step, ["type", "duration_ms"]) ||
+            !Number.isInteger(step.duration_ms) ||
+            (step.duration_ms as number) < 250 ||
+            (step.duration_ms as number) > 10_000) {
+          return "Interactive wait must be an integer between 250 and 10000 ms.";
+        }
+        if (observed) {
+          observationAgeMs += step.duration_ms as number;
+          if (observationAgeMs > 5_000) observed = false;
+        }
+        break;
+      }
+      case "capture_ui":
+        if (!exactStepKeys(step, ["type"])) return "capture_ui has unexpected fields.";
+        observed = true;
+        observationAgeMs = 0;
+        observationCount++;
+        if (actionCount > 0) postActionObservation = true;
+        break;
+      case "ensure_city":
+        if (!exactStepKeys(step, ["type"])) return "ensure_city has unexpected fields.";
+        observed = true;
+        observationAgeMs = 0;
+        observationCount++;
+        if (actionCount > 0) postActionObservation = true;
+        break;
+      case "assert_screen": {
+        if (!exactStepKeys(step, ["type", "category"]) ||
+            typeof step.category !== "string" ||
+            !INTERACTIVE_SCREEN_CATEGORIES.has(step.category)) {
+          return "assert_screen must use a supported screen category.";
+        }
+        observed = true;
+        observationAgeMs = 0;
+        observationCount++;
+        if (actionCount > 0) postActionObservation = true;
+        if (step.category === "map") {
+          if (gatherActionSeen) mapAfterGather = true;
+          else mapBeforeGather = true;
+        }
+        if (step.category === "quests") {
+          if (gatherActionSeen) questAfterGather = true;
+          else questBeforeGather = true;
+        }
+        break;
+      }
+      case "tap_text":
+      case "tap_description":
+      case "tap_ocr_word": {
+        const key = step.type === "tap_description" ? "description" : "text";
+        const optional = step.type === "tap_ocr_word" ? ["offset_x_px", "offset_y_px"] : [];
+        if (!exactStepKeys(step, ["type", key], optional)) {
+          return `${step.type} contains missing or unexpected fields.`;
+        }
+        const selectorError = checkSelector(step[key]);
+        if (selectorError) return selectorError;
+        if (step.type === "tap_ocr_word") {
+          const word = (step.text as string).trim();
+          if (word.includes(" ") || word.includes("\\n") ||
+              (step.offset_x_px !== undefined && step.offset_x_px !== 0) ||
+              (step.offset_y_px !== undefined && step.offset_y_px !== 0)) {
+            return "tap_ocr_word requires one word and zero offsets.";
+          }
+        }
+        const actionError = consumeAction();
+        if (actionError) return actionError;
+        break;
+      }
+      case "tap_coordinates":
+      case "tap_relative":
+      case "tap_point": {
+        if (!exactStepKeys(step, ["type", "x", "y"]) ||
+            !Number.isInteger(step.x) || !Number.isInteger(step.y) ||
+            (step.x as number) < 0 || (step.x as number) > 10_000 ||
+            (step.y as number) < 0 || (step.y as number) > 10_000) {
+          return "Tap coordinates must be integers in the normalized 0–10000 range.";
+        }
+        const actionError = consumeAction();
+        if (actionError) return actionError;
+        break;
+      }
+      case "swipe": {
+        if (!exactStepKeys(step, [
+          "type", "start_x", "start_y", "end_x", "end_y", "duration_ms",
+        ])) return "swipe contains missing or unexpected fields.";
+        const coordinates = [step.start_x, step.start_y, step.end_x, step.end_y];
+        if (coordinates.some((value) =>
+          !Number.isInteger(value) || (value as number) < 0 || (value as number) > 10_000
+        ) || !Number.isInteger(step.duration_ms) ||
+          (step.duration_ms as number) < 100 || (step.duration_ms as number) > 10_000) {
+          return "Swipe coordinates or duration are outside the supported range.";
+        }
+        const actionError = consumeAction();
+        if (actionError) return actionError;
+        break;
+      }
+      case "back": {
+        if (!exactStepKeys(step, ["type"])) return "back has unexpected fields.";
+        const actionError = consumeAction();
+        if (actionError) return actionError;
+        break;
+      }
+      default:
+        return `Unsupported interactive step: ${step.type}.`;
+    }
+    if (allowedActions.has(step.type) && actionCount > 30) {
+      return "Interactive action count exceeds the 30-step envelope.";
+    }
+  }
+
+  if (actionCount < 1) return "Interactive scenario must contain at least one action.";
+  if (!observed || !postActionObservation) {
+    return "Interactive scenario must finish with a fresh observation after its last action.";
+  }
+  if (scenarioName === "resource_march") {
+    if (actionCount < 2 || observationCount < 2 || !mapBeforeGather ||
+        !mapAfterGather || !gatherActionSeen) {
+      return "Resource march requires a reviewed map, a gather action, and a post-action map observation.";
+    }
+  }
+  if (scenarioName === "daily_quest_action") {
+    if (actionCount < 2 || !questBeforeGather || !mapBeforeGather ||
+        !gatherActionSeen || !questAfterGather) {
+      return "Daily quest action requires a quest observation, a resource gather action, and a post-action quest observation.";
+    }
+  }
+  return null;
+}
+
 /**
  * Validates a PNS Sentinel task request before it reaches persistence.
- * V1 accepts only reviewed, read-only named presets; arbitrary/custom steps fail closed.
+ * V1 accepts reviewed fixed presets plus bounded observation-led interactive profiles; custom steps fail closed.
  */
 export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   const errors: PnsValidationError[] = [];
@@ -171,9 +394,11 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       "game_package must be a valid Android package name.",
     );
   }
-  const expectedSafety = payload.scenario_name === "daily_quests"
-    ? "bounded_claims"
-    : "read_only";
+  const knownScenario = typeof payload.scenario_name === "string" &&
+    Object.hasOwn(SCENARIOS, payload.scenario_name)
+    ? SCENARIOS[payload.scenario_name]
+    : null;
+  const expectedSafety = knownScenario?.safety ?? "read_only";
   if (payload.safety_class !== expectedSafety) {
     fail(
       "safety_class_not_allowed",
@@ -202,15 +427,27 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       typeof payload.game_package === "string" &&
       PACKAGE_PATTERN.test(payload.game_package)
     ) {
-      const expectedSteps = buildScenario(scenarioName, payload.game_package);
-      if (
-        !expectedSteps || !Array.isArray(payload.steps) ||
-        !jsonEqual(payload.steps, expectedSteps)
-      ) {
-        fail(
-          "scenario_steps_mismatch",
-          "Steps must exactly match the reviewed PNS Sentinel scenario preset.",
+      const scenario = SCENARIOS[scenarioName];
+      if (scenario.interactive) {
+        const interactiveError = validateInteractiveSteps(
+          scenarioName,
+          payload.steps,
+          payload.game_package,
         );
+        if (interactiveError) {
+          fail("interactive_steps_invalid", interactiveError);
+        }
+      } else {
+        const expectedSteps = buildScenario(scenarioName, payload.game_package);
+        if (
+          !expectedSteps || !Array.isArray(payload.steps) ||
+          !jsonEqual(payload.steps, expectedSteps)
+        ) {
+          fail(
+            "scenario_steps_mismatch",
+            "Steps must exactly match the reviewed PNS Sentinel scenario preset.",
+          );
+        }
       }
     }
   }

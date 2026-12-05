@@ -327,8 +327,18 @@ class WorkerAccessibilityService : AccessibilityService() {
             result.put("safety_class", expectedSafetyClass)
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
+            if (expectedSafetyClass == "interactive_ui") {
+                val finalObservation = capturedUiSnapshots.lastOrNull()
+                    ?: throw IllegalStateException("Interactive task has no post-action UI observation")
+                val finalCategory = finalObservation.optJSONObject("screen_classification")
+                    ?.optString("category", "unknown") ?: "unknown"
+                result.put("interaction_sequence_status", "completed")
+                    .put("post_action_observation_status", "captured")
+                    .put("post_action_screen_category", finalCategory)
+                    .put("semantic_action_verification", "not_performed")
+            }
             val evidence = JSONArray()
-            capturedUiSnapshots.take(4).forEach { snapshot ->
+            capturedUiSnapshots.takeLast(4).forEach { snapshot ->
                 evidence.put(
                     JSONObject()
                         .put("evidence_type", "ui_snapshot")
@@ -370,11 +380,26 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         } catch (error: Throwable) {
             runCatching {
-                api(token, JSONObject()
+                val failure = JSONObject()
                     .put("action", "fail")
                     .put("task_id", taskId)
                     .put("error", (error.message ?: "Executor error").take(500))
-                    .put("retryable", error !is IllegalArgumentException))
+                    .put("retryable", error !is IllegalArgumentException)
+                val failureEvidence = JSONArray()
+                var evidenceBytes = 0
+                capturedUiSnapshots.takeLast(2).forEach { snapshot ->
+                    val item = JSONObject()
+                        .put("evidence_type", "ui_snapshot")
+                        .put("payload", snapshot)
+                    val itemBytes = item.optJSONObject("payload")?.toString()
+                        ?.toByteArray(Charsets.UTF_8)?.size ?: 0
+                    if (failureEvidence.length() < 2 && evidenceBytes + itemBytes <= 120 * 1024) {
+                        failureEvidence.put(item)
+                        evidenceBytes += itemBytes
+                    }
+                }
+                if (failureEvidence.length() > 0) failure.put("evidence", failureEvidence)
+                api(token, failure)
             }
         } finally {
             activeTaskId = null

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert";
-import { buildScenario, listScenarioNames } from "../scenarios.ts";
+import { buildScenario, listScenarioNames, SCENARIOS } from "../scenarios.ts";
 import {
   PNS_TASK_PAYLOAD_MAX_BYTES,
   PNS_TASK_TYPE_BY_SCENARIO,
@@ -9,6 +9,7 @@ import {
 
 function requestFor(scenarioName: PnsScenarioName) {
   const gamePackage = "com.global.ztmslg";
+  if (SCENARIOS[scenarioName].interactive) throw new Error("Expected fixed scenario preset");
   const steps = buildScenario(scenarioName, gamePackage);
   if (!steps) throw new Error("Expected reviewed scenario");
   return {
@@ -19,9 +20,7 @@ function requestFor(scenarioName: PnsScenarioName) {
       schema_version: 1,
       game_package: gamePackage,
       scenario_name: scenarioName,
-      safety_class: scenarioName === "daily_quests"
-        ? "bounded_claims"
-        : "read_only",
+      safety_class: SCENARIOS[scenarioName].safety,
       steps,
     },
   };
@@ -29,9 +28,124 @@ function requestFor(scenarioName: PnsScenarioName) {
 
 Deno.test("every reviewed scenario produces a valid PNS Sentinel task contract", () => {
   for (const name of listScenarioNames() as PnsScenarioName[]) {
+    if (SCENARIOS[name].interactive) continue;
     const result = validatePnsTaskCreate(requestFor(name));
     assertEquals(result.ok, true, name);
   }
+});
+
+
+type InteractiveScenario = "field_exploration" | "resource_march" | "daily_quest_action";
+
+function interactiveRequestFor(
+  scenarioName: InteractiveScenario,
+  steps: Record<string, unknown>[],
+) {
+  const gamePackage = "com.global.ztmslg";
+  return {
+    schema_version: 1,
+    task_type: PNS_TASK_TYPE_BY_SCENARIO[scenarioName],
+    idempotency_key: "pns-interactive-01",
+    payload: {
+      schema_version: 1,
+      game_package: gamePackage,
+      scenario_name: scenarioName,
+      safety_class: "interactive_ui",
+      steps,
+    },
+  };
+}
+
+function validResourceMarchSteps(): Record<string, unknown>[] {
+  return [
+    { type: "launch_app", package_name: "com.global.ztmslg" },
+    { type: "wait", duration_ms: 2_000 },
+    { type: "ensure_city" },
+    { type: "tap_ocr_word", text: "Карта" },
+    { type: "wait", duration_ms: 1_000 },
+    { type: "assert_screen", category: "map" },
+    { type: "capture_ui" },
+    { type: "tap_relative", x: 5_000, y: 5_000 },
+    { type: "wait", duration_ms: 800 },
+    { type: "capture_ui" },
+    { type: "tap_ocr_word", text: "Собрать" },
+    { type: "wait", duration_ms: 1_000 },
+    { type: "assert_screen", category: "map" },
+    { type: "capture_ui" },
+  ];
+}
+
+function validDailyQuestActionSteps(): Record<string, unknown>[] {
+  return [
+    { type: "launch_app", package_name: "com.global.ztmslg" },
+    { type: "wait", duration_ms: 2_000 },
+    { type: "ensure_city" },
+    { type: "tap_ocr_word", text: "Квесты" },
+    { type: "wait", duration_ms: 800 },
+    { type: "assert_screen", category: "quests" },
+    { type: "capture_ui" },
+    { type: "back" },
+    { type: "assert_screen", category: "city" },
+    { type: "tap_ocr_word", text: "Карта" },
+    { type: "wait", duration_ms: 800 },
+    { type: "assert_screen", category: "map" },
+    { type: "capture_ui" },
+    { type: "tap_relative", x: 5_000, y: 5_000 },
+    { type: "capture_ui" },
+    { type: "tap_ocr_word", text: "Собрать" },
+    { type: "capture_ui" },
+    { type: "back" },
+    { type: "assert_screen", category: "city" },
+    { type: "tap_ocr_word", text: "Квесты" },
+    { type: "wait", duration_ms: 800 },
+    { type: "assert_screen", category: "quests" },
+    { type: "capture_ui" },
+  ];
+}
+
+Deno.test("interactive resource march requires fresh map observations and a gather action", () => {
+  const request = interactiveRequestFor("resource_march", validResourceMarchSteps());
+  assertEquals(validatePnsTaskCreate(request).ok, true);
+  request.payload.safety_class = "read_only";
+  assertEquals(validatePnsTaskCreate(request).ok, false);
+  request.payload.safety_class = "interactive_ui";
+  request.payload.steps[10] = { type: "tap_ocr_word", text: "Награда" };
+  assertEquals(validatePnsTaskCreate(request).ok, false);
+});
+
+Deno.test("daily quest action must observe quest progress after resource gathering", () => {
+  const request = interactiveRequestFor("daily_quest_action", validDailyQuestActionSteps());
+  assertEquals(validatePnsTaskCreate(request).ok, true);
+  request.payload.steps = request.payload.steps.filter((_, index) => index !== 21 && index !== 22);
+  assertEquals(validatePnsTaskCreate(request).ok, false);
+});
+
+Deno.test("interactive tasks reject stale observations, purchase selectors, and missing final evidence", () => {
+  const stale = validResourceMarchSteps();
+  stale.splice(7, 0, { type: "wait", duration_ms: 6_000 });
+  assertEquals(validatePnsTaskCreate(interactiveRequestFor("resource_march", stale)).ok, false);
+
+  const purchase = validResourceMarchSteps();
+  purchase[10] = { type: "tap_ocr_word", text: "Купить" };
+  assertEquals(validatePnsTaskCreate(interactiveRequestFor("resource_march", purchase)).ok, false);
+
+  const noFinalObservation = validResourceMarchSteps().slice(0, 12);
+  assertEquals(validatePnsTaskCreate(interactiveRequestFor("resource_march", noFinalObservation)).ok, false);
+});
+
+Deno.test("interactive field exploration remains bounded and observation-led", () => {
+  const steps = [
+    { type: "launch_app", package_name: "com.global.ztmslg" },
+    { type: "wait", duration_ms: 1_000 },
+    { type: "ensure_city" },
+    { type: "tap_ocr_word", text: "Карта" },
+    { type: "assert_screen", category: "map" },
+    { type: "capture_ui" },
+  ];
+  assertEquals(validatePnsTaskCreate(interactiveRequestFor("field_exploration", steps)).ok, true);
+  const unsafe = [...steps];
+  unsafe[3] = { type: "tap_ocr_word", text: "Премиум" };
+  assertEquals(validatePnsTaskCreate(interactiveRequestFor("field_exploration", unsafe)).ok, false);
 });
 
 Deno.test("quests task uses the actual in-game menu selector", () => {

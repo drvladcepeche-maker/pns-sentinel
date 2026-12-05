@@ -3,7 +3,9 @@ export type ScenarioStep = Record<string, unknown>;
 export type ScenarioDefinition = {
   title: string;
   description: string;
-  safety: "read_only" | "bounded_claims";
+  safety: "read_only" | "bounded_claims" | "interactive_ui";
+  /** Interactive profiles accept a validated, observation-led step sequence. */
+  interactive?: boolean;
   steps: (gamePackage: string) => ScenarioStep[];
 };
 
@@ -72,6 +74,30 @@ export const SCENARIOS: Record<string, ScenarioDefinition> = {
       { type: "capture_ui" },
     ],
   },
+  field_exploration: {
+    title: "Наблюдаемое полевое исследование",
+    description:
+      "Ограниченная последовательность действий в выбранной игре. Каждое действие требует свежего наблюдения, а завершение — снимка состояния после последнего действия.",
+    safety: "interactive_ui",
+    interactive: true,
+    steps: () => [],
+  },
+  resource_march: {
+    title: "Марш на сбор ресурсов",
+    description:
+      "Выбирает видимую ресурсную точку только после проверки карты, выполняет действие «Собрать» и повторно наблюдает карту. Семантическое подтверждение отправки марша остаётся отдельным результатом полевого испытания.",
+    safety: "interactive_ui",
+    interactive: true,
+    steps: () => [],
+  },
+  daily_quest_action: {
+    title: "Одно действие ежедневного задания",
+    description:
+      "Первый поддерживаемый профиль — сбор ресурсов: проверяет экран ежедневных заданий, карту и действие сбора, затем возвращается к ежедневным заданиям для наблюдения прогресса. Покупки и премиальные действия блокируются.",
+    safety: "interactive_ui",
+    interactive: true,
+    steps: () => [],
+  },
   quests_overview: {
     title: "Ежедневные и основные задания",
     description:
@@ -135,6 +161,6 @@ export function buildScenario(
   gamePackage: string,
 ): ScenarioStep[] | null {
   const scenario = SCENARIOS[name];
-  if (!scenario) return null;
+  if (!scenario || scenario.interactive) return null;
   return scenario.steps(gamePackage).map((step) => ({ ...step }));
 }

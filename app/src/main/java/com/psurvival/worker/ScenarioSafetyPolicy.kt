@@ -69,80 +69,176 @@ internal object ScenarioSafetyPolicy {
         ),
     )
 
-    private fun validateFieldExploration(steps: JSONArray, selectedGamePackage: String): String? {
-        val allowed = setOf(
-            "launch_app", "wait", "back", "tap_text", "tap_description",
-            "tap_ocr_word", "tap_coordinates", "tap_relative", "tap_point",
-            "swipe", "assert_screen", "ensure_city", "capture_ui"
+    private fun validateFieldExploration(
+        scenarioName: String,
+        steps: JSONArray,
+        selectedGamePackage: String
+    ): String? {
+        val allowedScreenCategories = setOf(
+            "city", "building", "quests", "map", "heroes", "alliance", "mail", "events", "battle"
         )
+        val blockedTerms = listOf(
+            "купить", "покуп", "магазин", "премиум", "алмаз",
+            "diamond", "gem", "buy", "purchase", "store", "shop", "vip", "pack", "bundle"
+        )
+        fun exactKeys(step: JSONObject, required: Set<String>, optional: Set<String> = emptySet()): Boolean {
+            val keys = mutableSetOf<String>()
+            val iterator = step.keys()
+            while (iterator.hasNext()) keys.add(iterator.next())
+            return keys.containsAll(required) && keys.all { it in required || it in optional }
+        }
+        fun safeSelector(value: String): Boolean {
+            val normalized = value.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+            return blockedTerms.none { normalized.contains(it) }
+        }
+
         var observed = false
-        var taps = 0
+        var observationAgeMs = 0L
+        var actions = 0
+        var observations = 0
+        var postActionObservation = false
+        var gatherActionSeen = false
+        var mapBeforeGather = false
+        var mapAfterGather = false
+        var questBeforeGather = false
+        var questAfterGather = false
+
+        fun observe(category: String? = null) {
+            observed = true
+            observationAgeMs = 0L
+            observations++
+            if (actions > 0) postActionObservation = true
+            when (category) {
+                "map" -> if (gatherActionSeen) mapAfterGather = true else mapBeforeGather = true
+                "quests" -> if (gatherActionSeen) questAfterGather = true else questBeforeGather = true
+            }
+        }
+        fun consumeAction(): String? {
+            if (!observed || observationAgeMs > 5_000L) {
+                return "Capture or classify a fresh screen before every interactive action"
+            }
+            actions++
+            observed = false
+            observationAgeMs = 0L
+            postActionObservation = false
+            return null
+        }
+        fun validateSelector(value: String): String? {
+            if (value.isBlank() || value.length > 120) return "Interactive selectors must be 1–120 characters"
+            if (!safeSelector(value)) return "Purchase, premium, shop, and currency selectors are blocked"
+            val normalized = value.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+            if (listOf("собрать", "сбор", "gather").any { normalized.contains(it) }) {
+                gatherActionSeen = true
+            }
+            return null
+        }
+
+        if (steps.length() !in 1..30) return "Interactive scenario must contain 1–30 steps"
         for (index in 0 until steps.length()) {
             val step = steps.optJSONObject(index)
-                ?: return "Field exploration contains an invalid step at index $index"
-            val type = step.optString("type")
-            if (type !in allowed) return "Unsupported field exploration step at index $index: $type"
-            when (type) {
+                ?: return "Interactive scenario contains an invalid step at index $index"
+            when (step.optString("type")) {
                 "launch_app" -> {
-                    val packageName = step.optString("package_name")
-                    if (packageName != selectedGamePackage && packageName != "com.global.ztmslg") {
-                        return "Field exploration may launch only the selected game package"
-                    }
+                    if (!exactKeys(step, setOf("type", "package_name")) ||
+                        step.optString("package_name") != selectedGamePackage
+                    ) return "launch_app must target only the selected game package"
                     observed = false
+                    observationAgeMs = 0L
                 }
                 "wait" -> {
+                    if (!exactKeys(step, setOf("type", "duration_ms")) ||
+                        step.opt("duration_ms") !is Number
+                    ) return "Interactive wait has missing or unexpected fields"
                     val duration = step.optLong("duration_ms", -1L)
-                    if (duration !in 250L..10_000L) return "Field exploration wait must be 250–10000 ms"
+                    if (duration !in 250L..10_000L) return "Interactive wait must be 250–10000 ms"
+                    if (observed) {
+                        observationAgeMs += duration
+                        if (observationAgeMs > 5_000L) observed = false
+                    }
                 }
-                "capture_ui", "assert_screen", "ensure_city" -> observed = true
-                "tap_text" -> {
-                    if (step.optString("text").isBlank()) return "tap_text requires a non-empty text selector"
-                    if (!observed) return "Capture or classify the screen before each interactive action"
-                    taps++
-                    observed = false
+                "capture_ui" -> {
+                    if (!exactKeys(step, setOf("type"))) return "capture_ui has unexpected fields"
+                    observe()
                 }
-                "tap_description" -> {
-                    if (step.optString("description").isBlank()) return "tap_description requires a description"
-                    if (!observed) return "Capture or classify the screen before each interactive action"
-                    taps++
-                    observed = false
+                "ensure_city" -> {
+                    if (!exactKeys(step, setOf("type"))) return "ensure_city has unexpected fields"
+                    observe("city")
                 }
-                "tap_ocr_word" -> {
-                    val word = step.optString("text").trim()
-                    if (word.isEmpty() || word.any { it.isWhitespace() }) return "tap_ocr_word requires one word"
-                    if (!observed) return "Capture or classify the screen before each interactive action"
-                    taps++
-                    observed = false
+                "assert_screen" -> {
+                    if (!exactKeys(step, setOf("type", "category"))) {
+                        return "assert_screen has missing or unexpected fields"
+                    }
+                    val category = step.optString("category").trim().lowercase(java.util.Locale.ROOT)
+                    if (category !in allowedScreenCategories) return "assert_screen category is unsupported"
+                    observe(category)
+                }
+                "tap_text", "tap_description", "tap_ocr_word" -> {
+                    val type = step.optString("type")
+                    val selectorKey = if (type == "tap_description") "description" else "text"
+                    val optional = if (type == "tap_ocr_word") setOf("offset_x_px", "offset_y_px") else emptySet()
+                    if (!exactKeys(step, setOf("type", selectorKey), optional)) {
+                        return "$type has missing or unexpected fields"
+                    }
+                    val selector = step.optString(selectorKey).trim()
+                    val selectorError = validateSelector(selector)
+                    if (selectorError != null) return selectorError
+                    if (type == "tap_ocr_word") {
+                        if (selector.any { it.isWhitespace() } ||
+                            (step.has("offset_x_px") && step.optInt("offset_x_px", Int.MIN_VALUE) != 0) ||
+                            (step.has("offset_y_px") && step.optInt("offset_y_px", Int.MIN_VALUE) != 0)
+                        ) return "tap_ocr_word requires one word and zero offsets"
+                    }
+                    val actionError = consumeAction()
+                    if (actionError != null) return actionError
                 }
                 "tap_coordinates", "tap_relative", "tap_point" -> {
+                    if (!exactKeys(step, setOf("type", "x", "y")) ||
+                        step.opt("x") !is Number || step.opt("y") !is Number
+                    ) return "Tap coordinates have missing or unexpected fields"
                     val x = step.optInt("x", -1)
                     val y = step.optInt("y", -1)
-                    val maxX = if (type == "tap_coordinates") Int.MAX_VALUE else 10_000
-                    val maxY = if (type == "tap_coordinates") Int.MAX_VALUE else 10_000
-                    if (x < 0 || y < 0 || x > maxX || y > maxY) return "Tap coordinates are out of range"
-                    if (!observed) return "Capture or classify the screen before each interactive action"
-                    taps++
-                    observed = false
+                    if (x !in 0..10_000 || y !in 0..10_000) return "Tap coordinates must be in the normalized 0–10000 range"
+                    val actionError = consumeAction()
+                    if (actionError != null) return actionError
                 }
                 "swipe" -> {
-                    val coords = listOf(
+                    if (!exactKeys(
+                        step,
+                        setOf("type", "start_x", "start_y", "end_x", "end_y", "duration_ms")
+                    )) return "swipe has missing or unexpected fields"
+                    val coordinates = listOf(
                         step.optInt("start_x", -1), step.optInt("start_y", -1),
                         step.optInt("end_x", -1), step.optInt("end_y", -1)
                     )
-                    if (coords.any { it !in 0..10_000 }) return "Swipe coordinates must be 0–10000"
-                    val duration = step.optLong("duration_ms", 500L)
+                    if (coordinates.any { it !in 0..10_000 }) return "Swipe coordinates must be 0–10000"
+                    val duration = step.optLong("duration_ms", -1L)
                     if (duration !in 100L..10_000L) return "Swipe duration must be 100–10000 ms"
-                    if (!observed) return "Capture or classify the screen before each interactive action"
-                    taps++
-                    observed = false
+                    val actionError = consumeAction()
+                    if (actionError != null) return actionError
                 }
                 "back" -> {
-                    if (!observed) return "Capture or classify the screen before each interactive action"
-                    taps++
-                    observed = false
+                    if (!exactKeys(step, setOf("type"))) return "back has unexpected fields"
+                    val actionError = consumeAction()
+                    if (actionError != null) return actionError
                 }
+                else -> return "Unsupported interactive step at index $index: ${step.optString("type")}"
             }
-            if (taps > 30) return "Field exploration action count exceeds the 30-step task envelope"
+            if (actions > 30) return "Interactive action count exceeds the 30-step envelope"
+        }
+
+        if (actions < 1) return "Interactive scenario must contain at least one action"
+        if (!observed || !postActionObservation) {
+            return "Interactive scenario must finish with a fresh observation after its last action"
+        }
+        if (scenarioName == "resource_march") {
+            if (actions < 2 || observations < 2 || !mapBeforeGather ||
+                !mapAfterGather || !gatherActionSeen
+            ) return "Resource march requires a reviewed map, a gather action, and a post-action map observation"
+        }
+        if (scenarioName == "daily_quest_action") {
+            if (actions < 2 || !questBeforeGather || !mapBeforeGather ||
+                !gatherActionSeen || !questAfterGather
+            ) return "Daily quest action requires quest and map observations, a resource gather action, and a post-action quest observation"
         }
         return null
     }
@@ -151,7 +247,7 @@ internal object ScenarioSafetyPolicy {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
         if (scenarioName == "custom") return "Custom scenarios are disabled for the PNS Sentinel Worker"
         if (scenarioName in setOf("field_exploration", "resource_march", "daily_quest_action")) {
-            val error = validateFieldExploration(steps, selectedGamePackage)
+            val error = validateFieldExploration(scenarioName, steps, selectedGamePackage)
             if (error != null) return error
             if (scenarioName == "resource_march") {
                 val actions = (0 until steps.length()).mapNotNull { steps.optJSONObject(it) }
