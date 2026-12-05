@@ -265,17 +265,27 @@ Deno.test({
       );
 
       const workerAuth = { token: workerToken };
+      // Seed an owner-managed grant; a Worker heartbeat must not be able to replace it.
+      const seededCapabilities = await request(
+        `/rest/v1/pns_workers?worker_id=eq.${encodeURIComponent(workerId)}`,
+        {
+          method: "PATCH",
+          apiKey: serviceKey,
+          token: serviceKey,
+          body: { capabilities: { features: ["owner_approved_read_only"] } },
+        },
+      );
+      assert(
+        seededCapabilities.response.status === 200 ||
+          seededCapabilities.response.status === 204,
+        `Worker fixture setup failed: HTTP ${seededCapabilities.response.status}`,
+      );
       const refreshedCapabilities = {
         protocol: "pns-worker/0.1",
-        app_version: "1.0.12-heartbeat-capability-test",
+        app_version: "1.0.14-pns-sentinel",
         game_package: "com.global.ztmslg",
-        features: [
-          "task_claim",
-          "task_heartbeat",
-          "task_report",
-          "ui_snapshot",
-          "screenshot_ocr",
-        ],
+        // Legacy clients may still send this field; it is deliberately discarded.
+        features: ["execute_purchases", "unreviewed_scenario"],
       };
       const heartbeat = await request("/functions/v1/pns-worker", {
         method: "POST",
@@ -301,7 +311,26 @@ Deno.test({
         Record<string, unknown>
       >;
       assertEquals(storedWorkerRows.length, 1);
-      assertEquals(storedWorkerRows[0].capabilities, refreshedCapabilities);
+      assertEquals(storedWorkerRows[0].capabilities, {
+        features: ["owner_approved_read_only"],
+        protocol: "pns-worker/0.1",
+        app_version: "1.0.14-pns-sentinel",
+        game_package: "com.global.ztmslg",
+      });
+
+      const forgedCapabilities = await request("/functions/v1/pns-worker", {
+        method: "POST",
+        ...workerAuth,
+        body: {
+          action: "heartbeat",
+          capabilities: {
+            ...refreshedCapabilities,
+            can_execute_unreviewed_tasks: true,
+          },
+        },
+      });
+      assertEquals(forgedCapabilities.response.status, 400);
+      assertEquals(forgedCapabilities.data.error, "invalid_worker_metadata");
 
       const claim = await request("/functions/v1/pns-worker", {
         method: "POST",
