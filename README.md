@@ -9,9 +9,9 @@ PNS Sentinel is separated from the legacy Telegram bot and its legacy `psurvival
 - `POST /functions/v1/pns-sentinel` — Supabase Auth operator API; owner-scoped task management and Worker pairing/revocation.
 - `POST /functions/v1/pns-worker` — device-token Worker API; pairing enrollment, heartbeat, task claim/lease, progress and structured report.
 
-The API contract is in `docs/pns-sentinel-api-contract-0.1.md`. The initial queue/schema migration is `20261201000000_pns_survival_orchestrator.sql`; the follow-up cancellation/progress RPC migration is `20261203000000_pns_orchestrator_cancel_task.sql`.
+The API contract is in `docs/pns-sentinel-api-contract-0.1.md`. The queue/schema migration is `20261201000000_pns_survival_orchestrator.sql`; the cancellation/progress RPC migration is `20261203184100_pns_orchestrator_cancel_task.sql`; Worker heartbeat metadata hardening is `20261205130000_pns_worker_heartbeat_metadata_allowlist.sql`.
 
-The canonical operator API `/functions/v1/pns-sentinel` is deployed and active (Edge Function v2). The former `/functions/v1/pns-orchestrator` endpoint remains active as a compatibility alias (v11); `pns-worker` v4 remains active. The PNS schema and queue remain in the shared Supabase project; do not rename the shared project or legacy Telegram tables. First-owner enrollment remains a manual administrative gate.
+The canonical operator API `/functions/v1/pns-sentinel` is deployed and active (Edge Function v2). The former `/functions/v1/pns-orchestrator` endpoint remains active as a compatibility alias (v11); `pns-worker` v5 is active with server-side heartbeat metadata validation. Worker feature grants remain owner-managed. The signed Worker 1.0.15 / versionCode 16 candidate is built; Redmi 10C still requires in-place installation and device validation. The PNS schema and queue remain in the shared Supabase project; first-owner enrollment remains a manual administrative gate.
 
 ## Architecture
 
