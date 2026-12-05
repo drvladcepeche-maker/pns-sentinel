@@ -95,3 +95,11 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 - Sources by status: active 78, discovered 17, unavailable 2, archived 1.
 - Artifacts by analysis status: metadata_only 47, static_review 27.
 - Findings by status: confirmed 8, monitoring 10, open 105.
+
+
+## Verified CI results added after this checkpoint
+- Run 47583184345 (commit 47fd04cd4206ea6a102a247a775fadf7768d8a29): validation, Android unit/build, isolated Supabase migration/security/HTTP integration all completed successfully.
+- Run 47583184324 (same commit): signed Android APK build completed successfully; signing secrets were removed after build; OpenCV ARM64 and Russian/PaddleOCR model packaging checks passed.
+- Signed artifact: `pns-sentinel-worker-signed-apk`, artifact ID 15958828358, size 111,671,588 bytes, archive SHA-256 `8823a90c2573052125de77b39601c9ca600deabc098a710334ba10079ba97e83`. This is the 1.0.16 / versionCode 17 Worker baseline from commit 47fd, not the integrated three-channel final agent. It has not been installed on Redmi 10C.
+- Research-node run 47583534150 (commit ce5c2169228fb6c5dab4895b666cd5c18864ead6): Python compile and all unit tests passed, including bearer/token redaction and task/time correlation tests.
+- Later documentation-only commits advanced the branch beyond those tested SHAs. Latest branch head must be checked and CI re-run/confirmed before release.
