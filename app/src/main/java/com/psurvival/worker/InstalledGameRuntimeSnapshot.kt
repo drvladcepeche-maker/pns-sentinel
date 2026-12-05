@@ -82,13 +82,15 @@ internal object InstalledGameRuntimeSnapshot {
         val network = readPerUidNetworkStats(context, uid)
         val inventory = JSONArray()
         files.forEach { inventory.put(it) }
-        return JSONObject()
+        val snapshot = JSONObject()
             .put("package", packageName).put("uid", uid)
             .put("version_name", packageInfo.versionName ?: "")
             .put("version_code", versionCode).put("last_update_time", packageInfo.lastUpdateTime)
             .put("apk_components", inventory).put("apk_sha256", hashes)
             .put("network_counters", network)
             .put("captured_at", System.currentTimeMillis())
+        AgentEventBus.publishRuntimeSnapshot(snapshot)
+        return snapshot
     }
 
     private fun readPerUidNetworkStats(context: Context, uid: Int): JSONObject {
