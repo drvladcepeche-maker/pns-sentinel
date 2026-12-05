@@ -14,6 +14,10 @@ const migrationUrls = [
     "../../../../migrations/20261203184100_pns_orchestrator_cancel_task.sql",
     import.meta.url,
   ),
+  new URL(
+    "../../../../migrations/20261205161500_pns_worker_heartbeat_metadata_allowlist.sql",
+    import.meta.url,
+  ),
 ];
 
 async function expectRejected(
@@ -60,6 +64,49 @@ Deno.test("PNS Sentinel migration enforces owner-scoped queue and lease invarian
     await db.query(
       "insert into psurvival.pns_workers(worker_id,owner_id,token_hash) values ($1,$2,$3),($4,$5,$6)",
       ["worker-a", ownerA, "a".repeat(64), "worker-b", ownerB, "b".repeat(64)],
+    );
+
+    await db.query(
+      "update psurvival.pns_workers set capabilities=$1::jsonb where worker_id=$2",
+      [JSON.stringify({ features: ["owner_approved_read_only"] }), "worker-a"],
+    );
+    const heartbeatMetadata = {
+      protocol: "pns-worker/0.1",
+      app_version: "1.0.14-pns-sentinel",
+      game_package: "com.global.ztmslg",
+    };
+    const heartbeatAccepted = await db.query<{ accepted: boolean }>(
+      "select psurvival.pns_heartbeat_worker($1,$2::jsonb) as accepted",
+      ["worker-a", JSON.stringify(heartbeatMetadata)],
+    );
+    assertEquals(heartbeatAccepted.rows[0].accepted, true);
+    const storedWorkerMetadata = await db.query<{ capabilities: Record<string, unknown> }>(
+      "select capabilities from psurvival.pns_workers where worker_id=$1",
+      ["worker-a"],
+    );
+    assertEquals(storedWorkerMetadata.rows[0].capabilities, {
+      features: ["owner_approved_read_only"],
+      ...heartbeatMetadata,
+    });
+    await expectRejected(
+      db.query(
+        "select psurvival.pns_heartbeat_worker($1,$2::jsonb)",
+        ["worker-a", JSON.stringify({
+          ...heartbeatMetadata,
+          features: ["owner_approved_read_only", "execute_purchases"],
+        })],
+      ),
+      "Worker heartbeat must not be able to modify owner-managed feature grants.",
+    );
+    await expectRejected(
+      db.query(
+        "select psurvival.pns_heartbeat_worker($1,$2::jsonb)",
+        ["worker-a", JSON.stringify({
+          ...heartbeatMetadata,
+          privilege_override: true,
+        })],
+      ),
+      "Worker heartbeat must reject unknown capability fields.",
     );
 
     const payload = {
