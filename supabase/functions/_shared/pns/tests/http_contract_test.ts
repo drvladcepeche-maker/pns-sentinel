@@ -320,10 +320,13 @@ Deno.test("PNS Sentinel operator and Worker handlers enforce their HTTP contract
 
     const reportedCapabilities = {
       protocol: "pns-worker/0.1",
-      app_version: "1.0.13-pns-sentinel",
+      app_version: "1.0.14-pns-sentinel",
       game_package: "com.global.ztmslg",
       features: ["task_claim", "task_heartbeat", "task_report"],
     };
+    const patchesBeforeHeartbeat = databaseQueries.filter((query) =>
+      query.startsWith("PATCH /rest/v1/pns_workers")
+    ).length;
     const workerHeartbeat = await fetch(workerUrl, {
       method: "POST",
       headers: {
@@ -342,7 +345,35 @@ Deno.test("PNS Sentinel operator and Worker handlers enforce their HTTP contract
     ).at(-1);
     assert(heartbeatRpc);
     assertEquals(heartbeatRpc.body.p_worker_id, WORKER_ID);
-    assertEquals(heartbeatRpc.body.p_capabilities, reportedCapabilities);
+    assertEquals(heartbeatRpc.body.p_capabilities, {
+      protocol: "pns-worker/0.1",
+      app_version: "1.0.14-pns-sentinel",
+      game_package: "com.global.ztmslg",
+    });
+    assertEquals(
+      databaseQueries.filter((query) =>
+        query.startsWith("PATCH /rest/v1/pns_workers")
+      ).length,
+      patchesBeforeHeartbeat,
+      "Heartbeat must not write capabilities through a second service-role PATCH.",
+    );
+
+    const forgedCapabilities = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({
+        action: "heartbeat",
+        capabilities: {
+          ...reportedCapabilities,
+          can_execute_unreviewed_tasks: true,
+        },
+      }),
+    });
+    assertEquals(forgedCapabilities.status, 400);
+    assertEquals((await forgedCapabilities.json()).error, "invalid_worker_metadata");
 
     const claim = await fetch(workerUrl, {
       method: "POST",
