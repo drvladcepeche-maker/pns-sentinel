@@ -64,7 +64,7 @@ export function isInteractiveWorkerCompatible(
     capabilities.game_package !== gamePackage ||
     typeof capabilities.app_version !== "string"
   ) return false;
-  const match = capabilities.app_version.match(/^(\\d+)\\.(\\d+)\\.(\\d+)-pns-sentinel$/);
+  const match = capabilities.app_version.match(/^([0-9]+)[.]([0-9]+)[.]([0-9]+)-pns-sentinel$/);
   if (!match) return false;
   const actual = match.slice(1).map(Number);
   const minimum = [1, 0, 16];
