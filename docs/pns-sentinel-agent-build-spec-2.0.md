@@ -155,6 +155,10 @@ The integrated agent is ready when:
 - Android and Debian artifacts pass automated tests and signed artifact verification.
 - No secrets or personal data are exposed; no unauthorized traffic modification or hidden routing changes occur.
 
-## 13. Change control
+## 13. Game-service compliance and account risk
+
+The research registry includes the official Puzzles & Survival Terms of Use. The reviewed terms prohibit bots, unauthorized scripts and third-party software designed to automate access/use. Running automated gameplay may therefore lead to restrictions, suspension or account termination. This agent is for authorized research and user-directed operation; this technical specification does not imply publisher approval or protection from enforcement. Do not design stealth, anti-detection or ban-evasion behavior.
+
+## 14. Change control
 
 Project scope is limited to PNS Sentinel, PNS Worker, the designated Redmi 10C, Debian research node, dedicated `psurvival` Supabase resources and Osiris Memory records for this project. The user's broad project authorization covers implementation and repository changes within this scope. Production database schema/functions/deployments and device VPN/routing changes require explicit review and consent where platform-level permission or production impact applies.
