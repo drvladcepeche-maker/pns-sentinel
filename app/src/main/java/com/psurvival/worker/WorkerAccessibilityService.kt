@@ -219,8 +219,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                     pending.optBoolean("apk_update_detected")) {
                     pending.put("package", packageName)
                     pending.put("telemetry_type", "installed_game_runtime")
-                    pending.put("network_source", "android_traffic_stats_uid")
-                    pending.put("network_granularity", "cumulative_uid_byte_deltas_not_packets")
+                    pending.put("network_source", "network_stats_manager_uid")
+                    pending.put("network_granularity", "per_uid_byte_deltas; packet counters available in baseline")
                     monitorPrefs.edit().putString("pending_telemetry", pending.toString()).apply()
                 }
             }
