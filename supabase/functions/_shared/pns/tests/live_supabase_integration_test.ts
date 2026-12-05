@@ -272,7 +272,13 @@ Deno.test({
           method: "PATCH",
           apiKey: serviceKey,
           token: serviceKey,
-          body: { capabilities: { features: ["owner_approved_read_only"] } },
+          body: {
+            capabilities: {
+              features: ["legacy_self_reported"],
+              read_only: false,
+              scenarios: ["unreviewed_scenario"],
+            },
+          },
         },
       );
       assert(
@@ -312,7 +318,6 @@ Deno.test({
       >;
       assertEquals(storedWorkerRows.length, 1);
       assertEquals(storedWorkerRows[0].capabilities, {
-        features: ["owner_approved_read_only"],
         protocol: "pns-worker/0.1",
         app_version: "1.0.14-pns-sentinel",
         game_package: "com.global.ztmslg",
