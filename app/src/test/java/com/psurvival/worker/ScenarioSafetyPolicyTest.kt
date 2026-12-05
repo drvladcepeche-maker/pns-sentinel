@@ -121,7 +121,7 @@ class ScenarioSafetyPolicyTest {
         assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", external, "com.global.ztmslg"))
 
         val tooMany = JSONArray()
-        repeat(13) {
+        repeat(16) {
             tooMany.put(step("capture_ui"))
             tooMany.put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
         }
@@ -134,6 +134,40 @@ class ScenarioSafetyPolicyTest {
         assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", badWait, "com.global.ztmslg"))
         val unsupported = JSONArray().put(step("inject_packet"))
         assertNotNull(ScenarioSafetyPolicy.validate("field_exploration", unsupported, "com.global.ztmslg"))
+    }
+
+
+    @Test fun acceptsResourceMarchAndDailyQuestActionProfiles() {
+        val resourceMarch = JSONArray()
+            .put(step("launch_app", mapOf("package_name" to "com.global.ztmslg")))
+            .put(step("wait", mapOf("duration_ms" to 2_000)))
+            .put(step("ensure_city"))
+            .put(step("tap_ocr_word", mapOf("text" to "Карта")))
+            .put(step("wait", mapOf("duration_ms" to 1_000)))
+            .put(step("assert_screen", mapOf("category" to "map")))
+            .put(step("capture_ui"))
+            .put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+            .put(step("wait", mapOf("duration_ms" to 1_000)))
+            .put(step("capture_ui"))
+        assertNull(ScenarioSafetyPolicy.validate("resource_march", resourceMarch, "com.global.ztmslg"))
+
+        val dailyQuestAction = JSONArray()
+            .put(step("launch_app", mapOf("package_name" to "com.global.ztmslg")))
+            .put(step("wait", mapOf("duration_ms" to 2_000)))
+            .put(step("ensure_city"))
+            .put(step("tap_ocr_word", mapOf("text" to "Квесты")))
+            .put(step("wait", mapOf("duration_ms" to 1_000)))
+            .put(step("capture_ui"))
+        assertNull(ScenarioSafetyPolicy.validate("daily_quest_action", dailyQuestAction, "com.global.ztmslg"))
+    }
+
+    @Test fun resourceMarchRequiresMultipleObservedActions() {
+        val tooShort = JSONArray()
+            .put(step("launch_app", mapOf("package_name" to "com.global.ztmslg")))
+            .put(step("capture_ui"))
+            .put(step("tap_relative", mapOf("x" to 5_000, "y" to 5_000)))
+            .put(step("capture_ui"))
+        assertNotNull(ScenarioSafetyPolicy.validate("resource_march", tooShort, "com.global.ztmslg"))
     }
 
     @Test fun rejectsLaunchOfAnotherPackage() {
