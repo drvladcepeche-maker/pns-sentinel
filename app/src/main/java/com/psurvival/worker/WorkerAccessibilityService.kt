@@ -287,6 +287,12 @@ class WorkerAccessibilityService : AccessibilityService() {
         executor.execute { executeTask(token, task) }
     }
 
+    private fun evidencePayloadBytesFor(evidence: JSONArray): Int =
+        (0 until evidence.length()).sumOf { index ->
+            evidence.optJSONObject(index)?.optJSONObject("payload")?.toString()
+                ?.toByteArray(Charsets.UTF_8)?.size ?: 0
+        }
+
     private fun executeTask(token: String, task: JSONObject) {
         val taskId = task.optString("id")
         try {
@@ -364,6 +370,19 @@ class WorkerAccessibilityService : AccessibilityService() {
                         result.put("runtime_telemetry_included", true)
                     }
                 }
+            }
+            val eventTimeline = AgentEventBus.snapshot(32)
+            val timelinePayload = JSONObject()
+                .put("events", eventTimeline)
+                .put("temporal_candidates", AgentEventBus.temporalCandidates(5_000L, 32))
+            val timelineBytes = timelinePayload.toString().toByteArray(Charsets.UTF_8).size
+            if (eventTimeline.length() > 0 && evidence.length() < 5 &&
+                evidencePayloadBytesFor(evidence) + timelineBytes <= 120 * 1024) {
+                evidence.put(JSONObject()
+                    .put("evidence_type", "agent_event_timeline")
+                    .put("payload", timelinePayload))
+                result.put("agent_event_timeline_included", true)
+                    .put("agent_event_count", eventTimeline.length())
             }
             api(
                 token,
