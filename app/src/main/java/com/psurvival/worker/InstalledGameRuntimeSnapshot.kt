@@ -101,10 +101,10 @@ internal object InstalledGameRuntimeSnapshot {
         ) == AppOpsManager.MODE_ALLOWED
         if (!usageAllowed) {
             return JSONObject()
-                .put("rx_bytes_since_boot", JSONObject.NULL)
-                .put("tx_bytes_since_boot", JSONObject.NULL)
-                .put("rx_packets_since_boot", JSONObject.NULL)
-                .put("tx_packets_since_boot", JSONObject.NULL)
+                .put("rx_bytes_cumulative", JSONObject.NULL)
+                .put("tx_bytes_cumulative", JSONObject.NULL)
+                .put("rx_packets_cumulative", JSONObject.NULL)
+                .put("tx_packets_cumulative", JSONObject.NULL)
                 .put("source", "network_stats_manager")
                 .put("status", "usage_access_required")
                 .put("granularity", "per_uid_bytes_and_packets")
@@ -136,10 +136,10 @@ internal object InstalledGameRuntimeSnapshot {
             }
         }
         return JSONObject()
-            .put("rx_bytes_since_boot", totals[0])
-            .put("tx_bytes_since_boot", totals[1])
-            .put("rx_packets_since_boot", totals[2])
-            .put("tx_packets_since_boot", totals[3])
+            .put("rx_bytes_cumulative", totals[0])
+            .put("tx_bytes_cumulative", totals[1])
+            .put("rx_packets_cumulative", totals[2])
+            .put("tx_packets_cumulative", totals[3])
             .put("source", "network_stats_manager")
             .put("status", if (successfulNetworks > 0) "ok" else "unavailable")
             .put("successful_network_types", successfulNetworks)
