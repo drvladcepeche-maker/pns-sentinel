@@ -306,7 +306,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             val expectedSafetyClass = when (scenarioName) {
                 "daily_quests" -> "bounded_claims"
-                "field_exploration" -> "interactive_ui"
+                "field_exploration", "resource_march", "daily_quest_action" -> "interactive_ui"
                 else -> "read_only"
             }
             if (task.optString("safety_class") != expectedSafetyClass) {
