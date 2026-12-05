@@ -142,7 +142,7 @@ internal object ScenarioSafetyPolicy {
                     observed = false
                 }
             }
-            if (taps > 12) return "Field exploration is limited to 12 UI actions per task"
+            if (taps > 30) return "Field exploration action count exceeds the 30-step task envelope"
         }
         return null
     }
