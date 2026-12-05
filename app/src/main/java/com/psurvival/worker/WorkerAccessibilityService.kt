@@ -175,13 +175,13 @@ class WorkerAccessibilityService : AccessibilityService() {
             val previous = previousRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
 
             val currentRx = current.optJSONObject("network_counters")
-                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("rx_bytes_cumulative", -1L) ?: -1L
             val currentTx = current.optJSONObject("network_counters")
-                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("tx_bytes_cumulative", -1L) ?: -1L
             val previousRx = previous?.optJSONObject("network_counters")
-                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("rx_bytes_cumulative", -1L) ?: -1L
             val previousTx = previous?.optJSONObject("network_counters")
-                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("tx_bytes_cumulative", -1L) ?: -1L
 
             val samePackageBaseline = previous?.optString("package") == packageName
             val pending = if (samePackageBaseline) {
