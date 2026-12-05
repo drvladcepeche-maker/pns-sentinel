@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.Bitmap
 import android.view.Display
 import android.os.Build
+import android.os.SystemClock
 import com.googlecode.tesseract.android.TessBaseAPI
 import android.os.Handler
 import android.os.Looper
@@ -21,33 +22,77 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 class WorkerAccessibilityService : AccessibilityService() {
     private val executor = Executors.newScheduledThreadPool(2)
+    // Isolate potentially large APK hashing from task execution and keep it at background priority.
+    private val runtimeMonitorExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            runnable.run()
+        }, "pns-runtime-monitor")
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ocrLock = Any()
     @Volatile private var tesseractApi: TessBaseAPI? = null
     @Volatile private var activeTaskId: String? = null
     @Volatile private var lastHeartbeatAt = 0L
+    private val latestGameUiObservation = AtomicReference<JSONObject?>(null)
+    private val observationSequence = AtomicLong(0L)
+    private val lastObservationScheduleAt = AtomicLong(0L)
     private val capturedUiSnapshots = mutableListOf<JSONObject>()
+    @Volatile private var selectedGameForeground = false
     private var dailyQuestClaimsCompleted = 0
     private var dailyQuestStopReason = "not_run"
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // One baseline snapshot per Worker service start; no periodic polling.
+        runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        // If accessibility attaches while the game is already open, capture its session start too.
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().ifBlank { "com.global.ztmslg" }
+        val visiblePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (GameForegroundGuard.isSelectedGame(visiblePackage, selectedPackage)) {
+            selectedGameForeground = true
+            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        }
         executor.scheduleWithFixedDelay({ pollOrHeartbeat() }, 2, 10, TimeUnit.SECONDS)
     }
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
         if (event == null) return
         val prefs = getSharedPreferences("worker", MODE_PRIVATE)
-        if (!prefs.getBoolean("record_game_actions", false)) return
         val selectedPackage = prefs.getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().ifBlank { "com.global.ztmslg" }
         val activePackage = event.packageName?.toString().orEmpty()
-        if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
+        val isSelectedGame = GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)
+        if (!isSelectedGame) {
+            if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                selectedGameForeground = false
+            }
+            return
+        }
+        if (event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            !selectedGameForeground) {
+            selectedGameForeground = true
+            // One snapshot when the game enters foreground, before any Worker scenario starts.
+            runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+        }
 
+        // While a task is active, window/content events invalidate the current view.
+        // A debounced on-device capture refreshes the latest observation cache.
+        if (activeTaskId != null && (
+            event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        )) {
+            scheduleGameObservationCapture()
+        }
+
+        if (!prefs.getBoolean("record_game_actions", false)) return
         // Record only explicit accessibility click events. No screenshots, text fields,
         // passwords, chat contents, or events from other apps are captured.
         if (event.eventType != android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED) return
@@ -104,11 +149,97 @@ class WorkerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         executor.shutdownNow()
+        runtimeMonitorExecutor.shutdownNow()
         synchronized(ocrLock) {
+            runCatching { paddleOcrAdapter.close() }
             runCatching { tesseractApi?.recycle() }
             tesseractApi = null
         }
         super.onDestroy()
+    }
+
+    /**
+     * Samples only Package Manager APK inventory and Android's per-UID byte counters.
+     * No sockets are opened and no game traffic is intercepted or redirected.
+     * Updates are buffered locally and attached to the next authenticated task report.
+     */
+    private fun monitorInstalledGameRuntime() {
+        try {
+            val prefs = getSharedPreferences("worker", MODE_PRIVATE)
+            val packageName = prefs.getString("selected_game_package", "com.global.ztmslg")
+                .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+            val current = InstalledGameRuntimeSnapshot.capture(this, packageName)
+            val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
+            val previousRaw = monitorPrefs.getString("last_snapshot", null)
+            val now = System.currentTimeMillis()
+            val previous = previousRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+            val currentRx = current.optJSONObject("network_counters")
+                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+            val currentTx = current.optJSONObject("network_counters")
+                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+            val previousRx = previous?.optJSONObject("network_counters")
+                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+            val previousTx = previous?.optJSONObject("network_counters")
+                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+
+            val samePackageBaseline = previous?.optString("package") == packageName
+            val pending = if (samePackageBaseline) {
+                runCatching {
+                    JSONObject(monitorPrefs.getString("pending_telemetry", "{}").orEmpty())
+                }.getOrDefault(JSONObject())
+            } else {
+                // A changed selected package starts a new counter baseline; never mix UIDs.
+                monitorPrefs.edit().remove("pending_telemetry").apply()
+                JSONObject()
+            }
+            if (previous != null && samePackageBaseline) {
+                val rxDelta = if (currentRx >= 0L && previousRx >= 0L && currentRx >= previousRx) currentRx - previousRx else 0L
+                val txDelta = if (currentTx >= 0L && previousTx >= 0L && currentTx >= previousTx) currentTx - previousTx else 0L
+                pending.put("rx_delta_bytes", pending.optLong("rx_delta_bytes") + rxDelta)
+                pending.put("tx_delta_bytes", pending.optLong("tx_delta_bytes") + txDelta)
+                pending.put("network_samples", pending.optInt("network_samples") + 1)
+                if (!pending.has("first_sample_at")) pending.put("first_sample_at", previous.optLong("captured_at", now))
+                pending.put("last_sample_at", now)
+
+                val apkChanged = previous.optString("version_code") != current.optString("version_code") ||
+                    previous.optString("last_update_time") != current.optString("last_update_time") ||
+                    previous.optJSONArray("apk_sha256")?.toString() != current.optJSONArray("apk_sha256")?.toString()
+                if (apkChanged) {
+                    pending.put("apk_update_detected", true)
+                    pending.put("previous_game_version", previous.optString("version_name"))
+                    pending.put("current_game_version", current.optString("version_name"))
+                    pending.put("previous_version_code", previous.optLong("version_code"))
+                    pending.put("current_version_code", current.optLong("version_code"))
+                    pending.put("previous_last_update_time", previous.optLong("last_update_time"))
+                    pending.put("current_last_update_time", current.optLong("last_update_time"))
+                    pending.put("current_apk_sha256", current.optJSONArray("apk_sha256") ?: JSONArray())
+                }
+                if (pending.optLong("rx_delta_bytes") > 0L || pending.optLong("tx_delta_bytes") > 0L ||
+                    pending.optBoolean("apk_update_detected")) {
+                    pending.put("package", packageName)
+                    pending.put("telemetry_type", "installed_game_runtime")
+                    pending.put("network_source", "android_traffic_stats_uid")
+                    pending.put("network_granularity", "cumulative_uid_byte_deltas_not_packets")
+                    monitorPrefs.edit().putString("pending_telemetry", pending.toString()).apply()
+                }
+            }
+            monitorPrefs.edit().putString("last_snapshot", current.toString()).apply()
+        } catch (_: Throwable) {
+            // Monitoring is best-effort and must never interfere with task execution or heartbeat.
+        }
+    }
+
+    private fun workerCapabilities(): JSONObject {
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        // Heartbeat may refresh descriptive build metadata only. Feature grants
+        // are controlled by owner enrollment and are never self-declared by the APK.
+        return JSONObject()
+            .put("protocol", "pns-worker/0.1")
+            .put("app_version", BuildConfig.VERSION_NAME)
+            .put("game_package", selectedPackage)
     }
 
     private fun settings(): String? {
@@ -132,7 +263,15 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
         val now = System.currentTimeMillis()
         if (now - lastHeartbeatAt > 25_000) {
-            if (runCatching { api(token, JSONObject().put("action", "heartbeat")) }.isSuccess) {
+            // Refresh server-side capabilities on every heartbeat. The APK can be
+            // upgraded in place without re-enrollment, so the enrollment-time
+            // app_version must not remain stale in pns_workers.capabilities.
+            val capabilities = workerCapabilities()
+            if (runCatching {
+                api(token, JSONObject()
+                    .put("action", "heartbeat")
+                    .put("capabilities", capabilities))
+            }.isSuccess) {
                 lastHeartbeatAt = now
             }
         }
@@ -151,6 +290,8 @@ class WorkerAccessibilityService : AccessibilityService() {
     private fun executeTask(token: String, task: JSONObject) {
         val taskId = task.optString("id")
         try {
+            latestGameUiObservation.set(null)
+            lastObservationScheduleAt.set(0L)
             capturedUiSnapshots.clear()
             dailyQuestClaimsCompleted = 0
             dailyQuestStopReason = "not_run"
@@ -169,6 +310,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             val safetyError = ScenarioSafetyPolicy.validate(scenarioName, steps, taskPackage)
             if (safetyError != null) throw IllegalArgumentException(safetyError)
+            awaitRuntimeSnapshotForActiveGame(selectedPackage)
             val result = JSONObject()
                 .put("executed_steps", steps.length())
                 .put("task_type", task.optString("task_type"))
@@ -182,12 +324,32 @@ class WorkerAccessibilityService : AccessibilityService() {
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
             val evidence = JSONArray()
-            capturedUiSnapshots.take(5).forEach { snapshot ->
+            capturedUiSnapshots.take(4).forEach { snapshot ->
                 evidence.put(
                     JSONObject()
                         .put("evidence_type", "ui_snapshot")
                         .put("payload", snapshot),
                 )
+            }
+            val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
+            val pendingTelemetryRaw = monitorPrefs.getString("pending_telemetry", null)
+            if (!pendingTelemetryRaw.isNullOrBlank()) {
+                val pendingTelemetry = runCatching { JSONObject(pendingTelemetryRaw) }.getOrNull()
+                if (pendingTelemetry != null) {
+                    // The Edge Function accepts at most 128 KiB of evidence payloads.
+                    // Leave telemetry buffered when existing UI evidence leaves insufficient room.
+                    val evidencePayloadBytes = (0 until evidence.length()).sumOf { index ->
+                        evidence.optJSONObject(index)?.optJSONObject("payload")?.toString()
+                            ?.toByteArray(Charsets.UTF_8)?.size ?: 0
+                    }
+                    val telemetryBytes = pendingTelemetry.toString().toByteArray(Charsets.UTF_8).size
+                    if (evidence.length() < 5 && evidencePayloadBytes + telemetryBytes <= 120 * 1024) {
+                        evidence.put(JSONObject()
+                            .put("evidence_type", "worker_diagnostic")
+                            .put("payload", pendingTelemetry))
+                        result.put("runtime_telemetry_included", true)
+                    }
+                }
             }
             api(
                 token,
@@ -197,6 +359,11 @@ class WorkerAccessibilityService : AccessibilityService() {
                     .put("result", result)
                     .put("evidence", evidence),
             )
+            if (result.optBoolean("runtime_telemetry_included") &&
+                !pendingTelemetryRaw.isNullOrBlank() &&
+                monitorPrefs.getString("pending_telemetry", null) == pendingTelemetryRaw) {
+                monitorPrefs.edit().remove("pending_telemetry").apply()
+            }
         } catch (error: Throwable) {
             runCatching {
                 api(token, JSONObject()
@@ -207,25 +374,80 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         } finally {
             activeTaskId = null
+            latestGameUiObservation.set(null)
             lastHeartbeatAt = 0L
+        }
+    }
+
+    /** Drain lifecycle snapshots already queued for the active game before scenario actions. */
+    private fun awaitRuntimeSnapshotForActiveGame(selectedPackage: String) {
+        // Monitoring must remain best-effort: an executor/window failure cannot fail a game task.
+        runCatching {
+            val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+            if (!GameForegroundGuard.isSelectedGame(activePackage, selectedPackage)) return
+            if (!selectedGameForeground) {
+                selectedGameForeground = true
+                runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
+            }
+            // Wait for queued read-only work, not a new sample.
+            runtimeMonitorExecutor.submit {}.get()
         }
     }
 
     private fun executeDailyQuestClaims(maxClaims: Int) {
         requireSelectedGameForeground()
-        var previousOcrText: String? = null
-        val attemptedRewardSignatures = mutableSetOf<String>()
+        val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
+            .getString("selected_game_package", "com.global.ztmslg")
+            .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        val engine = LiveGameStateEngine(selectedPackage)
+        val startedAt = System.currentTimeMillis()
+        val attemptedFingerprints = mutableSetOf<String>()
+
+        data class OcrWord(
+            val text: String,
+            val left: Float,
+            val top: Float,
+            val right: Float,
+            val bottom: Float,
+            val confidence: Double,
+        ) {
+            val centerY: Float get() = (top + bottom) / 2f
+        }
+        data class OcrLine(val items: MutableList<OcrWord>) {
+            val centerY: Float get() = items.map { it.centerY }.average().toFloat()
+            val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
+            val confidence: Double get() = items.minOfOrNull { it.confidence } ?: 0.0
+        }
+        data class RewardRow(
+            val progressText: String,
+            val rewardText: String,
+            val targetY: Float,
+            val confidence: Double,
+        )
+
         repeat(maxClaims) {
-            val snapshot = captureGameUiSnapshot()
-            capturedUiSnapshots.add(snapshot)
-            val category = snapshot.optJSONObject("screen_classification")?.optString("category").orEmpty()
-            val ocr = snapshot.optJSONObject("screenshot_ocr")?.optString("text").orEmpty()
+            requireSelectedGameForeground()
+            val beforeSnapshot = captureLatestGameUiSnapshot(800L)
+            capturedUiSnapshots.add(beforeSnapshot)
+            val category = beforeSnapshot.optJSONObject("screen_classification")
+                ?.optString("category").orEmpty()
+            val ocr = beforeSnapshot.optJSONObject("screenshot_ocr")
+                ?.optString("text").orEmpty()
+            val observedAt = beforeSnapshot.optLong("captured_at_ms", System.currentTimeMillis())
+            val fingerprintInput = "$category|$ocr"
+            val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(fingerprintInput.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            val observation = LiveGameStateEngine.Observation(
+                packageName = beforeSnapshot.optString("package_name"),
+                observedAtMs = observedAt,
+                screenCategory = category,
+                ocrText = ocr,
+                fingerprint = fingerprint
+            )
+
             if (category != "quests") {
                 dailyQuestStopReason = "quest_screen_not_confirmed"
-                return
-            }
-            if (previousOcrText != null && ocr == previousOcrText) {
-                dailyQuestStopReason = "post_claim_state_unchanged"
                 return
             }
             val normalized = ocr.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
@@ -233,28 +455,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                 dailyQuestStopReason = "daily_quest_tab_not_confirmed"
                 return
             }
-            val screenSafety = DailyQuestPlanner.decide(category, ocr, emptyList())
-            if (screenSafety.kind == DailyQuestPlanner.DecisionKind.BLOCKED) {
-                dailyQuestStopReason = screenSafety.reason
-                return
-            }
 
-            val ocrWordsArray = snapshot.optJSONObject("screenshot_ocr")?.optJSONArray("words") ?: JSONArray()
-            data class OcrWord(
-                val text: String,
-                val left: Float,
-                val top: Float,
-                val right: Float,
-                val bottom: Float,
-                val confidence: Double,
-            ) {
-                val centerY: Float get() = (top + bottom) / 2f
-            }
-            data class OcrLine(val items: MutableList<OcrWord>) {
-                val centerY: Float get() = items.map { it.centerY }.average().toFloat()
-                val text: String get() = items.sortedBy { it.left }.joinToString(" ") { it.text }
-            }
-
+            val ocrWordsArray = beforeSnapshot.optJSONObject("screenshot_ocr")
+                ?.optJSONArray("words") ?: JSONArray()
             val displaySize = realDisplaySize()
             val parsedWords = (0 until ocrWordsArray.length()).mapNotNull { index ->
                 val item = ocrWordsArray.optJSONObject(index) ?: return@mapNotNull null
@@ -272,7 +475,7 @@ class WorkerAccessibilityService : AccessibilityService() {
                     top * displaySize.y / 10000f,
                     right * displaySize.x / 10000f,
                     bottom * displaySize.y / 10000f,
-                    confidence,
+                    confidence
                 )
             }.sortedBy { it.centerY }
 
@@ -282,46 +485,112 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (line != null) line.items.add(word) else lines.add(OcrLine(mutableListOf(word)))
             }
 
-            var targetY: Float? = null
+            val rewardRows = mutableListOf<RewardRow>()
             for (line in lines.sortedBy { it.centerY }) {
                 val progressWord = line.items.firstOrNull { it.text.contains('/') } ?: continue
-                val rewardLine = lines.firstOrNull { candidate ->
+                val rewardLines = lines.filter { candidate ->
                     candidate.centerY > line.centerY + 20f &&
                         candidate.centerY < line.centerY + 65f &&
                         candidate.text.contains("Награда", ignoreCase = true) &&
                         candidate.text.contains("+5") &&
                         candidate.text.contains("Пкт", ignoreCase = true)
-                } ?: continue
+                }
+                if (rewardLines.size != 1) continue
+                val rewardLine = rewardLines.single()
                 if (!DailyQuestPlanner.isCompletedDailyPointReward(progressWord.text, rewardLine.text)) continue
-                val signature = "${progressWord.text}|${rewardLine.text}"
-                if (signature in attemptedRewardSignatures) continue
                 val anchor = line.items.minByOrNull { it.left } ?: continue
                 if (anchor.left > displaySize.x * 0.35f) continue
 
-                // On the observed 720x1650 PnS layout, the gold "Получить" button
-                // is right-aligned in each daily-task row, 22 px below the title line.
-                // Its caption is visually legible to a human but omitted by Tesseract;
-                // we therefore require the completed fraction + adjacent +5 Pkt reward
-                // and use the verified row geometry, never the red "Перейти" button.
-                targetY = (line.centerY + 22f * displaySize.y / 1650f)
+                // The observed gold claim button is right-aligned in the verified
+                // daily-task row. Its caption is not exposed by Unity OCR, so row
+                // progress + adjacent +5 Pkt evidence determine the bounded target.
+                val targetY = (line.centerY + 22f * displaySize.y / 1650f)
                     .coerceIn(0f, (displaySize.y - 1).toFloat())
-                attemptedRewardSignatures.add(signature)
-                break
+                rewardRows.add(
+                    RewardRow(
+                        progressText = progressWord.text,
+                        rewardText = rewardLine.text,
+                        targetY = targetY,
+                        confidence = minOf(line.confidence, rewardLine.confidence)
+                    )
+                )
             }
 
-            val y = targetY
-            if (y == null) {
-                dailyQuestStopReason = "no_verified_completed_daily_point_reward"
-                return
+            val row = rewardRows.minByOrNull { it.targetY }
+            val candidate = row?.let {
+                LiveGameStateEngine.Candidate(
+                    type = LiveGameStateEngine.ActionType.CLAIM_VERIFIED_FREE_DAILY_POINTS,
+                    selector = "Получить",
+                    progressText = it.progressText,
+                    rewardText = it.rewardText,
+                    confidence = it.confidence,
+                    normalizedX = 8_400,
+                    normalizedY = (it.targetY * 10_000f / displaySize.y).toInt().coerceIn(0, 10_000),
+                    uniqueTarget = true
+                )
             }
-            val x = (displaySize.x * 0.84f).coerceIn(0f, (displaySize.x - 1).toFloat())
-            if (!tapCoordinates(x, y)) {
-                throw IllegalStateException("Daily quest reward tap was not completed by Android")
+            val decision = engine.evaluate(
+                observation = observation,
+                candidate = candidate,
+                nowMs = System.currentTimeMillis(),
+                startedAtMs = startedAt,
+                verifiedActions = dailyQuestClaimsCompleted,
+                attemptedFingerprints = attemptedFingerprints
+            )
+            when (decision) {
+                is LiveGameStateEngine.Decision.ObserveAgain -> {
+                    dailyQuestStopReason = when (decision.reason) {
+                        "no_action_candidate" -> "no_verified_completed_daily_point_reward"
+                        else -> decision.reason
+                    }
+                    return
+                }
+                is LiveGameStateEngine.Decision.Stop -> {
+                    dailyQuestStopReason = decision.reason
+                    return
+                }
+                is LiveGameStateEngine.Decision.Execute -> {
+                    attemptedFingerprints.add(fingerprint)
+                    val x = displaySize.x * decision.candidate.normalizedX / 10_000f
+                    val y = displaySize.y * decision.candidate.normalizedY / 10_000f
+                    latestGameUiObservation.set(null)
+                    val tapStartedAt = System.currentTimeMillis()
+                    if (!tapCoordinates(x, y)) {
+                        throw IllegalStateException("Daily quest reward tap was not completed by Android")
+                    }
+                    Thread.sleep(1_200L)
+                    requireSelectedGameForeground()
+                    val afterSnapshot = captureLatestGameUiSnapshot(1_500L, tapStartedAt)
+                    capturedUiSnapshots.add(afterSnapshot)
+                    val afterOcr = afterSnapshot.optJSONObject("screenshot_ocr")
+                        ?.optString("text").orEmpty()
+                    val afterCategory = afterSnapshot.optJSONObject("screen_classification")
+                        ?.optString("category").orEmpty()
+                    val afterFingerprintInput = "$afterCategory|$afterOcr"
+                    val afterFingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(afterFingerprintInput.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                    val afterObservation = LiveGameStateEngine.Observation(
+                        packageName = afterSnapshot.optString("package_name"),
+                        observedAtMs = afterSnapshot.optLong("captured_at_ms", System.currentTimeMillis()),
+                        screenCategory = afterCategory,
+                        ocrText = afterOcr,
+                        fingerprint = afterFingerprint
+                    )
+                    val verified = engine.verifyTransition(
+                        before = observation,
+                        after = afterObservation,
+                        candidate = decision.candidate,
+                        nowMs = System.currentTimeMillis()
+                    )
+                    if (!verified) {
+                        dailyQuestStopReason = "post_claim_state_not_verified"
+                        return
+                    }
+                    dailyQuestClaimsCompleted++
+                    dailyQuestStopReason = "claim_verified_reobserve"
+                }
             }
-            previousOcrText = ocr
-            dailyQuestClaimsCompleted++
-            dailyQuestStopReason = "daily_point_claim_tapped_reobserve"
-            Thread.sleep(1_200L)
         }
         if (dailyQuestClaimsCompleted >= maxClaims) dailyQuestStopReason = "claim_limit_reached"
     }
@@ -462,27 +731,22 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             "ensure_city" -> {
                 requireSelectedGameForeground()
-                fun currentCategory(): String {
-                    val snapshot = captureGameUiSnapshot()
-                    capturedUiSnapshots.add(snapshot)
-                    return snapshot.optJSONObject("screen_classification")
-                        ?.optString("category", "unknown") ?: "unknown"
-                }
-                val initialCategory = currentCategory()
-                when (initialCategory) {
-                    "city" -> Unit
-                    "quests" -> {
+                var actual = captureClassifiedScreenWithUnknownRetry(capturedUiSnapshots).first
+                if (actual != "city") {
+                    var backPresses = 0
+                    while (ScreenGuardRetryPolicy.canReturnToCityFrom(actual) && backPresses < 2) {
+                        requireSelectedGameForeground()
                         if (!performGlobalAction(GLOBAL_ACTION_BACK)) {
-                            throw IllegalStateException("Не удалось вернуться из квестов в город")
+                            throw IllegalStateException("Не удалось выполнить безопасный возврат в город")
                         }
                         Thread.sleep(700L)
-                        requireSelectedGameForeground()
-                        val returnedCategory = currentCategory()
-                        if (returnedCategory != "city") {
-                            throw IllegalStateException("City normalization failed: expected=city actual=$returnedCategory")
-                        }
+                        actual = captureClassifiedScreenWithUnknownRetry(capturedUiSnapshots).first
+                        backPresses++
+                        if (actual == "city") break
                     }
-                    else -> throw IllegalStateException("City normalization blocked: actual=$initialCategory")
+                }
+                if (actual != "city") {
+                    throw IllegalStateException("City normalization blocked: actual=$actual")
                 }
             }
             "assert_screen" -> {
@@ -491,11 +755,9 @@ class WorkerAccessibilityService : AccessibilityService() {
                 if (expected !in allowed) {
                     throw IllegalArgumentException("assert_screen category must be one of: ${allowed.joinToString()}")
                 }
-                val snapshot = captureGameUiSnapshot()
-                capturedUiSnapshots.add(snapshot)
-                val classification = snapshot.optJSONObject("screen_classification")
-                val actual = classification?.optString("category", "unknown") ?: "unknown"
+                val (actual, snapshot) = captureClassifiedScreenWithUnknownRetry(capturedUiSnapshots)
                 if (actual != expected) {
+                    val classification = snapshot.optJSONObject("screen_classification")
                     val reason = classification?.optString("reason", "classification_missing") ?: "classification_missing"
                     throw IllegalStateException("Screen guard failed: expected=$expected actual=$actual reason=$reason")
                 }
@@ -505,6 +767,33 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
             else -> throw IllegalArgumentException("Неизвестный тип шага: ${step.optString("type")}")
         }
+    }
+
+    /**
+     * Retries only an unknown OCR classification. A recognized but unexpected screen
+     * is returned immediately so callers fail closed instead of navigating blindly.
+     */
+    private fun captureClassifiedScreenWithUnknownRetry(
+        capturedUiSnapshots: MutableList<JSONObject>,
+    ): Pair<String, JSONObject> {
+        var lastSnapshot = JSONObject()
+        repeat(ScreenGuardRetryPolicy.MAX_UNKNOWN_ATTEMPTS) { attempt ->
+            requireSelectedGameForeground()
+            lastSnapshot = captureGameUiSnapshot()
+            val category = lastSnapshot.optJSONObject("screen_classification")
+                ?.optString("category", "unknown") ?: "unknown"
+            if (!ScreenGuardRetryPolicy.shouldRetry(category, attempt)) {
+                lastSnapshot.put("screen_guard_attempts", attempt + 1)
+                capturedUiSnapshots.add(lastSnapshot)
+                return category to lastSnapshot
+            }
+            Thread.sleep(ScreenGuardRetryPolicy.RETRY_DELAY_MS)
+        }
+        val category = lastSnapshot.optJSONObject("screen_classification")
+            ?.optString("category", "unknown") ?: "unknown"
+        lastSnapshot.put("screen_guard_attempts", ScreenGuardRetryPolicy.MAX_UNKNOWN_ATTEMPTS)
+        capturedUiSnapshots.add(lastSnapshot)
+        return category to lastSnapshot
     }
 
     private fun requireSelectedGameForeground() {
@@ -530,6 +819,46 @@ class WorkerAccessibilityService : AccessibilityService() {
      * Captures visible game accessibility labels and performs on-device OCR on a screenshot.
      * The bitmap is processed in memory only; no screenshot file is written to disk.
      */
+    private fun scheduleGameObservationCapture() {
+        val now = SystemClock.elapsedRealtime()
+        while (true) {
+            val previous = lastObservationScheduleAt.get()
+            if (now - previous < 500L) return
+            if (lastObservationScheduleAt.compareAndSet(previous, now)) break
+        }
+        runCatching {
+            executor.schedule({
+                if (activeTaskId == null) return@schedule
+                runCatching {
+                    requireSelectedGameForeground()
+                    val snapshot = captureGameUiSnapshot()
+                    snapshot.put("observation_sequence", observationSequence.incrementAndGet())
+                    snapshot.put("observation_source", "accessibility_event")
+                    latestGameUiObservation.set(snapshot)
+                }
+            }, 300L, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * Uses a recent event-triggered observation when available; otherwise performs
+     * a fresh capture. The cache is memory-only and scoped to the active task.
+     */
+    private fun captureLatestGameUiSnapshot(maxAgeMs: Long, notBeforeMs: Long = 0L): JSONObject {
+        val now = System.currentTimeMillis()
+        val cached = latestGameUiObservation.get()
+        val capturedAt = cached?.optLong("captured_at_ms", 0L) ?: 0L
+        if (cached != null && capturedAt >= notBeforeMs && capturedAt > 0L && now >= capturedAt && now - capturedAt <= maxAgeMs) {
+            return JSONObject(cached.toString())
+        }
+        requireSelectedGameForeground()
+        val fresh = captureGameUiSnapshot()
+        fresh.put("observation_sequence", observationSequence.incrementAndGet())
+        fresh.put("observation_source", "direct_capture")
+        latestGameUiObservation.set(fresh)
+        return JSONObject(fresh.toString())
+    }
+
     private fun captureGameUiSnapshot(): JSONObject {
         val root = rootInActiveWindow ?: throw IllegalStateException("Нет активного окна для capture_ui")
         val activePackage = root.packageName?.toString().orEmpty()
@@ -594,7 +923,7 @@ class WorkerAccessibilityService : AccessibilityService() {
         }
 
         val screenClassification = GameScreenClassifier.classify(
-            if (ocr.optString("status") == "ok") ocr.optString("text") else ""
+            if (ocr.optString("status") == "ok") ocr else JSONObject()
         )
 
         return JSONObject()
@@ -654,7 +983,29 @@ class WorkerAccessibilityService : AccessibilityService() {
         return result.get() ?: throw IllegalStateException(failure.get() ?: "Screenshot bitmap is empty")
     }
 
+    private val paddleOcrAdapter by lazy { PaddleOcrAdapter(this) }
+
     private fun recognizeScreenshot(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
+        runCatching {
+            paddleOcrAdapter.recognize(bitmap)
+                .put("capture_method", "AccessibilityService.takeScreenshot")
+        }.getOrElse { paddleError ->
+            runCatching {
+                recognizeScreenshotWithTesseract(bitmap)
+                    .put("capture_method", "AccessibilityService.takeScreenshot")
+                    .put("fallback_used", true)
+                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
+            }.getOrElse { fallbackError ->
+                JSONObject()
+                    .put("status", "failed")
+                    .put("engine", "none")
+                    .put("error", (fallbackError.message ?: "All OCR engines failed").take(240))
+                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
+            }
+        }
+    }
+
+    private fun recognizeScreenshotWithTesseract(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
         val api = getOrCreateTesseract()
         api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
         api.setImage(bitmap)

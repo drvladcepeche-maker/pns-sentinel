@@ -3,7 +3,7 @@ package com.psurvival.worker
 import org.json.JSONArray
 
 /**
- * Defense-in-depth validation for the PnS Orchestrator-owned scenario catalog.
+ * Defense-in-depth validation for the PNS Sentinel-owned scenario catalog.
  * Only named, reviewed presets are accepted; custom steps fail closed.
  */
 internal object ScenarioSafetyPolicy {
@@ -70,7 +70,7 @@ internal object ScenarioSafetyPolicy {
 
     fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
-        if (scenarioName == "custom") return "Custom scenarios are disabled for the PnS worker"
+        if (scenarioName == "custom") return "Custom scenarios are disabled for the PNS Sentinel Worker"
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"

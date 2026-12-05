@@ -119,11 +119,11 @@ Deno.test({
     }
 
     try {
-      const operatorHealth = await request("/functions/v1/pns-orchestrator", {
+      const operatorHealth = await request("/functions/v1/pns-sentinel", {
         token: anonKey,
       });
       assertEquals(operatorHealth.response.status, 200);
-      assertEquals(operatorHealth.data.service, "pns-orchestrator");
+      assertEquals(operatorHealth.data.service, "pns-sentinel");
       assertEquals(operatorHealth.data.configured, true);
 
       const workerHealth = await request("/functions/v1/pns-worker");
@@ -132,7 +132,7 @@ Deno.test({
       assertEquals(workerHealth.data.configured, true);
 
       const missingOperatorAuth = await request(
-        "/functions/v1/pns-orchestrator",
+        "/functions/v1/pns-sentinel",
         {
           method: "POST",
           body: { action: "list_tasks" },
@@ -149,7 +149,7 @@ Deno.test({
       const ownerBToken = await signIn(ownerB);
       const unregisteredToken = await signIn(unregistered);
 
-      const pairing = await request("/functions/v1/pns-orchestrator", {
+      const pairing = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: { action: "create_pairing_code", label: "CI Integration Worker" },
@@ -238,7 +238,7 @@ Deno.test({
           },
         },
       };
-      const createdTask = await request("/functions/v1/pns-orchestrator", {
+      const createdTask = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: taskRequest,
@@ -252,7 +252,7 @@ Deno.test({
       const taskId = String(task?.id ?? "");
       assertMatch(taskId, /^[0-9a-f-]{36}$/i);
 
-      const duplicateTask = await request("/functions/v1/pns-orchestrator", {
+      const duplicateTask = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: taskRequest,
@@ -265,12 +265,72 @@ Deno.test({
       );
 
       const workerAuth = { token: workerToken };
+      // Seed an owner-managed grant; a Worker heartbeat must not be able to replace it.
+      const seededCapabilities = await request(
+        `/rest/v1/pns_workers?worker_id=eq.${encodeURIComponent(workerId)}`,
+        {
+          method: "PATCH",
+          apiKey: serviceKey,
+          token: serviceKey,
+          body: { capabilities: { features: ["owner_approved_read_only"] } },
+        },
+      );
+      assert(
+        seededCapabilities.response.status === 200 ||
+          seededCapabilities.response.status === 204,
+        `Worker fixture setup failed: HTTP ${seededCapabilities.response.status}`,
+      );
+      const refreshedCapabilities = {
+        protocol: "pns-worker/0.1",
+        app_version: "1.0.14-pns-sentinel",
+        game_package: "com.global.ztmslg",
+        // Legacy clients may still send this field; it is deliberately discarded.
+        features: ["execute_purchases", "unreviewed_scenario"],
+      };
       const heartbeat = await request("/functions/v1/pns-worker", {
         method: "POST",
         ...workerAuth,
-        body: { action: "heartbeat" },
+        body: {
+          action: "heartbeat",
+          capabilities: refreshedCapabilities,
+        },
       });
-      assertEquals(heartbeat.response.status, 200);
+      assertEquals(
+        heartbeat.response.status,
+        200,
+        JSON.stringify(heartbeat.data),
+      );
+      const storedCapabilities = await request(
+        `/rest/v1/pns_workers?select=capabilities&worker_id=eq.${
+          encodeURIComponent(workerId)
+        }`,
+        { method: "GET", apiKey: serviceKey, token: serviceKey },
+      );
+      assertEquals(storedCapabilities.response.status, 200);
+      const storedWorkerRows = storedCapabilities.data as unknown as Array<
+        Record<string, unknown>
+      >;
+      assertEquals(storedWorkerRows.length, 1);
+      assertEquals(storedWorkerRows[0].capabilities, {
+        features: ["owner_approved_read_only"],
+        protocol: "pns-worker/0.1",
+        app_version: "1.0.14-pns-sentinel",
+        game_package: "com.global.ztmslg",
+      });
+
+      const forgedCapabilities = await request("/functions/v1/pns-worker", {
+        method: "POST",
+        ...workerAuth,
+        body: {
+          action: "heartbeat",
+          capabilities: {
+            ...refreshedCapabilities,
+            can_execute_unreviewed_tasks: true,
+          },
+        },
+      });
+      assertEquals(forgedCapabilities.response.status, 400);
+      assertEquals(forgedCapabilities.data.error, "invalid_worker_metadata");
 
       const claim = await request("/functions/v1/pns-worker", {
         method: "POST",
@@ -319,7 +379,7 @@ Deno.test({
         "succeeded",
       );
 
-      const taskForOwner = await request("/functions/v1/pns-orchestrator", {
+      const taskForOwner = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: { action: "get_task", task_id: taskId },
@@ -330,7 +390,7 @@ Deno.test({
         "succeeded",
       );
 
-      const crossOwnerRead = await request("/functions/v1/pns-orchestrator", {
+      const crossOwnerRead = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerBToken,
         body: { action: "get_task", task_id: taskId },
@@ -338,7 +398,7 @@ Deno.test({
       assertEquals(crossOwnerRead.response.status, 404);
 
       const unregisteredOwnerRead = await request(
-        "/functions/v1/pns-orchestrator",
+        "/functions/v1/pns-sentinel",
         {
           method: "POST",
           token: unregisteredToken,
@@ -347,7 +407,7 @@ Deno.test({
       );
       assertEquals(unregisteredOwnerRead.response.status, 401);
 
-      const revoke = await request("/functions/v1/pns-orchestrator", {
+      const revoke = await request("/functions/v1/pns-sentinel", {
         method: "POST",
         token: ownerAToken,
         body: { action: "revoke_worker", worker_id: workerId },

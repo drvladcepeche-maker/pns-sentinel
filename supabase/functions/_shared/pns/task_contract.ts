@@ -82,7 +82,7 @@ function byteLength(value: unknown): number {
 }
 
 /**
- * Validates a PnS task request before it reaches persistence.
+ * Validates a PNS Sentinel task request before it reaches persistence.
  * V1 accepts only reviewed, read-only named presets; arbitrary/custom steps fail closed.
  */
 export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
@@ -133,7 +133,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   if (typeof input.task_type !== "string" || !TASK_TYPES.has(input.task_type)) {
     fail(
       "unsupported_task_type",
-      "Task type is not enabled in PnS Orchestrator v1.",
+      "Task type is not enabled in PNS Sentinel v1.",
     );
   }
 
@@ -187,7 +187,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
   ) {
     fail(
       "unknown_scenario",
-      "Scenario is not present in the reviewed PnS catalog.",
+      "Scenario is not present in the reviewed PNS Sentinel catalog.",
     );
   } else {
     const expectedTaskType =
@@ -209,7 +209,7 @@ export function validatePnsTaskCreate(input: unknown): PnsValidationResult {
       ) {
         fail(
           "scenario_steps_mismatch",
-          "Steps must exactly match the reviewed PnS scenario preset.",
+          "Steps must exactly match the reviewed PNS Sentinel scenario preset.",
         );
       }
     }

@@ -1,28 +1,30 @@
 ---
-title: PnS Survival Orchestrator API Contract 0.1
+title: PNS Sentinel API Contract 0.1
 status: draft
 scope: Puzzles & Survival only
 ---
 
-# PnS Survival Orchestrator API Contract 0.1
+# PNS Sentinel API Contract 0.1
+
+> Naming update (2026-12-04): PnS Orchestrator is now PNS Sentinel. The former `/functions/v1/pns-orchestrator` URL remains a backward-compatible alias; new clients must use `/functions/v1/pns-sentinel`.
 
 ## 1. Boundaries
 
-The PnS task API and PnS Worker API are project-owned endpoints. They must not
+The PNS Sentinel task API and PNS Sentinel Worker API are project-owned endpoints. They must not
 call or depend on Telegram, Osiris Orchestrator, its APIs, identities, queues,
 credentials, databases, schedulers or runtimes.
 
 Telegram is a legacy presentation adapter only. The canonical scenario catalog
 now lives in supabase/functions/_shared/pns/scenarios.ts; Telegram's old
-scenarios.ts path is a compatibility re-export. New PnS components import the
-shared PnS domain module directly, never from telegram-bot.
+scenarios.ts path is a compatibility re-export. New PNS Sentinel components import the
+shared PNS Sentinel domain module directly, never from telegram-bot.
 
 All v1 tasks are read-only. Arbitrary/custom steps and state-changing tasks are
 rejected.
 
 ## 2. Operator API (target)
 
-Endpoint: POST /functions/v1/pns-orchestrator Authentication: Supabase Auth JWT;
+Endpoint: POST /functions/v1/pns-sentinel Authentication: Supabase Auth JWT;
 verify_jwt=true. A verified JWT must resolve to an active row in pns_owners.
 Exact first-owner enrollment remains a setup gate; do not allow anonymous
 first-user bootstrap.
@@ -30,7 +32,7 @@ first-user bootstrap.
 Actions:
 
 - create_task: validate and enqueue one reviewed task.
-- get_task: read one task owned by the authenticated PnS owner.
+- get_task: read one task owned by the authenticated PNS Sentinel owner.
 - list_tasks: return bounded owner-scoped task history.
 - cancel_task: cancel only a not-yet-leased task; a running task cannot be
   force-stopped by this endpoint.
@@ -85,13 +87,13 @@ returns the existing task; conflicting payload under the same key returns 409.
 Endpoint: POST /functions/v1/pns-worker Authentication: Authorization: Bearer
 pnsw_<random-secret>; verify_jwt=false because device tokens are not Supabase
 user JWTs. The server hashes the token with SHA-256 and compares only against an
-enabled PnS Worker record. Raw token values are never stored or logged.
+enabled PNS Sentinel Worker record. Raw token values are never stored or logged.
 
 Actions:
 
 - enroll: exchange a valid, unexpired, single-use pairing code for a Worker
   identity and one-time device token.
-- heartbeat: renew device liveness and report bounded version/capabilities.
+- heartbeat: renew device liveness and report bounded descriptive metadata (`protocol`, `app_version`, `game_package`). Worker-supplied feature grants are ignored; authorization capabilities remain owner-managed.
 - claim: atomically claim one queued task for this owner/Worker and create a
   lease.
 - heartbeat_task: renew a task lease only when it is currently leased to this
@@ -234,10 +236,10 @@ Implemented in the local core feature branch (not deployed):
   compatibility re-export.
 - Strict task-create contract validator accepts only canonical read-only
   presets.
-- PnS operator Edge Function: Auth JWT verification through Supabase Auth,
+- PNS Sentinel operator Edge Function: Auth JWT verification through Supabase Auth,
   active-owner lookup, create/get/list/cancel tasks, issue one-time pairing
   codes and revoke owner-scoped Workers.
-- PnS Worker Edge Function: one-time pairing enrollment, SHA-256 token-hash
+- PNS Sentinel Worker Edge Function: one-time pairing enrollment, SHA-256 token-hash
   lookup, heartbeat, claim, lease heartbeat, atomic progress event,
   complete/fail reporting and bounded evidence metadata.
 - Shared Edge runtime helpers: bounded streaming JSON body reader, cryptographic
@@ -290,7 +292,7 @@ Security boundary: both new endpoints are source-only in this branch. Operator
 endpoint has gateway JWT verification enabled and independently resolves the JWT
 through Supabase Auth. Worker endpoint disables gateway JWT verification and
 accepts only `pnsw_` device tokens whose SHA-256 hashes match enabled,
-non-revoked PnS Worker rows. Service-role credentials remain server-side. The
+non-revoked PNS Sentinel Worker rows. Service-role credentials remain server-side. The
 current branch is being aligned with the existing `psurvival` schema before
 remote deployment; production DDL and function replacement are performed only
 after the isolated CI gate passes.
@@ -300,7 +302,4 @@ Deployment alignment: the current GitHub feature branch targets `psurvival`, not
 owner/Worker data. The rate-limit table and RPC are the only missing database
 objects identified in the read-only inspection.
 
-Live deployment status (2026-12-03): CI run #798 passed; incremental
-`pns_pairing_rate_limits` migration is applied in `psurvival`; Edge Functions
-`pns-orchestrator` v9 and `pns-worker` v3 are active. Android client update and
-device re-pairing remain in progress.
+Live deployment status (2026-12-04): `pns-sentinel` v2 is ACTIVE with `verify_jwt=true`; legacy `/functions/v1/pns-orchestrator` is retained as a compatibility alias and is ACTIVE at v11; `pns-worker` v4 remains active. Both operator endpoints use the PNS Sentinel shared handler with the exact GitHub Pages origin allowlist. The Redmi 10C now runs 1.0.13 / versionCode 14 under the unchanged package ID `com.psurvival.worker.migrated`; the signed APK certificate matched the installed certificate. AccessibilityService is bound with no crashed services, and heartbeat reports `1.0.13-pns-sentinel`.

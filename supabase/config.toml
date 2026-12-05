@@ -9,8 +9,11 @@ extra_search_path = ["public", "extensions"]
 [functions.telegram-bot]
 verify_jwt = false
 
-[functions.pns-orchestrator]
+[functions.pns-sentinel]
 verify_jwt = true
+
+[functions.pns-orchestrator]
+verify_jwt = true # legacy compatibility alias
 
 [functions.pns-worker]
 verify_jwt = false

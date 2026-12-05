@@ -1,4 +1,4 @@
-// Deliberately independent from the PnS Orchestrator scenario catalog.
+// Deliberately independent from the PNS Sentinel scenario catalog.
 // Telegram has no game-scenario catalog and cannot enqueue game actions.
 export type TelegramScenario = {
   title: string;
