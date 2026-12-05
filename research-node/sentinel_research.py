@@ -6,8 +6,8 @@ from collections import defaultdict
 from pathlib import Path
 
 SECRET_PATTERNS = [
-    re.compile(rb"""(?i)(authorization|access_token|refresh_token|token|password|session|cookie)(["\s:=]+)[^\s,;"']{4,}"""),
     re.compile(rb"(?i)(bearer\s+)[A-Za-z0-9._~+/-]{12,}"),
+    re.compile(rb"""(?i)(authorization|access_token|refresh_token|token|password|session|cookie)(["\s:=]+)[^\s,;"']{4,}"""),
 ]
 def redact(data: bytes) -> bytes:
     out=data
