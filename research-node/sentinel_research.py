@@ -12,7 +12,7 @@ SECRET_PATTERNS = [
 def redact(data: bytes) -> bytes:
     out=data
     for pattern in SECRET_PATTERNS:
-        out=pattern.sub(lambda m: m.group(1)+m.group(2)+b"[REDACTED]",out)
+        out=pattern.sub(lambda m: m.group(1)+(m.group(2) if m.lastindex and m.lastindex>=2 else b"")+b"[REDACTED]",out)
     return out
 
 def sha256_file(path: Path) -> str:
