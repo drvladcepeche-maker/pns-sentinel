@@ -234,16 +234,12 @@ class WorkerAccessibilityService : AccessibilityService() {
         val selectedPackage = getSharedPreferences("worker", MODE_PRIVATE)
             .getString("selected_game_package", "com.global.ztmslg")
             .orEmpty().trim().ifBlank { "com.global.ztmslg" }
+        // Heartbeat may refresh descriptive build metadata only. Feature grants
+        // are controlled by owner enrollment and are never self-declared by the APK.
         return JSONObject()
             .put("protocol", "pns-worker/0.1")
             .put("app_version", BuildConfig.VERSION_NAME)
             .put("game_package", selectedPackage)
-            .put("features", JSONArray()
-                .put("task_claim")
-                .put("task_heartbeat")
-                .put("task_report")
-                .put("ui_snapshot")
-                .put("screenshot_ocr"))
     }
 
     private fun settings(): String? {
