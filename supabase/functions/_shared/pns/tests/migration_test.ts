@@ -453,6 +453,26 @@ Deno.test("PNS Sentinel migration enforces owner-scoped queue and lease invarian
     assertEquals(rateLimitFunction.rows[0].anon_can_execute, false);
     assertEquals(rateLimitFunction.rows[0].authenticated_can_execute, false);
     assertEquals(rateLimitFunction.rows[0].service_role_can_execute, true);
+
+    const workerHeartbeatFunction = await db.query<{
+      prosecdef: boolean;
+      anon_can_execute: boolean;
+      authenticated_can_execute: boolean;
+      service_role_can_execute: boolean;
+    }>(`
+      select p.prosecdef,
+        has_function_privilege('anon', p.oid, 'execute') as anon_can_execute,
+        has_function_privilege('authenticated', p.oid, 'execute') as authenticated_can_execute,
+        has_function_privilege('service_role', p.oid, 'execute') as service_role_can_execute
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname='psurvival' and p.proname='pns_heartbeat_worker' and p.pronargs=2
+    `);
+    assertEquals(workerHeartbeatFunction.rows.length, 1);
+    assertEquals(workerHeartbeatFunction.rows[0].prosecdef, true);
+    assertEquals(workerHeartbeatFunction.rows[0].anon_can_execute, false);
+    assertEquals(workerHeartbeatFunction.rows[0].authenticated_can_execute, false);
+    assertEquals(workerHeartbeatFunction.rows[0].service_role_can_execute, true);
   } finally {
     await db.close();
   }
