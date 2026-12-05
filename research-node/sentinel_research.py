@@ -29,7 +29,7 @@ def tool_info(name: str) -> dict:
         return {"available":True,"path":exe,"version":(p.stdout or p.stderr).strip().splitlines()[:2]}
     except Exception as exc: return {"available":True,"path":exe,"error":str(exc)}
 
-def apk_inventory(path: Path) -> dict:
+def apk_inventory(path: Path, deep_dir: Path | None = None) -> dict:
     result={"kind":"apk_inventory","path":str(path),"size_bytes":path.stat().st_size,"sha256":sha256_file(path)}
     with zipfile.ZipFile(path) as archive:
         names=archive.namelist()
@@ -37,7 +37,31 @@ def apk_inventory(path: Path) -> dict:
           "native_libraries":[n for n in names if n.startswith("lib/") and n.endswith(".so")],
           "unity_assets":[n for n in names if "assets/bin/Data" in n or n.endswith(".assets") or n.endswith(".bundle")],
           "manifest_present":"AndroidManifest.xml" in names}
-    result["analyzers"]={n:tool_info(n) for n in ("apkanalyzer","aapt","jadx","apktool","strings")}
+    result["analyzers"]={n:tool_info(n) for n in ("apkanalyzer","aapt","jadx","apktool","strings","Il2CppDumper","Il2CppInspector","AssetRipper")}
+    if deep_dir is not None:
+        deep_dir.mkdir(parents=True,exist_ok=True)
+        jobs=[]
+        commands=[
+          ("jadx",["jadx","-d",str(deep_dir/"jadx"),str(path)]),
+          ("apktool",["apktool","d","-f","-o",str(deep_dir/"apktool"),str(path)]),
+          ("strings",["strings","-a","-n","6",str(path)]),
+        ]
+        for name,command in commands:
+            if not shutil.which(name):
+                jobs.append({"tool":name,"status":"unavailable"}); continue
+            try:
+                if name=="strings":
+                    output=subprocess.run(command,capture_output=True,text=True,timeout=300)
+                    if output.returncode==0: (deep_dir/"strings.txt").write_text(output.stdout,errors="replace")
+                else:
+                    output=subprocess.run(command,capture_output=True,text=True,timeout=1800)
+                jobs.append({"tool":name,"status":"ok" if output.returncode==0 else "failed",
+                  "returncode":output.returncode,"stderr_tail":output.stderr[-2000:]})
+            except subprocess.TimeoutExpired:
+                jobs.append({"tool":name,"status":"timeout"})
+            except Exception as exc:
+                jobs.append({"tool":name,"status":"error","error":str(exc)})
+        result["deep_analysis"]={"output_dir":str(deep_dir),"jobs":jobs}
     if shutil.which("apkanalyzer"):
         try:
             p=subprocess.run(["apkanalyzer","manifest","application-id",str(path)],capture_output=True,text=True,timeout=30)
@@ -173,11 +197,11 @@ def correlate(events):
 def main():
     parser=argparse.ArgumentParser(description="PNS Sentinel Debian research companion")
     sub=parser.add_subparsers(dest="cmd",required=True)
-    apk=sub.add_parser("apk"); apk.add_argument("path",type=Path); apk.add_argument("--out",type=Path)
+    apk=sub.add_parser("apk"); apk.add_argument("path",type=Path); apk.add_argument("--out",type=Path); apk.add_argument("--deep",action="store_true"); apk.add_argument("--out-dir",type=Path)
     pcap=sub.add_parser("pcap"); pcap.add_argument("path",type=Path); pcap.add_argument("--out",type=Path)
     corr=sub.add_parser("correlate"); corr.add_argument("events",type=Path); corr.add_argument("--out",type=Path)
     args=parser.parse_args()
-    if args.cmd=="apk": result=apk_inventory(args.path)
+    if args.cmd=="apk": result=apk_inventory(args.path,args.out_dir if args.deep else None)
     elif args.cmd=="pcap": result=pcap_report(args.path)
     else:
         events=[json.loads(line) for line in args.events.read_text().splitlines() if line.strip()]
