@@ -1,6 +1,7 @@
 package com.psurvival.worker
 
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Defense-in-depth validation for the PNS Sentinel-owned scenario catalog.
@@ -68,9 +69,88 @@ internal object ScenarioSafetyPolicy {
         ),
     )
 
+    private fun validateFieldExploration(steps: JSONArray, selectedGamePackage: String): String? {
+        val allowed = setOf(
+            "launch_app", "wait", "back", "tap_text", "tap_description",
+            "tap_ocr_word", "tap_coordinates", "tap_relative", "tap_point",
+            "swipe", "assert_screen", "ensure_city", "capture_ui"
+        )
+        var observed = false
+        var taps = 0
+        for (index in 0 until steps.length()) {
+            val step = steps.optJSONObject(index)
+                ?: return "Field exploration contains an invalid step at index $index"
+            val type = step.optString("type")
+            if (type !in allowed) return "Unsupported field exploration step at index $index: $type"
+            when (type) {
+                "launch_app" -> {
+                    val packageName = step.optString("package_name")
+                    if (packageName != selectedGamePackage && packageName != "com.global.ztmslg") {
+                        return "Field exploration may launch only the selected game package"
+                    }
+                    observed = false
+                }
+                "wait" -> {
+                    val duration = step.optLong("duration_ms", -1L)
+                    if (duration !in 250L..10_000L) return "Field exploration wait must be 250–10000 ms"
+                }
+                "capture_ui", "assert_screen", "ensure_city" -> observed = true
+                "tap_text" -> {
+                    if (step.optString("text").isBlank()) return "tap_text requires a non-empty text selector"
+                    if (!observed) return "Capture or classify the screen before each interactive action"
+                    taps++
+                    observed = false
+                }
+                "tap_description" -> {
+                    if (step.optString("description").isBlank()) return "tap_description requires a description"
+                    if (!observed) return "Capture or classify the screen before each interactive action"
+                    taps++
+                    observed = false
+                }
+                "tap_ocr_word" -> {
+                    val word = step.optString("text").trim()
+                    if (word.isEmpty() || word.any { it.isWhitespace() }) return "tap_ocr_word requires one word"
+                    if (!observed) return "Capture or classify the screen before each interactive action"
+                    taps++
+                    observed = false
+                }
+                "tap_coordinates", "tap_relative", "tap_point" -> {
+                    val x = step.optInt("x", -1)
+                    val y = step.optInt("y", -1)
+                    val maxX = if (type == "tap_coordinates") Int.MAX_VALUE else 10_000
+                    val maxY = if (type == "tap_coordinates") Int.MAX_VALUE else 10_000
+                    if (x < 0 || y < 0 || x > maxX || y > maxY) return "Tap coordinates are out of range"
+                    if (!observed) return "Capture or classify the screen before each interactive action"
+                    taps++
+                    observed = false
+                }
+                "swipe" -> {
+                    val coords = listOf(
+                        step.optInt("start_x", -1), step.optInt("start_y", -1),
+                        step.optInt("end_x", -1), step.optInt("end_y", -1)
+                    )
+                    if (coords.any { it !in 0..10_000 }) return "Swipe coordinates must be 0–10000"
+                    val duration = step.optLong("duration_ms", 500L)
+                    if (duration !in 100L..10_000L) return "Swipe duration must be 100–10000 ms"
+                    if (!observed) return "Capture or classify the screen before each interactive action"
+                    taps++
+                    observed = false
+                }
+                "back" -> {
+                    if (!observed) return "Capture or classify the screen before each interactive action"
+                    taps++
+                    observed = false
+                }
+            }
+            if (taps > 12) return "Field exploration is limited to 12 UI actions per task"
+        }
+        return null
+    }
+
     fun validate(scenarioName: String, steps: JSONArray, selectedGamePackage: String): String? {
         if (steps.length() !in 1..30) return "Scenario step count must be between 1 and 30"
         if (scenarioName == "custom") return "Custom scenarios are disabled for the PNS Sentinel Worker"
+        if (scenarioName == "field_exploration") return validateFieldExploration(steps, selectedGamePackage)
 
         val preset = presets[scenarioName] ?: return "Unknown built-in scenario: $scenarioName"
         if (steps.length() != preset.stepTypes.size) return "Built-in scenario step count mismatch: $scenarioName"
