@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from pns_capture_formats import parse_capture
+from sentinel_research import pcap_report
 
 
 def ethernet_ipv6_udp():
@@ -57,6 +58,14 @@ class CaptureFormatTests(unittest.TestCase):
         self.assertEqual(packets[0]["ip_version"], 6)
         self.assertEqual(packets[0]["dst_ip"], "2001:db8::2")
         self.assertEqual(packets[0]["transport"], "udp")
+
+    def test_pcap_report_uses_new_capture_decoder(self):
+        frame = ethernet_ipv6_udp()
+        path = self.write_temp(pcapng_section_and_packet(frame))
+        report = pcap_report(path)
+        self.assertEqual(report["packet_count"], 1)
+        self.assertEqual(report["packets"][0]["ip_version"], 6)
+        self.assertEqual(report["flows"][0]["key"][0], "udp")
 
     def test_truncated_classic_capture_rejected(self):
         header = b"\xd4\xc3\xb2\xa1" + struct.pack("<HHiIII", 2, 4, 0, 0, 65535, 1)
