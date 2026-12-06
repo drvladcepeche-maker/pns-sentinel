@@ -19,6 +19,9 @@ import hev.htproxy.TProxyService
 import org.json.JSONObject
 import java.io.File
 import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.Socket
+import android.os.SystemClock
 import java.net.Inet6Address
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -133,6 +136,18 @@ class PnsNetworkVpnService : VpnService() {
                 throw IllegalStateException("local_socks5_start_failed")
             }
             serverStarted = true
+            val serverDeadline = SystemClock.elapsedRealtime() + 3_000L
+            var serverReady = false
+            while (SystemClock.elapsedRealtime() < serverDeadline && !serverReady) {
+                serverReady = runCatching {
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 150)
+                    }
+                    true
+                }.getOrDefault(false)
+                if (!serverReady) Thread.sleep(100L)
+            }
+            if (!serverReady) throw IllegalStateException("local_socks5_listener_not_ready")
 
             val builder = Builder()
                 .setSession("PNS Sentinel — game network diagnostics")
@@ -178,6 +193,10 @@ class PnsNetworkVpnService : VpnService() {
                 throw IllegalStateException("tun2socks_start_failed")
             }
             tunnelStarted = true
+            Thread.sleep(150L)
+            if (!TProxyService.TProxyIsRunning()) {
+                throw IllegalStateException("tun2socks_worker_exited_during_start")
+            }
             AgentEventBus.publish("network", "per_app_vpn_started", null,
                 JSONObject()
                     .put("package_name", gamePackage)
