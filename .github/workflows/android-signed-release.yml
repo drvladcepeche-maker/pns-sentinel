@@ -1,4 +1,8 @@
 name: PNS Sentinel signed Android Worker APK
+concurrency:
+  group: pns-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   workflow_dispatch:
