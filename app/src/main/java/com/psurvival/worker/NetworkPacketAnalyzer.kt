@@ -400,6 +400,7 @@ internal class NetworkPacketAnalyzer {
     private fun parseHttpMetadata(payload: ByteArray): PayloadDetails? {
         if (payload.size < 8) return null
         val sample = String(payload, 0, minOf(payload.size, 2048), Charsets.ISO_8859_1)
+        if (!sample.contains("\\r\\n\\r\\n")) return null
         val firstLine = sample.substringBefore("\r\n")
         val request = Regex("^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) ([^ ]+) HTTP/1\\.[01]$").matchEntire(firstLine)
         if (request != null) {
@@ -524,7 +525,7 @@ internal class NetworkPacketAnalyzer {
         private const val IPV6_FRAGMENT = 44
         private const val IPV6_AH = 51
         private val IPV6_EXTENSION_HEADERS = setOf(0, 43, 44, 51, 60)
-        private const val MAX_FLOWS = 128
+        private const val MAX_FLOWS = 64
         private const val MAX_TCP_CLASSIFY_BYTES = 16 * 1024
         private const val FLOW_IDLE_TTL_MS = 300_000L
     }
