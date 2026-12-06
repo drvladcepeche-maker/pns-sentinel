@@ -169,6 +169,10 @@ class WorkerAccessibilityService : AccessibilityService() {
             val packageName = prefs.getString("selected_game_package", "com.global.ztmslg")
                 .orEmpty().trim().ifBlank { "com.global.ztmslg" }
             val current = InstalledGameRuntimeSnapshot.capture(this, packageName)
+            // Feed the shared timeline from the actual runtime monitor. The bus stores
+            // package/version metadata and aggregate counters only, never APK contents,
+            // screen text, packet payloads or credentials.
+            AgentEventBus.publishRuntimeSnapshot(current)
             val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
             val previousRaw = monitorPrefs.getString("last_snapshot", null)
             val now = System.currentTimeMillis()
@@ -199,6 +203,20 @@ class WorkerAccessibilityService : AccessibilityService() {
                 pending.put("rx_delta_bytes", pending.optLong("rx_delta_bytes") + rxDelta)
                 pending.put("tx_delta_bytes", pending.optLong("tx_delta_bytes") + txDelta)
                 pending.put("network_samples", pending.optInt("network_samples") + 1)
+                if (rxDelta > 0L || txDelta > 0L) {
+                    AgentEventBus.publish(
+                        "network",
+                        "per_uid_network_delta",
+                        activeTaskId,
+                        JSONObject()
+                            .put("package_name", packageName)
+                            .put("source", "network_stats_manager_uid")
+                            .put("granularity", "per_uid_bytes")
+                            .put("rx_delta_bytes", rxDelta)
+                            .put("tx_delta_bytes", txDelta)
+                            .put("sample_window_ms", (now - previous.optLong("captured_at", now)).coerceAtLeast(0L))
+                    )
+                }
                 if (!pending.has("first_sample_at")) pending.put("first_sample_at", previous.optLong("captured_at", now))
                 pending.put("last_sample_at", now)
 
