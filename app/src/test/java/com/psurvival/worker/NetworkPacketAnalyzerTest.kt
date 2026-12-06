@@ -133,7 +133,7 @@ class NetworkPacketAnalyzerTest {
         packet[8] = 64
         packet[9] = 6
         packet[12] = 10; packet[13] = 0; packet[14] = 0; packet[15] = 2
-        packet[16] = 93; packet[17] = 184; packet[18] = 216; packet[19] = 34
+        packet[16] = 93; packet[17] = 184.toByte(); packet[18] = 216.toByte(); packet[19] = 34
         put16(packet, 20, sourcePort)
         put16(packet, 22, destinationPort)
         packet[24] = (sequence ushr 24).toByte()
