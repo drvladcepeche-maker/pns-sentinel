@@ -95,7 +95,15 @@ internal class NetworkPacketAnalyzer {
         val iterator = flows.values.iterator()
         while (iterator.hasNext()) {
             val flow = iterator.next()
-            if (nowMs - flow.lastSeenMs > FLOW_IDLE_TTL_MS) {
+            val idleFor = nowMs - flow.lastSeenMs
+            if (idleFor > STREAM_IDLE_WIPE_MS) {
+                flow.txStream.reset()
+                flow.rxStream.reset()
+                if (flow.classification == "tcp_stream_pending") {
+                    flow.classification = "tcp_stream_incomplete_idle"
+                }
+            }
+            if (idleFor > FLOW_IDLE_TTL_MS) {
                 flow.txStream.clear()
                 flow.rxStream.clear()
                 iterator.remove()
@@ -543,6 +551,7 @@ internal class NetworkPacketAnalyzer {
         private val IPV6_EXTENSION_HEADERS = setOf(0, 43, 44, 51, 60)
         private const val MAX_FLOWS = 64
         private const val MAX_TCP_CLASSIFY_BYTES = 16 * 1024
+        private const val STREAM_IDLE_WIPE_MS = 30_000L
         private const val FLOW_IDLE_TTL_MS = 300_000L
     }
 }
