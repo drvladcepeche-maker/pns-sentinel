@@ -45,10 +45,10 @@ class NetworkPacketAnalyzerTest {
 
     @Test
     fun reassemblesSegmentedHttpHeadersBeforeRedactedClassification() {
-        val request = ("GET /v1/status?access_token=do-not-export HTTP/1.1\\r\\n" +
-            "Host: api.example.com\\r\\n" +
-            "Authorization: Bearer do-not-export-this\\r\\n" +
-            "Cookie: session=private-value\\r\\n\\r\\n").toByteArray(Charsets.ISO_8859_1)
+        val request = ("GET /v1/status?access_token=do-not-export HTTP/1.1\r\n" +
+            "Host: api.example.com\r\n" +
+            "Authorization: Bearer do-not-export-this\r\n" +
+            "Cookie: session=private-value\r\n\r\n").toByteArray(Charsets.ISO_8859_1)
         val split = request.size / 2
         val analyzer = NetworkPacketAnalyzer()
         val first = packed(ipv4Tcp(49152, 80, request.copyOfRange(0, split), sequence = 100L, syn = true))
@@ -141,7 +141,7 @@ class NetworkPacketAnalyzerTest {
         packet[26] = (sequence ushr 8).toByte()
         packet[27] = sequence.toByte()
         packet[32] = 0x50
-        packet[33] = (0x18 or if (syn) 0x02 else 0x00).toByte()
+        packet[33] = (if (syn) 0x1a else 0x18).toByte()
         payload.copyInto(packet, 40)
         return packet
     }
