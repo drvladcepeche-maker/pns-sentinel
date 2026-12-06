@@ -62,12 +62,12 @@ replace_once(
 )
 replace_regex_once(
     jni_c,
-    r'    \\{ "TProxyGetStats", "\\(\\)\\[J",\\s+\\(void \\*\\)native_get_stats \\},',
-    '    { "TProxyGetStats", "()[J",\\n'
-    '      (void *)native_get_stats },\\n'
-    '    { "TProxyDrainPackets", "()[B",\\n'
-    '      (void *)native_drain_packets },\\n'
-    '    { "TProxyGetTapDroppedPackets", "()J",\\n'
+    r'    \{ "TProxyGetStats", "\(\)\[J",\s+\(void \*\)native_get_stats \},',
+    '    { "TProxyGetStats", "()[J",\n'
+    '      (void *)native_get_stats },\n'
+    '    { "TProxyDrainPackets", "()[B",\n'
+    '      (void *)native_drain_packets },\n'
+    '    { "TProxyGetTapDroppedPackets", "()J",\n'
     '      (void *)native_get_tap_dropped },',
 )
 
