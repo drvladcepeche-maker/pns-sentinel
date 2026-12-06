@@ -66,7 +66,6 @@ class NetworkPacketAnalyzerTest {
     }
 
     @Test
-    @Test
     fun keepsOutOfOrderTcpStreamExplicitlyPendingAfterWipingSegmentBuffer() {
         val analyzer = NetworkPacketAnalyzer()
         val syn = packed(ipv4Tcp(49152, 80, byteArrayOf(), sequence = 100L, syn = true))
