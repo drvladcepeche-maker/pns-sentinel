@@ -50,13 +50,19 @@ internal class TcpStreamReassembler(
     fun size(): Int = buffered
 
     @Synchronized
-    fun clear() {
+    fun reset() {
         buffer.fill(0)
         pending.values.forEach { it.fill(0) }
         pending.clear()
         buffered = 0
         expectedSequence = null
         changed = false
+        completed = false
+    }
+
+    @Synchronized
+    fun clear() {
+        reset()
         completed = true
     }
 
