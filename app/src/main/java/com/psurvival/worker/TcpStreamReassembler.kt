@@ -27,7 +27,7 @@ internal class TcpStreamReassembler(
 
         val expected = expectedSequence ?: payloadSequence
         val forwardDistance = (payloadSequence - expected) and SEQUENCE_MASK
-        if (forwardDistance in 1 until HALF_SEQUENCE_SPACE) {
+        if (forwardDistance in 1L until HALF_SEQUENCE_SPACE) {
             if (!pending.containsKey(payloadSequence) && pending.size < maxPendingSegments) {
                 pending[payloadSequence] = payload.copyOf()
             } else if (pending.size >= maxPendingSegments) {
@@ -41,7 +41,7 @@ internal class TcpStreamReassembler(
         val overlap = if (forwardDistance == 0L) 0L else (expected - payloadSequence) and SEQUENCE_MASK
         if (overlap >= payload.size.toLong()) return null
         appendBytes(payload, overlap.toInt())
-        expectedSequence = (expected + (payload.size - overlap)) and SEQUENCE_MASK
+        expectedSequence = (expected + (payload.size.toLong() - overlap)) and SEQUENCE_MASK
         drainContiguousPending()
         return if (changed && buffered > 0) buffer.copyOf(buffered).also { changed = false } else null
     }
