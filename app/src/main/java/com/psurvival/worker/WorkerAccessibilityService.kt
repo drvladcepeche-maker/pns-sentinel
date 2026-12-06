@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
 class WorkerAccessibilityService : AccessibilityService() {
     private val executor = Executors.newScheduledThreadPool(2)
     // Isolate potentially large APK hashing from task execution and keep it at background priority.
-    private val runtimeMonitorExecutor = Executors.newSingleThreadExecutor { runnable ->
+    private val runtimeMonitorExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread({
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             runnable.run()
@@ -60,6 +60,11 @@ class WorkerAccessibilityService : AccessibilityService() {
             selectedGameForeground = true
             runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
         }
+        // While the selected game is foregrounded, sample package inventory and
+        // per-UID aggregate counters every 15 seconds. This is not packet capture.
+        runtimeMonitorExecutor.scheduleWithFixedDelay({
+            if (selectedGameForeground) monitorInstalledGameRuntime()
+        }, 15, 15, TimeUnit.SECONDS)
         executor.scheduleWithFixedDelay({ pollOrHeartbeat() }, 2, 10, TimeUnit.SECONDS)
     }
 
