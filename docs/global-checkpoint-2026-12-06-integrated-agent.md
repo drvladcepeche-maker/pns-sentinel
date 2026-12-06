@@ -180,3 +180,11 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 3. Complete isolated Supabase HTTP integration test and review the production Edge Function deployment scope.
 4. Obtain explicit deployment approval for the Worker API evidence allowlist update before the APK emits `agent_event_timeline` to production.
 5. Install the final signed APK on Redmi 10C, verify upgrade signature/version/heartbeat, then run bounded live field checks.
+
+
+## CI closure update — 2026-12-06 00:12 UTC
+- Latest code-head validation run `47586148336`: all jobs passed, including isolated Supabase stack startup, PostgreSQL security tests, live Edge Function HTTP integration, Android unit tests and debug APK build.
+- Latest Android OCR validation run `47586148422`: all jobs passed, including PaddleOCR ONNX CPU smoke, classifier tests and debug APK build.
+- Latest signed release workflow run `47586142976`: all jobs passed, including release build/sign, aapt version metadata, APK SHA-256, signer verification, OpenCV ARM64 compatibility, Tesseract model, PaddleOCR models, artifact upload and signing-material cleanup.
+- The release artifact ZIP was downloaded and inspected. Its `release-metadata.txt` matches the extracted APK hash, package, versionCode/versionName and signer certificate.
+- The signed 1.0.17 candidate is technically installable and upgrade-signature compatible, but it remains a pre-release candidate rather than the requested final three-channel agent because live on-device packet capture and production API deployment are still outstanding.
