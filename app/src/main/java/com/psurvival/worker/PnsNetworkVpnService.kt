@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -44,12 +45,31 @@ class PnsNetworkVpnService : VpnService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val analysisThread = HandlerThread("pns-network-packet-analysis").apply { start() }
+    private val analysisHandler = Handler(analysisThread.looper)
+    private val packetAnalyzer = NetworkPacketAnalyzer()
     private val stopping = AtomicBoolean(false)
     private val startupExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var gamePackage: String = ""
     @Volatile private var tun: ParcelFileDescriptor? = null
     @Volatile private var serverStarted = false
     @Volatile private var tunnelStarted = false
+    @Volatile private var lastTapDropped = 0L
+
+    private val packetPoll = object : Runnable {
+        override fun run() {
+            if (stopping.get() || !tunnelStarted) return
+            val batch = runCatching { TProxyService.TProxyDrainPackets() }.getOrNull()
+            if (batch != null && batch.isNotEmpty()) {
+                if (!analysisHandler.post { packetAnalyzer.consumePackedBatch(batch) }) {
+                    batch.fill(0)
+                }
+            } else {
+                batch?.fill(0)
+            }
+            handler.postDelayed(this, 1_000L)
+        }
+    }
 
     private val statsPoll = object : Runnable {
         override fun run() {
@@ -71,6 +91,18 @@ class PnsNetworkVpnService : VpnService() {
                         .put("tx_bytes_cumulative", stats[1])
                         .put("rx_packets_cumulative", stats[2])
                         .put("rx_bytes_cumulative", stats[3]))
+            }
+            packetAnalyzer.drainObservations().forEach { observation ->
+                AgentEventBus.publish("network", "packet_flow_observation", null, observation)
+            }
+            val dropped = runCatching { TProxyService.TProxyGetTapDroppedPackets() }.getOrDefault(0L)
+            if (dropped > lastTapDropped) {
+                AgentEventBus.publish("network", "packet_tap_overflow", null,
+                    JSONObject()
+                        .put("package_name", gamePackage)
+                        .put("dropped_packets_cumulative", dropped)
+                        .put("dropped_packets_delta", dropped - lastTapDropped))
+                lastTapDropped = dropped
             }
             handler.postDelayed(this, 5_000L)
         }
@@ -210,6 +242,8 @@ class PnsNetworkVpnService : VpnService() {
                     .put("forwarder", "local_socks5_direct")
                     .put("routing", "selected_game_package_only")
                     .put("payload_storage", "disabled"))
+            lastTapDropped = 0L
+            handler.postDelayed(packetPoll, 500L)
             handler.postDelayed(statsPoll, 2_000L)
         } catch (error: Throwable) {
             AgentEventBus.publish("network", "per_app_vpn_start_failed", null,
@@ -233,6 +267,7 @@ class PnsNetworkVpnService : VpnService() {
             return
         }
         handler.removeCallbacks(statsPoll)
+        handler.removeCallbacks(packetPoll)
         if (tunnelStarted) {
             runCatching { TProxyService.TProxyStopService() }
             tunnelStarted = false
@@ -243,6 +278,8 @@ class PnsNetworkVpnService : VpnService() {
             runCatching { PnsSocks5Server.Socks5StopService() }
             serverStarted = false
         }
+        packetAnalyzer.clear()
+        analysisThread.quitSafely()
         AgentEventBus.publish("network", "per_app_vpn_stopped", null,
             JSONObject().put("package_name", gamePackage))
         stopForeground(STOP_FOREGROUND_REMOVE)
