@@ -30,7 +30,10 @@ internal class NetworkPacketAnalyzer {
         val httpHost: String? = null,
         val httpStatus: Int? = null,
         val quicVersion: String? = null,
-        val lengthPrefixBytes: Int? = null
+        val lengthPrefixBytes: Int? = null,
+        val tcpSequence: Long? = null,
+        val tcpSyn: Boolean = false,
+        val tcpPayload: ByteArray? = null
     )
 
     private data class FlowState(
@@ -51,7 +54,9 @@ internal class NetworkPacketAnalyzer {
         var httpHost: String? = null,
         var httpStatus: Int? = null,
         var quicVersion: String? = null,
-        var lengthPrefixBytes: Int? = null
+        var lengthPrefixBytes: Int? = null,
+        val txStream: TcpStreamReassembler = TcpStreamReassembler(),
+        val rxStream: TcpStreamReassembler = TcpStreamReassembler()
     )
 
     private val flows = LinkedHashMap<FlowKey, FlowState>()
@@ -90,6 +95,8 @@ internal class NetworkPacketAnalyzer {
         while (iterator.hasNext()) {
             val flow = iterator.next()
             if (nowMs - flow.lastSeenMs > FLOW_IDLE_TTL_MS) {
+                flow.txStream.clear()
+                flow.rxStream.clear()
                 iterator.remove()
                 continue
             }
@@ -134,13 +141,18 @@ internal class NetworkPacketAnalyzer {
 
     @Synchronized
     fun clear() {
+        flows.values.forEach { it.txStream.clear(); it.rxStream.clear() }
         flows.clear()
     }
 
     private fun updateFlow(packet: PacketInfo, nowMs: Long) {
         if (!flows.containsKey(packet.key) && flows.size >= MAX_FLOWS) {
-            val oldest = flows.values.minByOrNull { it.lastSeenMs }?.key
-            if (oldest != null) flows.remove(oldest)
+            val oldest = flows.values.minByOrNull { it.lastSeenMs }
+            if (oldest != null) {
+                oldest.txStream.clear()
+                oldest.rxStream.clear()
+                flows.remove(oldest.key)
+            }
         }
         val flow = flows.getOrPut(packet.key) {
             FlowState(packet.key, nowMs, nowMs)
@@ -155,17 +167,55 @@ internal class NetworkPacketAnalyzer {
             flow.rxPackets++
             flow.rxBytes += packet.packetBytes
         }
-        if (packet.classification != "no_payload") {
-            flow.classification = packet.classification
+
+        if (packet.key.protocol == "tcp") {
+            val stream = if (packet.direction == DIRECTION_GAME_TO_NETWORK) flow.txStream else flow.rxStream
+            val segment = packet.tcpPayload ?: ByteArray(0)
+            val assembled = try {
+                stream.append(packet.tcpSequence ?: 0L, packet.tcpSyn, segment)
+            } finally {
+                segment.fill(0)
+            }
+            if (assembled != null) {
+                val details = try {
+                    classifyTcp(assembled, packet.key.remotePort)
+                } finally {
+                    assembled.fill(0)
+                }
+                if (details != null) {
+                    applyPayloadDetails(flow, details)
+                    stream.clear()
+                } else if (flow.classification == "no_payload") {
+                    flow.classification = "tcp_stream_pending"
+                }
+            } else if (segment.isNotEmpty() && flow.classification == "no_payload") {
+                flow.classification = "tcp_stream_pending"
+            }
+        } else {
+            applyPayloadDetails(flow, PayloadDetails(
+                packet.classification,
+                packet.sni,
+                packet.dnsName,
+                packet.httpMethod,
+                packet.httpPath,
+                packet.httpHost,
+                packet.httpStatus,
+                packet.quicVersion,
+                packet.lengthPrefixBytes
+            ))
         }
-        packet.sni?.let { flow.sni = it }
-        packet.dnsName?.let { flow.dnsName = it }
-        packet.httpMethod?.let { flow.httpMethod = it }
-        packet.httpPath?.let { flow.httpPath = it }
-        packet.httpHost?.let { flow.httpHost = it }
-        packet.httpStatus?.let { flow.httpStatus = it }
-        packet.quicVersion?.let { flow.quicVersion = it }
-        packet.lengthPrefixBytes?.let { flow.lengthPrefixBytes = it }
+    }
+
+    private fun applyPayloadDetails(flow: FlowState, details: PayloadDetails) {
+        if (details.classification != "no_payload") flow.classification = details.classification
+        details.sni?.let { flow.sni = it }
+        details.dnsName?.let { flow.dnsName = it }
+        details.httpMethod?.let { flow.httpMethod = it }
+        details.httpPath?.let { flow.httpPath = it }
+        details.httpHost?.let { flow.httpHost = it }
+        details.httpStatus?.let { flow.httpStatus = it }
+        details.quicVersion?.let { flow.quicVersion = it }
+        details.lengthPrefixBytes?.let { flow.lengthPrefixBytes = it }
     }
 
     private fun parsePacket(
@@ -226,12 +276,16 @@ internal class NetworkPacketAnalyzer {
         val payloadStart: Int
         val payloadLength: Int
         val protocolName: String
+        var tcpSequence: Long? = null
+        var tcpSyn = false
 
         when (protocol) {
             IP_TCP -> {
                 if (offset + 20 > packetEnd) return null
                 sourcePort = u16(bytes, offset)
                 destinationPort = u16(bytes, offset + 2)
+                tcpSequence = u32(bytes, offset + 4)
+                tcpSyn = (u8(bytes, offset + 13) and 0x02) != 0
                 val tcpHeaderLength = ((u8(bytes, offset + 12) ushr 4) * 4)
                 if (tcpHeaderLength < 20 || offset + tcpHeaderLength > packetEnd) return null
                 payloadStart = offset + tcpHeaderLength
@@ -257,9 +311,20 @@ internal class NetworkPacketAnalyzer {
         val localPort = if (outgoing) sourcePort else destinationPort
         val key = FlowKey(protocolName, remoteIp, remotePort, localPort)
         val payload = if (payloadLength > 0) bytes.copyOfRange(payloadStart, payloadStart + payloadLength) else ByteArray(0)
+        if (protocolName == "tcp") {
+            return PacketInfo(
+                key = key,
+                direction = direction,
+                packetBytes = packetEnd - start,
+                payloadBytes = payloadLength,
+                classification = if (payloadLength > 0) "tcp_stream_pending" else "no_payload",
+                tcpSequence = tcpSequence,
+                tcpSyn = tcpSyn,
+                tcpPayload = payload
+            )
+        }
         val details = try {
-            if (protocolName == "tcp") classifyTcp(payload, remotePort)
-            else classifyUdp(payload, remotePort, outgoing)
+            classifyUdp(payload, remotePort, outgoing)
         } finally {
             payload.fill(0)
         }
@@ -293,21 +358,29 @@ internal class NetworkPacketAnalyzer {
         val lengthPrefixBytes: Int? = null
     )
 
-    private fun classifyTcp(payload: ByteArray, remotePort: Int): PayloadDetails {
-        if (payload.isEmpty()) return PayloadDetails("no_payload")
+    private fun classifyTcp(payload: ByteArray, remotePort: Int): PayloadDetails? {
+        if (payload.isEmpty()) return null
         if (payload.size >= 5 && u8(payload, 0) == 0x16 && u8(payload, 1) == 0x03) {
-            val sni = parseTlsClientHelloSni(payload)
-            return PayloadDetails(if (sni == null) "tls_client_hello_or_handshake" else "tls_client_hello",
-                sni = sni)
+            val recordLength = u16(payload, 3)
+            if (payload.size < recordLength + 5) return null
+            val isClientHello = payload.size >= 6 && u8(payload, 5) == 1
+            val sni = if (isClientHello) parseTlsClientHelloSni(payload) else null
+            return PayloadDetails(
+                if (isClientHello) "tls_client_hello" else "tls_handshake_metadata_only",
+                sni = sni
+            )
         }
-        if (payload.size >= 3 && u8(payload, 0) == 0x17 && u8(payload, 1) == 0x03) {
+        if (payload.size >= 5 && u8(payload, 0) == 0x17 && u8(payload, 1) == 0x03) {
             return PayloadDetails("encrypted_tls_application_data")
         }
         val http = parseHttpMetadata(payload)
         if (http != null) return http
         val prefix = candidateLengthPrefix(payload)
         if (prefix != null) return PayloadDetails("length_prefixed_binary_candidate", lengthPrefixBytes = prefix)
-        return PayloadDetails(if (remotePort == 443) "encrypted_or_unknown_tcp" else "opaque_tcp_payload")
+        if (payload.size >= MAX_TCP_CLASSIFY_BYTES) {
+            return PayloadDetails(if (remotePort == 443) "encrypted_or_unknown_tcp" else "opaque_tcp_payload")
+        }
+        return null
     }
 
     private fun classifyUdp(payload: ByteArray, remotePort: Int, outgoing: Boolean): PayloadDetails {
@@ -416,12 +489,19 @@ internal class NetworkPacketAnalyzer {
 
     private fun candidateLengthPrefix(payload: ByteArray): Int? {
         if (payload.size >= 4) {
-            val be32 = ((u8(payload, 0).toLong() shl 24) or
-                (u8(payload, 1).toLong() shl 16) or
-                (u8(payload, 2).toLong() shl 8) or u8(payload, 3).toLong())
-            if (be32 == (payload.size - 4).toLong()) return 4
+            val be32 = u32(payload, 0)
+            val le32 = ((u8(payload, 3).toLong() shl 24) or
+                (u8(payload, 2).toLong() shl 16) or
+                (u8(payload, 1).toLong() shl 8) or u8(payload, 0).toLong())
+            if (be32 in 1..MAX_TCP_CLASSIFY_BYTES.toLong() && be32 <= payload.size - 4L) return 4
+            if (le32 in 1..MAX_TCP_CLASSIFY_BYTES.toLong() && le32 <= payload.size - 4L) return 4
         }
-        if (payload.size >= 2 && u16(payload, 0) == payload.size - 2) return 2
+        if (payload.size >= 2) {
+            val be16 = u16(payload, 0)
+            val le16 = (u8(payload, 1) shl 8) or u8(payload, 0)
+            if (be16 in 1..MAX_TCP_CLASSIFY_BYTES && be16 <= payload.size - 2) return 2
+            if (le16 in 1..MAX_TCP_CLASSIFY_BYTES && le16 <= payload.size - 2) return 2
+        }
         return null
     }
 
@@ -430,6 +510,9 @@ internal class NetworkPacketAnalyzer {
 
     private fun u8(bytes: ByteArray, offset: Int): Int = bytes[offset].toInt() and 0xff
     private fun u16(bytes: ByteArray, offset: Int): Int = (u8(bytes, offset) shl 8) or u8(bytes, offset + 1)
+    private fun u32(bytes: ByteArray, offset: Int): Long = (u8(bytes, offset).toLong() shl 24) or
+        (u8(bytes, offset + 1).toLong() shl 16) or (u8(bytes, offset + 2).toLong() shl 8) or
+        u8(bytes, offset + 3).toLong()
 
     companion object {
         private const val PACKET_RECORD_HEADER = 4
@@ -442,6 +525,7 @@ internal class NetworkPacketAnalyzer {
         private const val IPV6_AH = 51
         private val IPV6_EXTENSION_HEADERS = setOf(0, 43, 44, 51, 60)
         private const val MAX_FLOWS = 128
+        private const val MAX_TCP_CLASSIFY_BYTES = 16 * 1024
         private const val FLOW_IDLE_TTL_MS = 300_000L
     }
 }
