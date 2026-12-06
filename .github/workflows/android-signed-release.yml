@@ -42,6 +42,9 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Build pinned per-app network tunnel native libraries
+        run: bash scripts/build-network-tunnel-android.sh
+
       - name: Download and verify pinned Russian Tesseract fallback model
         run: bash scripts/download-russian-ocr-model.sh
 
