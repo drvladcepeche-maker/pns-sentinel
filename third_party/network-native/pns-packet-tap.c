@@ -3,7 +3,7 @@
 #include <pthread.h>
 #include <string.h>
 
-#define PNS_TAP_CAPACITY 256
+#define PNS_TAP_CAPACITY 512
 #define PNS_TAP_MAX_PACKET 2048
 #define PNS_TAP_HEADER_SIZE 4
 
@@ -45,7 +45,7 @@ pns_packet_tap_record_pbuf(const struct pbuf *packet, uint8_t direction)
 
     length = packet->tot_len;
     copied = length > PNS_TAP_MAX_PACKET ? PNS_TAP_MAX_PACKET : length;
-    if (pbuf_copy_partial((struct pbuf *)packet, scratch, (u16_t)copied, 0) != copied) {
+    if ((size_t)pbuf_copy_partial((struct pbuf *)packet, scratch, (u16_t)copied, 0) != copied) {
         memset(scratch, 0, sizeof(scratch));
         return;
     }
