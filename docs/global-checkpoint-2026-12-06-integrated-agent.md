@@ -237,3 +237,14 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 - The corrected native patch and analyzer/tests have not yet passed CI at this checkpoint. Latest head continues to run/queue workflows.
 - Live TCP stream reassembly on Android is still missing. Segmented TLS/HTTP handshake metadata may be incomplete/opaque; non-initial IP fragments are skipped. Debian offline PCAP stream reconstruction remains available for separately acquired captures.
 - No VPN was activated, no routing was changed and no APK was installed on Redmi 10C. The phone remains on Worker 1.0.15 according to its last confirmed Supabase heartbeat.
+
+
+## TCP reassembly source update — 2026-12-06 00:34 UTC
+
+- Added per-flow/per-direction TCP reassembly in Android with modulo-2^32 sequence handling, contiguous segments, bounded out-of-order queue, retransmission overlap and wraparound.
+- Buffer limit 16 KiB per direction, pending segment limit 32, flow cap 64.
+- Reassembled streams feed the existing safe HTTP/TLS/length-prefix classifier. HTTP metadata is emitted only after a complete header terminator; query strings are omitted and identifier-like path segments are redacted.
+- Incomplete stream buffers and pending segments are zeroed on protocol classification, FIN/RST, flow eviction, service stop, or 30 seconds idle. Raw packet batches are wiped after parsing.
+- Added tests for split HTTP headers, out-of-order and overlapping TCP segments, sequence wraparound and stream reset.
+- Latest CI for the full packet tap + TCP reassembly head is queued; no test result is claimed yet. The earlier native build success (workflow 47587260731) predates the packet tap and reassembly code.
+- Live field test on Redmi 10C remains outstanding. No VPN activation or routing change was made.
