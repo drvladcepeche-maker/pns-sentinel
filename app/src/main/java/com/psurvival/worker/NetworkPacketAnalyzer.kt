@@ -191,7 +191,7 @@ internal class NetworkPacketAnalyzer {
             protocol = u8(bytes, start + 9)
             source = ipAddress(bytes, start + 12, 4) ?: return null
             destination = ipAddress(bytes, start + 16, 4) ?: return null
-            val fragment = u16(bytes, start + 6) and 0x1fff
+            val fragment = u16(bytes, start + 6) and 0x3fff
             if (fragment != 0) return null
             offset = start + headerLength
         } else if (version == 6) {
@@ -213,7 +213,7 @@ internal class NetworkPacketAnalyzer {
                     else -> (u8(bytes, offset + 1) + 1) * 8
                 }
                 if (extensionLength <= 0 || offset + extensionLength > packetEnd) return null
-                if (protocol == IPV6_FRAGMENT && (u16(bytes, offset + 2) and 0xfff8) != 0) return null
+                if (protocol == IPV6_FRAGMENT && (u16(bytes, offset + 2) and 0xfff9) != 0) return null
                 protocol = next
                 offset += extensionLength
             }
