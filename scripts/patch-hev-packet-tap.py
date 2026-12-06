@@ -36,9 +36,15 @@ replace_once(
 replace_once(
     tunnel_c,
     '    ssize_t s;\n\n    s = hev_tunnel_write (tun_fd, p);',
-    '    ssize_t s;\n\n    /* Direction 1: packets delivered back to the game app. */\n'
+    '    ssize_t s;\n\n    s = hev_tunnel_write (tun_fd, p);',
+)
+replace_once(
+    tunnel_c,
+    '        LOG_W ("socks5 tunnel write");\n        return ERR_IF;\n    }\n\n    stat_rx_packets++;',
+    '        LOG_W ("socks5 tunnel write");\n        return ERR_IF;\n    }\n\n'
+    '    /* Direction 1: packets successfully delivered back to the game app. */\n'
     '    pns_packet_tap_record_pbuf (p, 1);\n'
-    '    s = hev_tunnel_write (tun_fd, p);',
+    '    stat_rx_packets++;',
 )
 replace_once(
     tunnel_c,
