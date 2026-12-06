@@ -24,6 +24,7 @@ import java.net.Socket
 import android.os.SystemClock
 import java.net.Inet6Address
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executors
 
 /**
  * Opt-in, per-application VPN forwarding path.
@@ -44,6 +45,7 @@ class PnsNetworkVpnService : VpnService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val stopping = AtomicBoolean(false)
+    private val startupExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var gamePackage: String = ""
     @Volatile private var tun: ParcelFileDescriptor? = null
     @Volatile private var serverStarted = false
@@ -81,14 +83,28 @@ class PnsNetworkVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopTunnel()
-            ACTION_START -> startTunnel()
+            ACTION_START -> {
+                if (!tunnelStarted && !startupExecutor.isShutdown) {
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            buildNotification(),
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, buildNotification())
+                    }
+                    startupExecutor.execute { startTunnel() }
+                }
+            }
             else -> stopSelf(startId)
         }
         return Service.START_NOT_STICKY
     }
 
+    @Synchronized
     private fun startTunnel() {
-        if (tunnelStarted) return
+        if (tunnelStarted || stopping.get()) return
         stopping.set(false)
         gamePackage = getSharedPreferences("worker", MODE_PRIVATE)
             .getString("selected_game_package", "com.global.ztmslg")
@@ -110,15 +126,6 @@ class PnsNetworkVpnService : VpnService() {
         }
 
         try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    buildNotification(),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, buildNotification())
-            }
             val serverConfig = File(filesDir, "pns-local-socks5.yml")
             serverConfig.writeText(
                 "main:\n" +
@@ -219,6 +226,7 @@ class PnsNetworkVpnService : VpnService() {
         stopTunnel()
     }
 
+    @Synchronized
     private fun stopTunnel() {
         if (!stopping.compareAndSet(false, true) && tun == null && !serverStarted) {
             stopSelf()
