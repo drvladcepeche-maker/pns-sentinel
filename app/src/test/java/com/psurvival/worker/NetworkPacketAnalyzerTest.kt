@@ -44,6 +44,28 @@ class NetworkPacketAnalyzerTest {
     }
 
     @Test
+    fun reassemblesSegmentedHttpHeadersBeforeRedactedClassification() {
+        val request = ("GET /v1/status?access_token=do-not-export HTTP/1.1\\r\\n" +
+            "Host: api.example.com\\r\\n" +
+            "Authorization: Bearer do-not-export-this\\r\\n" +
+            "Cookie: session=private-value\\r\\n\\r\\n").toByteArray(Charsets.ISO_8859_1)
+        val split = request.size / 2
+        val analyzer = NetworkPacketAnalyzer()
+        val first = packed(ipv4Tcp(49152, 80, request.copyOfRange(0, split), sequence = 100L, syn = true))
+        val second = packed(ipv4Tcp(49152, 80, request.copyOfRange(split, request.size), sequence = 101L + split))
+        assertEquals(1, analyzer.consumePackedBatch(first, 7_000L))
+        assertEquals(1, analyzer.consumePackedBatch(second, 7_100L))
+        val event = analyzer.drainObservations(8_000L).single()
+        assertEquals("http_cleartext_request_metadata", event.getString("payload_classification"))
+        assertEquals("api.example.com", event.getString("http_host"))
+        assertEquals("/v1/status", event.getString("http_path_without_query"))
+        assertFalse(event.toString().contains("do-not-export"))
+        assertFalse(event.toString().contains("private-value"))
+        assertTrue(first.all { it == 0.toByte() })
+        assertTrue(second.all { it == 0.toByte() })
+    }
+
+    @Test
     fun extractsTlsClientHelloServerNameWithoutRetainingHandshake() {
         val serverName = "puzzles-config.37games.com".toByteArray(Charsets.US_ASCII)
         val sniEntry = byteArrayOf(0) + u16Bytes(serverName.size) + serverName
@@ -98,7 +120,13 @@ class NetworkPacketAnalyzerTest {
         return packet
     }
 
-    private fun ipv4Tcp(sourcePort: Int, destinationPort: Int, payload: ByteArray): ByteArray {
+    private fun ipv4Tcp(
+        sourcePort: Int,
+        destinationPort: Int,
+        payload: ByteArray,
+        sequence: Long = 0L,
+        syn: Boolean = false
+    ): ByteArray {
         val packet = ByteArray(20 + 20 + payload.size)
         packet[0] = 0x45
         put16(packet, 2, packet.size)
@@ -108,8 +136,12 @@ class NetworkPacketAnalyzerTest {
         packet[16] = 93; packet[17] = 184; packet[18] = 216; packet[19] = 34
         put16(packet, 20, sourcePort)
         put16(packet, 22, destinationPort)
+        packet[24] = (sequence ushr 24).toByte()
+        packet[25] = (sequence ushr 16).toByte()
+        packet[26] = (sequence ushr 8).toByte()
+        packet[27] = sequence.toByte()
         packet[32] = 0x50
-        packet[33] = 0x18
+        packet[33] = (0x18 or if (syn) 0x02 else 0x00).toByte()
         payload.copyInto(packet, 40)
         return packet
     }
