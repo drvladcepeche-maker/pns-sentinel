@@ -33,6 +33,7 @@ internal class NetworkPacketAnalyzer {
         val lengthPrefixBytes: Int? = null,
         val tcpSequence: Long? = null,
         val tcpSyn: Boolean = false,
+        val tcpClose: Boolean = false,
         val tcpPayload: ByteArray? = null
     )
 
@@ -191,6 +192,13 @@ internal class NetworkPacketAnalyzer {
             } else if (segment.isNotEmpty() && flow.classification == "no_payload") {
                 flow.classification = "tcp_stream_pending"
             }
+            if (packet.tcpClose) {
+                flow.txStream.clear()
+                flow.rxStream.clear()
+                if (flow.classification == "tcp_stream_pending") {
+                    flow.classification = "tcp_stream_incomplete_on_close"
+                }
+            }
         } else {
             applyPayloadDetails(flow, PayloadDetails(
                 packet.classification,
@@ -278,6 +286,7 @@ internal class NetworkPacketAnalyzer {
         val protocolName: String
         var tcpSequence: Long? = null
         var tcpSyn = false
+        var tcpClose = false
 
         when (protocol) {
             IP_TCP -> {
@@ -285,7 +294,9 @@ internal class NetworkPacketAnalyzer {
                 sourcePort = u16(bytes, offset)
                 destinationPort = u16(bytes, offset + 2)
                 tcpSequence = u32(bytes, offset + 4)
-                tcpSyn = (u8(bytes, offset + 13) and 0x02) != 0
+                val tcpFlags = u8(bytes, offset + 13)
+                tcpSyn = (tcpFlags and 0x02) != 0
+                tcpClose = (tcpFlags and 0x05) != 0
                 val tcpHeaderLength = ((u8(bytes, offset + 12) ushr 4) * 4)
                 if (tcpHeaderLength < 20 || offset + tcpHeaderLength > packetEnd) return null
                 payloadStart = offset + tcpHeaderLength
@@ -320,6 +331,7 @@ internal class NetworkPacketAnalyzer {
                 classification = if (payloadLength > 0) "tcp_stream_pending" else "no_payload",
                 tcpSequence = tcpSequence,
                 tcpSyn = tcpSyn,
+                tcpClose = tcpClose,
                 tcpPayload = payload
             )
         }
@@ -362,7 +374,11 @@ internal class NetworkPacketAnalyzer {
         if (payload.isEmpty()) return null
         if (payload.size >= 5 && u8(payload, 0) == 0x16 && u8(payload, 1) == 0x03) {
             val recordLength = u16(payload, 3)
-            if (payload.size < recordLength + 5) return null
+            if (payload.size < recordLength + 5) {
+                return if (payload.size >= MAX_TCP_CLASSIFY_BYTES) {
+                    PayloadDetails("tls_handshake_incomplete")
+                } else null
+            }
             val isClientHello = payload.size >= 6 && u8(payload, 5) == 1
             val sni = if (isClientHello) parseTlsClientHelloSni(payload) else null
             return PayloadDetails(
