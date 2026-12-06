@@ -27,6 +27,7 @@ internal class NetworkPacketAnalyzer {
         val dnsName: String? = null,
         val httpMethod: String? = null,
         val httpPath: String? = null,
+        val httpHost: String? = null,
         val httpStatus: Int? = null,
         val quicVersion: String? = null,
         val lengthPrefixBytes: Int? = null
@@ -47,6 +48,7 @@ internal class NetworkPacketAnalyzer {
         var dnsName: String? = null,
         var httpMethod: String? = null,
         var httpPath: String? = null,
+        var httpHost: String? = null,
         var httpStatus: Int? = null,
         var quicVersion: String? = null,
         var lengthPrefixBytes: Int? = null
@@ -112,6 +114,7 @@ internal class NetworkPacketAnalyzer {
             flow.dnsName?.let { event.put("dns_query", it) }
             flow.httpMethod?.let { event.put("http_method", it) }
             flow.httpPath?.let { event.put("http_path_without_query", it) }
+            flow.httpHost?.let { event.put("http_host", it) }
             flow.httpStatus?.let { event.put("http_status", it) }
             flow.quicVersion?.let { event.put("quic_version", it) }
             flow.lengthPrefixBytes?.let {
@@ -159,6 +162,7 @@ internal class NetworkPacketAnalyzer {
         packet.dnsName?.let { flow.dnsName = it }
         packet.httpMethod?.let { flow.httpMethod = it }
         packet.httpPath?.let { flow.httpPath = it }
+        packet.httpHost?.let { flow.httpHost = it }
         packet.httpStatus?.let { flow.httpStatus = it }
         packet.quicVersion?.let { flow.quicVersion = it }
         packet.lengthPrefixBytes?.let { flow.lengthPrefixBytes = it }
@@ -270,6 +274,7 @@ internal class NetworkPacketAnalyzer {
             dnsName = details.dnsName,
             httpMethod = details.httpMethod,
             httpPath = details.httpPath,
+            httpHost = details.httpHost,
             httpStatus = details.httpStatus,
             quicVersion = details.quicVersion,
             lengthPrefixBytes = details.lengthPrefixBytes
@@ -282,6 +287,7 @@ internal class NetworkPacketAnalyzer {
         val dnsName: String? = null,
         val httpMethod: String? = null,
         val httpPath: String? = null,
+        val httpHost: String? = null,
         val httpStatus: Int? = null,
         val quicVersion: String? = null,
         val lengthPrefixBytes: Int? = null
@@ -328,12 +334,13 @@ internal class NetworkPacketAnalyzer {
                 .replace(Regex("(?i)[0-9a-f]{32,}"), "[id]")
                 .replace(Regex("(?i)[0-9a-f]{8}-[0-9a-f-]{27,}"), "[id]")
                 .replace(Regex("/[0-9]{7,}(?=/|$)"), "/[id]")
+                .replace(Regex("(?i)/[A-Za-z0-9_-]{24,}(?=/|$)"), "/[redacted]")
             val host = sample.lineSequence().firstOrNull { it.startsWith("Host:", true) }
                 ?.substringAfter(':')?.trim()?.take(255)
             return PayloadDetails("http_cleartext_request_metadata",
                 httpMethod = request.groupValues[1],
                 httpPath = path.take(512),
-                sni = host)
+                httpHost = host)
         }
         val response = Regex("^HTTP/1\\.[01] ([0-9]{3})(?: |$)").find(firstLine)
         if (response != null) {
@@ -358,7 +365,7 @@ internal class NetworkPacketAnalyzer {
             if (labels.size > 32) return null
         }
         if (labels.isEmpty() || offset + 4 > payload.size) return null
-        return labels.joinToString(".").take(253)
+        return labels.map { if (it.length >= 24) "[id]" else it }.joinToString(".").take(253)
     }
 
     private fun parseTlsClientHelloSni(payload: ByteArray): String? {
