@@ -66,16 +66,18 @@ class NetworkPacketAnalyzerTest {
     }
 
     @Test
-    fun keepsIncompleteTcpStreamExplicitlyPendingAfterWipingSegmentBuffer() {
-        val partial = ("GET /partial HTTP/1.1\\r\\n" +
-            "Host: api.example.com\\r\\n").toByteArray(Charsets.ISO_8859_1)
+    @Test
+    fun keepsOutOfOrderTcpStreamExplicitlyPendingAfterWipingSegmentBuffer() {
         val analyzer = NetworkPacketAnalyzer()
-        val batch = packed(ipv4Tcp(49152, 80, partial, sequence = 100L, syn = true))
-        assertEquals(1, analyzer.consumePackedBatch(batch, 4_500L))
-        assertTrue(batch.all { it == 0.toByte() })
+        val syn = packed(ipv4Tcp(49152, 80, byteArrayOf(), sequence = 100L, syn = true))
+        val outOfOrder = packed(ipv4Tcp(49152, 80, "world".toByteArray(), sequence = 106L))
+        assertEquals(1, analyzer.consumePackedBatch(syn, 4_500L))
+        assertEquals(1, analyzer.consumePackedBatch(outOfOrder, 4_600L))
+        assertTrue(syn.all { it == 0.toByte() })
+        assertTrue(outOfOrder.all { it == 0.toByte() })
         val event = analyzer.drainObservations(5_000L).single()
         assertEquals("tcp_stream_pending", event.getString("payload_classification"))
-        assertFalse(event.toString().contains("GET /partial"))
+        assertFalse(event.toString().contains("world"))
     }
 
     @Test
