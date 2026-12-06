@@ -162,3 +162,20 @@ The research registry includes the official Puzzles & Survival Terms of Use. The
 ## 14. Change control
 
 Project scope is limited to PNS Sentinel, PNS Worker, the designated Redmi 10C, Debian research node, dedicated `psurvival` Supabase resources and Osiris Memory records for this project. The user's broad project authorization covers implementation and repository changes within this scope. Production database schema/functions/deployments and device VPN/routing changes require explicit review and consent where platform-level permission or production impact applies.
+
+
+## 13. Network forwarding implementation update — 2026-12-06
+
+The Android branch now contains the first real, opt-in per-app forwarding path:
+
+- `PnsNetworkVpnService` is declared as an Android `VpnService` with the required binding permission and foreground-service subtype.
+- The UI has explicit Start/Stop controls. Start invokes Android's `VpnService.prepare` consent flow; no VPN starts automatically.
+- `Builder.addAllowedApplication(selectedGamePackage)` routes only the selected game package into the TUN. The Worker app and its local proxy remain outside the allowlist to avoid routing loops.
+- A loopback-only SOCKS5 server is bound to `127.0.0.1:1080`; pinned HevSocks5Tunnel 2.20.0 forwards TUN TCP/UDP traffic through it to the underlying network. The server uses HevSocks5Server 2.14.0.
+- Native components are pinned by immutable commit SHA, their MIT license texts are included, and a CI script builds arm64-v8a libraries with the Android NDK.
+- Startup checks wait for the local SOCKS listener and native tunnel worker. Failure paths close the TUN, stop the local proxy and remove the foreground notification.
+- The service emits per-game tunnel packet/byte counters into the shared timeline. No raw packet payloads are persisted by this forwarding layer.
+
+**Important acceptance boundary:** this is the forwarding foundation, not yet the complete Network Intelligence channel. The native TUN path has not yet passed its first CI native build or Redmi 10C field test at this checkpoint. There is no packet tap/PCAP export, TCP stream reassembly on Android, payload classification, protocol decoding or live APK/visual/network payload correlation yet. Do not claim packet-content capture or call the agent install-ready until those are implemented and tested.
+
+Before enabling it on the phone, validate that game TCP, UDP/QUIC, DNS, IPv4 and IPv6 continue to work through the local SOCKS forwarder; test proxy/tunnel crash recovery; and verify that stopping the service immediately restores normal routing. The user must initiate VPN consent and the selected game package must be the only allowed application.
