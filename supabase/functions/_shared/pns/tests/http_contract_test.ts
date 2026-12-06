@@ -413,6 +413,59 @@ Deno.test("PNS Sentinel operator and Worker handlers enforce their HTTP contract
     assertEquals(claimBody.task.id, TASK_ID);
     assertEquals(claimBody.task.scenario_name, "quests_overview");
 
+    const timelineReport = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({
+        action: "complete",
+        task_id: TASK_ID,
+        result: { agent_event_timeline_included: true, agent_event_count: 3 },
+        evidence: [{
+          evidence_type: "agent_event_timeline",
+          payload: {
+            events: [
+              { sequence: 1, channel: "apk", kind: "installed_apk_inventory" },
+              { sequence: 2, channel: "visual", kind: "game_ui_observation" },
+              { sequence: 3, channel: "network", kind: "per_uid_aggregate_counters" },
+            ],
+            temporal_candidates: [{
+              event_sequence: 2,
+              related_sequences: [1, 3],
+              confidence: "temporal_candidate_only",
+            }],
+          },
+        }],
+      }),
+    });
+    assertEquals(timelineReport.status, 200);
+    const timelineRpc = rpcCalls.filter((call) =>
+      call.name === "pns_report_task"
+    ).at(-1);
+    assert(timelineRpc);
+    assertEquals(
+      (timelineRpc.body.p_evidence as Array<Record<string, unknown>>)[0].evidence_type,
+      "agent_event_timeline",
+    );
+
+    const rejectedEvidence = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${WORKER_TOKEN}`,
+      },
+      body: JSON.stringify({
+        action: "complete",
+        task_id: TASK_ID,
+        result: {},
+        evidence: [{ evidence_type: "unknown_timeline", payload: {} }],
+      }),
+    });
+    assertEquals(rejectedEvidence.status, 400);
+    assertEquals((await rejectedEvidence.json()).error, "invalid_evidence");
+
     const revokeWorker = await fetch(operatorUrl, {
       method: "POST",
       headers: {

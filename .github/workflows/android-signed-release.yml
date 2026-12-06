@@ -1,4 +1,8 @@
 name: PNS Sentinel signed Android Worker APK
+concurrency:
+  group: pns-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   workflow_dispatch:
@@ -17,6 +21,7 @@ on:
       - feature/pns-live-state-engine
       - feature/pns-installed-apk-network-observer
       - fix/opencv-4530-native-load-redmi10c
+      - feat/field-testing-ocr-fusion-2026-12-06
     tags:
       - "android-v*"
 
@@ -40,6 +45,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Build pinned per-app network tunnel native libraries
+        run: bash scripts/build-network-tunnel-android.sh
 
       - name: Download and verify pinned Russian Tesseract fallback model
         run: bash scripts/download-russian-ocr-model.sh
@@ -77,6 +85,18 @@ jobs:
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
 
+      - name: Record release metadata and APK SHA-256
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          {
+            echo "APK_SHA256=$(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "APK_SIZE_BYTES=$(stat -c '%s' "$APK")"
+            echo "PACKAGE_METADATA=$( "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 1 )"
+            echo "SIGNATURE_VERIFICATION:"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          } > app/build/outputs/apk/release/release-metadata.txt
+          cat app/build/outputs/apk/release/release-metadata.txt
+
       - name: Verify OpenCV ARM64 native library compatibility
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
@@ -107,7 +127,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pns-sentinel-worker-signed-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/release-metadata.txt
           if-no-files-found: error
           retention-days: 30
 

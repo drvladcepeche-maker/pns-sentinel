@@ -30,8 +30,8 @@ android {
         applicationId = "com.psurvival.worker.migrated"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.0.15-pns-sentinel"
+        versionCode = 18
+        versionName = "1.0.17-pns-sentinel"
         if (!targetAbi.isNullOrBlank()) {
             ndk {
                 abiFilters.add(targetAbi)

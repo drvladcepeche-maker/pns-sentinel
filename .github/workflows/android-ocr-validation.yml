@@ -1,4 +1,8 @@
 name: Migrated Android OCR validation
+concurrency:
+  group: pns-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
@@ -30,6 +34,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Build pinned per-app network tunnel native libraries
+        run: bash scripts/build-network-tunnel-android.sh
 
       - name: Download and verify pinned Russian OCR model
         run: bash scripts/download-russian-ocr-model.sh

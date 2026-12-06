@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference
 class WorkerAccessibilityService : AccessibilityService() {
     private val executor = Executors.newScheduledThreadPool(2)
     // Isolate potentially large APK hashing from task execution and keep it at background priority.
-    private val runtimeMonitorExecutor = Executors.newSingleThreadExecutor { runnable ->
+    private val runtimeMonitorExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread({
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             runnable.run()
@@ -60,6 +60,11 @@ class WorkerAccessibilityService : AccessibilityService() {
             selectedGameForeground = true
             runtimeMonitorExecutor.execute { monitorInstalledGameRuntime() }
         }
+        // While the selected game is foregrounded, sample package inventory and
+        // per-UID aggregate counters every 15 seconds. This is not packet capture.
+        runtimeMonitorExecutor.scheduleWithFixedDelay({
+            if (selectedGameForeground) monitorInstalledGameRuntime()
+        }, 15, 15, TimeUnit.SECONDS)
         executor.scheduleWithFixedDelay({ pollOrHeartbeat() }, 2, 10, TimeUnit.SECONDS)
     }
 
@@ -169,19 +174,23 @@ class WorkerAccessibilityService : AccessibilityService() {
             val packageName = prefs.getString("selected_game_package", "com.global.ztmslg")
                 .orEmpty().trim().ifBlank { "com.global.ztmslg" }
             val current = InstalledGameRuntimeSnapshot.capture(this, packageName)
+            // Feed the shared timeline from the actual runtime monitor. The bus stores
+            // package/version metadata and aggregate counters only, never APK contents,
+            // screen text, packet payloads or credentials.
+            AgentEventBus.publishRuntimeSnapshot(current)
             val monitorPrefs = getSharedPreferences("game_runtime_monitor", MODE_PRIVATE)
             val previousRaw = monitorPrefs.getString("last_snapshot", null)
             val now = System.currentTimeMillis()
             val previous = previousRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
 
             val currentRx = current.optJSONObject("network_counters")
-                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("rx_bytes_cumulative", -1L) ?: -1L
             val currentTx = current.optJSONObject("network_counters")
-                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("tx_bytes_cumulative", -1L) ?: -1L
             val previousRx = previous?.optJSONObject("network_counters")
-                ?.optLong("rx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("rx_bytes_cumulative", -1L) ?: -1L
             val previousTx = previous?.optJSONObject("network_counters")
-                ?.optLong("tx_bytes_since_boot", -1L) ?: -1L
+                ?.optLong("tx_bytes_cumulative", -1L) ?: -1L
 
             val samePackageBaseline = previous?.optString("package") == packageName
             val pending = if (samePackageBaseline) {
@@ -199,6 +208,20 @@ class WorkerAccessibilityService : AccessibilityService() {
                 pending.put("rx_delta_bytes", pending.optLong("rx_delta_bytes") + rxDelta)
                 pending.put("tx_delta_bytes", pending.optLong("tx_delta_bytes") + txDelta)
                 pending.put("network_samples", pending.optInt("network_samples") + 1)
+                if (rxDelta > 0L || txDelta > 0L) {
+                    AgentEventBus.publish(
+                        "network",
+                        "per_uid_network_delta",
+                        activeTaskId,
+                        JSONObject()
+                            .put("package_name", packageName)
+                            .put("source", "network_stats_manager_uid")
+                            .put("granularity", "per_uid_bytes")
+                            .put("rx_delta_bytes", rxDelta)
+                            .put("tx_delta_bytes", txDelta)
+                            .put("sample_window_ms", (now - previous.optLong("captured_at", now)).coerceAtLeast(0L))
+                    )
+                }
                 if (!pending.has("first_sample_at")) pending.put("first_sample_at", previous.optLong("captured_at", now))
                 pending.put("last_sample_at", now)
 
@@ -219,8 +242,8 @@ class WorkerAccessibilityService : AccessibilityService() {
                     pending.optBoolean("apk_update_detected")) {
                     pending.put("package", packageName)
                     pending.put("telemetry_type", "installed_game_runtime")
-                    pending.put("network_source", "android_traffic_stats_uid")
-                    pending.put("network_granularity", "cumulative_uid_byte_deltas_not_packets")
+                    pending.put("network_source", "network_stats_manager_uid")
+                    pending.put("network_granularity", "per_uid_byte_deltas")
                     monitorPrefs.edit().putString("pending_telemetry", pending.toString()).apply()
                 }
             }
@@ -287,6 +310,12 @@ class WorkerAccessibilityService : AccessibilityService() {
         executor.execute { executeTask(token, task) }
     }
 
+    private fun evidencePayloadBytesFor(evidence: JSONArray): Int =
+        (0 until evidence.length()).sumOf { index ->
+            evidence.optJSONObject(index)?.optJSONObject("payload")?.toString()
+                ?.toByteArray(Charsets.UTF_8)?.size ?: 0
+        }
+
     private fun executeTask(token: String, task: JSONObject) {
         val taskId = task.optString("id")
         try {
@@ -304,7 +333,11 @@ class WorkerAccessibilityService : AccessibilityService() {
             if (taskPackage.isBlank() || taskPackage != selectedPackage) {
                 throw IllegalArgumentException("Задание предназначено для другого экземпляра игры: $taskPackage")
             }
-            val expectedSafetyClass = if (scenarioName == "daily_quests") "bounded_claims" else "read_only"
+            val expectedSafetyClass = when (scenarioName) {
+                "daily_quests" -> "bounded_claims"
+                "field_exploration", "resource_march", "daily_quest_action" -> "interactive_ui"
+                else -> "read_only"
+            }
             if (task.optString("safety_class") != expectedSafetyClass) {
                 throw IllegalArgumentException("Task safety class does not match the pinned scenario")
             }
@@ -323,8 +356,18 @@ class WorkerAccessibilityService : AccessibilityService() {
             result.put("safety_class", expectedSafetyClass)
                 .put("daily_claims_completed", dailyQuestClaimsCompleted)
                 .put("daily_claim_stop_reason", dailyQuestStopReason)
+            if (expectedSafetyClass == "interactive_ui") {
+                val finalObservation = capturedUiSnapshots.lastOrNull()
+                    ?: throw IllegalStateException("Interactive task has no post-action UI observation")
+                val finalCategory = finalObservation.optJSONObject("screen_classification")
+                    ?.optString("category", "unknown") ?: "unknown"
+                result.put("interaction_sequence_status", "completed")
+                    .put("post_action_observation_status", "captured")
+                    .put("post_action_screen_category", finalCategory)
+                    .put("semantic_action_verification", "not_performed")
+            }
             val evidence = JSONArray()
-            capturedUiSnapshots.take(4).forEach { snapshot ->
+            capturedUiSnapshots.takeLast(4).forEach { snapshot ->
                 evidence.put(
                     JSONObject()
                         .put("evidence_type", "ui_snapshot")
@@ -351,6 +394,19 @@ class WorkerAccessibilityService : AccessibilityService() {
                     }
                 }
             }
+            val eventTimeline = AgentEventBus.snapshot(32)
+            val timelinePayload = JSONObject()
+                .put("events", eventTimeline)
+                .put("temporal_candidates", AgentEventBus.temporalCandidates(5_000L, 32))
+            val timelineBytes = timelinePayload.toString().toByteArray(Charsets.UTF_8).size
+            if (eventTimeline.length() > 0 && evidence.length() < 5 &&
+                evidencePayloadBytesFor(evidence) + timelineBytes <= 120 * 1024) {
+                evidence.put(JSONObject()
+                    .put("evidence_type", "agent_event_timeline")
+                    .put("payload", timelinePayload))
+                result.put("agent_event_timeline_included", true)
+                    .put("agent_event_count", eventTimeline.length())
+            }
             api(
                 token,
                 JSONObject()
@@ -366,11 +422,26 @@ class WorkerAccessibilityService : AccessibilityService() {
             }
         } catch (error: Throwable) {
             runCatching {
-                api(token, JSONObject()
+                val failure = JSONObject()
                     .put("action", "fail")
                     .put("task_id", taskId)
                     .put("error", (error.message ?: "Executor error").take(500))
-                    .put("retryable", error !is IllegalArgumentException))
+                    .put("retryable", error !is IllegalArgumentException)
+                val failureEvidence = JSONArray()
+                var evidenceBytes = 0
+                capturedUiSnapshots.takeLast(2).forEach { snapshot ->
+                    val item = JSONObject()
+                        .put("evidence_type", "ui_snapshot")
+                        .put("payload", snapshot)
+                    val itemBytes = item.optJSONObject("payload")?.toString()
+                        ?.toByteArray(Charsets.UTF_8)?.size ?: 0
+                    if (failureEvidence.length() < 2 && evidenceBytes + itemBytes <= 120 * 1024) {
+                        failureEvidence.put(item)
+                        evidenceBytes += itemBytes
+                    }
+                }
+                if (failureEvidence.length() > 0) failure.put("evidence", failureEvidence)
+                api(token, failure)
             }
         } finally {
             activeTaskId = null
@@ -926,7 +997,7 @@ class WorkerAccessibilityService : AccessibilityService() {
             if (ocr.optString("status") == "ok") ocr else JSONObject()
         )
 
-        return JSONObject()
+        val observation = JSONObject()
             .put("package_name", activePackage)
             .put("window_bounds", JSONObject()
                 .put("left", windowBounds.left)
@@ -941,6 +1012,8 @@ class WorkerAccessibilityService : AccessibilityService() {
             .put("note", if (labels.length() == 0 && ocr.optString("status") != "ok") {
                 "No accessibility labels and screenshot OCR unavailable; Unity-rendered UI may not be readable."
             } else "")
+        AgentEventBus.publishVisualObservation(observation, activeTaskId)
+        return observation
     }
 
     @android.annotation.TargetApi(30)
@@ -986,23 +1059,49 @@ class WorkerAccessibilityService : AccessibilityService() {
     private val paddleOcrAdapter by lazy { PaddleOcrAdapter(this) }
 
     private fun recognizeScreenshot(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {
-        runCatching {
-            paddleOcrAdapter.recognize(bitmap)
+        val paddle = runCatching { paddleOcrAdapter.recognize(bitmap) }
+        val paddleResult = paddle.getOrNull()
+        val paddleWords = paddleResult?.optJSONArray("words")?.length() ?: 0
+        val paddleLines = paddleResult?.optJSONArray("lines")?.length() ?: 0
+
+        // PaddleOCR currently supplies reliable line boxes but may return no word boxes.
+        // Tesseract is therefore a complementary geometry pass, not merely an exception fallback.
+        val needsTesseract = paddleResult == null || paddleWords == 0 || paddleLines == 0
+        val tesseract = if (needsTesseract) {
+            runCatching { recognizeScreenshotWithTesseract(bitmap) }
+        } else null
+
+        if (paddleResult == null && tesseract?.isSuccess != true) {
+            return@synchronized JSONObject()
+                .put("status", "failed")
+                .put("engine", "none")
+                .put("error", (tesseract?.exceptionOrNull()?.message ?: "All OCR engines failed").take(240))
+                .put("primary_engine_error", (paddle.exceptionOrNull()?.message ?: "PaddleOCR failed").take(240))
                 .put("capture_method", "AccessibilityService.takeScreenshot")
-        }.getOrElse { paddleError ->
-            runCatching {
-                recognizeScreenshotWithTesseract(bitmap)
-                    .put("capture_method", "AccessibilityService.takeScreenshot")
-                    .put("fallback_used", true)
-                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
-            }.getOrElse { fallbackError ->
-                JSONObject()
-                    .put("status", "failed")
-                    .put("engine", "none")
-                    .put("error", (fallbackError.message ?: "All OCR engines failed").take(240))
-                    .put("primary_engine_error", (paddleError.message ?: "PaddleOCR failed").take(240))
-            }
         }
+
+        val primary = paddleResult ?: tesseract!!.getOrThrow()
+        val fallback = tesseract?.getOrNull()
+        val merged = JSONObject(primary.toString())
+        if ((merged.optJSONArray("words")?.length() ?: 0) == 0 && fallback != null) {
+            merged.put("words", fallback.optJSONArray("words") ?: JSONArray())
+        }
+        if ((merged.optJSONArray("lines")?.length() ?: 0) == 0 && fallback != null) {
+            merged.put("lines", fallback.optJSONArray("lines") ?: JSONArray())
+        }
+        merged.put("engine", when {
+            paddleResult != null && fallback != null -> "paddleocr+tesseract_fusion"
+            paddleResult != null -> "paddleocr"
+            else -> "tesseract_fallback"
+        })
+        merged.put("primary_engine", if (paddleResult != null) "paddleocr" else "tesseract")
+        merged.put("secondary_engine", if (fallback != null) "tesseract" else JSONObject.NULL)
+        merged.put("word_boxes_source", if (paddleWords > 0) "paddleocr" else if (fallback != null) "tesseract" else "none")
+        merged.put("paddle_line_count", paddleLines)
+        merged.put("paddle_word_count", paddleWords)
+        merged.put("tesseract_used", fallback != null)
+        if (paddle.isFailure) merged.put("primary_engine_error", (paddle.exceptionOrNull()?.message ?: "PaddleOCR failed").take(240))
+        merged.put("capture_method", "AccessibilityService.takeScreenshot")
     }
 
     private fun recognizeScreenshotWithTesseract(bitmap: Bitmap): JSONObject = synchronized(ocrLock) {

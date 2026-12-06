@@ -1,4 +1,8 @@
 name: Validate PNS Sentinel and Telegram relay
+concurrency:
+  group: pns-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
@@ -34,6 +38,12 @@ jobs:
           deno test supabase/functions/telegram-bot/tests/
       - name: Syntax-check Python workers and Termux bridge
         run: python -m py_compile sherlock-worker/worker.py termux-bridge/bridge.py
+      - name: Compile and test Debian research companion
+        run: |
+          python3 -m py_compile research-node/sentinel_research.py
+          cd research-node
+          python3 -m unittest discover -s tests -v
+
       - name: Syntax-check vendored Termux bridge
         run: |
           node --check termux-bridge/bridge.mjs
@@ -178,6 +188,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Build pinned per-app network tunnel native libraries
+        run: bash scripts/build-network-tunnel-android.sh
+
       - name: Run Android worker unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build Android worker APK
