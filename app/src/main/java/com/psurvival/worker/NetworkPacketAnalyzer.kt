@@ -201,8 +201,8 @@ internal class NetworkPacketAnalyzer {
                 flow.classification = "tcp_stream_pending"
             }
             if (packet.tcpClose) {
-                flow.txStream.clear()
-                flow.rxStream.clear()
+                flow.txStream.reset()
+                flow.rxStream.reset()
                 if (flow.classification == "tcp_stream_pending") {
                     flow.classification = "tcp_stream_incomplete_on_close"
                 }
