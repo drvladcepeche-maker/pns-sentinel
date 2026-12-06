@@ -1,5 +1,6 @@
 package com.psurvival.worker
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -284,6 +285,11 @@ class MainActivity : Activity() {
     }
 
     private fun requestNetworkDiagnostics() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NETWORK_NOTIFICATION_REQUEST_CODE)
+            return
+        }
         val target = selectedGamePackage()
         if (target == packageName) {
             status.text = "Нельзя перенаправлять сам Worker через его диагностический туннель."
@@ -309,6 +315,21 @@ class MainActivity : Activity() {
             status.text = "Запрос запуска сетевого канала отправлен. Android покажет постоянное уведомление при активном туннеле."
         } catch (error: Exception) {
             status.text = "Не удалось запустить сетевой канал: ${error.message}"
+        }
+    }
+
+    @Deprecated("Uses the Android runtime permission result contract")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != NETWORK_NOTIFICATION_REQUEST_CODE) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            requestNetworkDiagnostics()
+        } else {
+            status.text = "Для сетевого канала требуется разрешение уведомлений: оно обеспечивает видимый статус активного VPN."
         }
     }
 
@@ -447,6 +468,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val NETWORK_VPN_REQUEST_CODE = 7401
+        private const val NETWORK_NOTIFICATION_REQUEST_CODE = 7402
     }
 
     private fun matchWidth() = LinearLayout.LayoutParams(
