@@ -1,4 +1,8 @@
 name: Migrated Android OCR validation
+concurrency:
+  group: pns-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
