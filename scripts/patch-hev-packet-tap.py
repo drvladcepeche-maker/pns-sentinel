@@ -2,6 +2,7 @@
 """Apply the pinned PNS in-memory packet-tap patch to HevSocks5Tunnel 2.20.0."""
 from pathlib import Path
 import sys
+import re
 
 root = Path(sys.argv[1]).resolve()
 tunnel_c = root / "src/hev-socks5-tunnel.c"
@@ -16,6 +17,16 @@ def replace_once(path: Path, old: str, new: str) -> None:
     if old not in content:
         raise SystemExit(f"Patch anchor missing in {path.name}: {old[:90]!r}")
     path.write_text(content.replace(old, new, 1))
+
+
+def replace_regex_once(path: Path, pattern: str, replacement: str) -> None:
+    content = path.read_text()
+    if "TProxyDrainPackets" in content:
+        return
+    updated, count = re.subn(pattern, replacement, content, count=1)
+    if count != 1:
+        raise SystemExit(f"Regex patch anchor missing in {path.name}: {pattern!r}")
+    path.write_text(updated)
 
 replace_once(
     tunnel_c,
@@ -49,14 +60,17 @@ replace_once(
     'static jbyteArray native_drain_packets (JNIEnv *env, jobject thiz);\n'
     'static jlong native_get_tap_dropped (JNIEnv *env, jobject thiz);\n',
 )
-replace_once(
+replace_regex_once(
     jni_c,
-    '    { "TProxyGetStats", "()[J",\n      (void *)native_get_stats },\n',
-    '    { "TProxyGetStats", "()[J",\n      (void *)native_get_stats },\n'
-    '    { "TProxyDrainPackets", "()[B",\n      (void *)native_drain_packets },\n'
-    '    { "TProxyGetTapDroppedPackets", "()J",\n'
-    '      (void *)native_get_tap_dropped },\n',
+    r'    \\{ "TProxyGetStats", "\\(\\)\\[J",\\s+\\(void \\*\\)native_get_stats \\},',
+    '    { "TProxyGetStats", "()[J",\\n'
+    '      (void *)native_get_stats },\\n'
+    '    { "TProxyDrainPackets", "()[B",\\n'
+    '      (void *)native_drain_packets },\\n'
+    '    { "TProxyGetTapDroppedPackets", "()J",\\n'
+    '      (void *)native_get_tap_dropped },',
 )
+
 replace_once(
     jni_c,
     '    atomic_store_explicit (&is_running, 1, memory_order_release);\n'
