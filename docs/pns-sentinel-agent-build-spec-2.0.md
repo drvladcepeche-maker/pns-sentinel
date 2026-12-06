@@ -179,3 +179,21 @@ The Android branch now contains the first real, opt-in per-app forwarding path:
 **Important acceptance boundary:** this is the forwarding foundation, not yet the complete Network Intelligence channel. The native TUN path has not yet passed its first CI native build or Redmi 10C field test at this checkpoint. There is no packet tap/PCAP export, TCP stream reassembly on Android, payload classification, protocol decoding or live APK/visual/network payload correlation yet. Do not claim packet-content capture or call the agent install-ready until those are implemented and tested.
 
 Before enabling it on the phone, validate that game TCP, UDP/QUIC, DNS, IPv4 and IPv6 continue to work through the local SOCKS forwarder; test proxy/tunnel crash recovery; and verify that stopping the service immediately restores normal routing. The user must initiate VPN consent and the selected game package must be the only allowed application.
+
+
+## 14. In-memory packet tap and safe protocol metadata — 2026-12-06
+
+The Android TUN forwarding source now includes a bounded native packet tap:
+- Ring capacity: 512 packets, up to 2,048 bytes per packet; oldest entries are zeroed and dropped on overflow, with a cumulative drop counter.
+- Both game-to-network and network-to-game IP packets are tapped before/after the lwIP forwarding boundary.
+- JNI drains packed packet records to the Android process once per second. The native ring slots are zeroed when drained and reset on tunnel stop/start.
+- Kotlin immediately wipes each Java packet batch after parsing. No PCAP or raw packet file is written.
+- NetworkPacketAnalyzer extracts IP/TCP/UDP endpoints, per-flow byte/packet counters, DNS query names, HTTP method/host/path metadata with query strings removed, TLS ClientHello SNI where the handshake is present in a single packet, TLS application-data classification, QUIC version hints and heuristic length-prefix candidates.
+- Authorization, Cookie, Set-Cookie, request bodies and raw payload bytes are not emitted. TLS remains classified as encrypted; no TLS interception/decryption is attempted.
+- The analyzer aggregates safe metadata by flow and publishes it into the shared event timeline. Packet-ring overflow is separately reported.
+
+Known limitations still to close:
+- TCP segments are not yet reassembled on Android, so TLS ClientHello or HTTP headers split across packets may be classified as incomplete/opaque. Debian PCAP tooling provides offline TCP reconstruction, but the live Android analyzer still needs bounded in-memory stream reassembly.
+- IPv4 non-initial fragments are skipped; IPv6 fragment packets with non-zero offsets are skipped. Unsupported IP protocols are not decoded.
+- This source-level implementation has not yet passed the latest native patch build, Kotlin unit tests or Redmi 10C field validation at this checkpoint.
+- Do not describe the live analyzer as a complete game protocol decoder. Custom JuFeng frame parsing and command correlation remain pending static/runtime corroboration.
