@@ -43,6 +43,36 @@ class NetworkPacketAnalyzerTest {
         assertFalse(event.toString().contains("private-value"))
     }
 
+    @Test
+    fun extractsTlsClientHelloServerNameWithoutRetainingHandshake() {
+        val serverName = "puzzles-config.37games.com".toByteArray(Charsets.US_ASCII)
+        val sniEntry = byteArrayOf(0) + u16Bytes(serverName.size) + serverName
+        val sniList = u16Bytes(sniEntry.size) + sniEntry
+        val sniExtension = u16Bytes(0) + u16Bytes(sniList.size) + sniList
+        val extensions = sniExtension
+        val body = byteArrayOf(3, 3) + ByteArray(32) + byteArrayOf(0) +
+            u16Bytes(2) + byteArrayOf(0x13, 0x01) + byteArrayOf(1, 0) +
+            u16Bytes(extensions.size) + extensions
+        val handshake = byteArrayOf(
+            1,
+            (body.size ushr 16).toByte(),
+            (body.size ushr 8).toByte(),
+            body.size.toByte()
+        ) + body
+        val tlsRecord = byteArrayOf(0x16, 3, 1) + u16Bytes(handshake.size) + handshake
+        val analyzer = NetworkPacketAnalyzer()
+        val batch = packed(ipv4Tcp(49152, 443, tlsRecord))
+        assertEquals(1, analyzer.consumePackedBatch(batch, 5_000L))
+        assertTrue(batch.all { it == 0.toByte() })
+        val event = analyzer.drainObservations(6_000L).single()
+        assertEquals("tls_client_hello", event.getString("payload_classification"))
+        assertEquals("puzzles-config.37games.com", event.getString("tls_sni"))
+        assertFalse(event.toString().contains("handshake"))
+    }
+
+    private fun u16Bytes(value: Int): ByteArray =
+        byteArrayOf((value ushr 8).toByte(), value.toByte())
+
     private fun packed(packet: ByteArray): ByteArray {
         val result = ByteArray(4 + packet.size)
         result[0] = 0 // game -> network
