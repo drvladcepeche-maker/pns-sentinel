@@ -103,3 +103,40 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 - Signed artifact: `pns-sentinel-worker-signed-apk`, artifact ID 15958828358, size 111,671,588 bytes, archive SHA-256 `8823a90c2573052125de77b39601c9ca600deabc098a710334ba10079ba97e83`. This is the 1.0.16 / versionCode 17 Worker baseline from commit 47fd, not the integrated three-channel final agent. It has not been installed on Redmi 10C.
 - Research-node run 47583534150 (commit ce5c2169228fb6c5dab4895b666cd5c18864ead6): Python compile and all unit tests passed, including bearer/token redaction and task/time correlation tests.
 - Later documentation-only commits advanced the branch beyond those tested SHAs. Latest branch head must be checked and CI re-run/confirmed before release.
+
+
+## Execution addendum — 2026-12-06 00:01 UTC
+
+### Repository and implementation
+- PR #49 remains the single integrated build line, open and unmerged. Latest head at this checkpoint: `54b9fda33ee8505b641260885c740dd0834d1403`; 54 commits, 24 changed files.
+- Added `research-node/pns_capture_formats.py` and routed `sentinel_research.py pcap` through it:
+  - classic PCAP and PCAPNG auto-detection;
+  - Ethernet with VLAN tags, Linux cooked v1/v2 and raw-IP link types;
+  - IPv4/IPv6 TCP/UDP extraction and common IPv6 extension-header traversal;
+  - payload secret redaction, TCP reassembly with explicit gaps remains best-effort;
+  - IP fragment reassembly is not implemented; TLS decryption and unknown application protocol decoding are not claimed.
+- Added capture-format tests, including classic PCAP IPv6 UDP, PCAPNG IPv6 UDP, CLI report integration and truncated-capture rejection.
+- Added Android `AgentEventBus.kt`: bounded process-local timeline for APK inventory, visual observation metadata and per-UID aggregate network counters. Temporal links are explicitly marked heuristic candidates.
+- Wired runtime APK/network metadata and visual observations into the event bus; task completion attaches a bounded event timeline as `agent_event_timeline` evidence. Raw OCR text is not copied into the event bus timeline.
+- Updated PR #49 description and research-node README to match implemented features and explicitly list remaining gaps.
+
+### Fresh validation performed on Debian
+- Cloned the current PR branch to `/home/debian/Downloads/pns-sentinel-integrated-build`.
+- Local Debian Python: 3.13.5.
+- `python3 -m py_compile sentinel_research.py pns_capture_formats.py`: passed.
+- `python3 -m unittest discover -s tests -v`: 8 tests passed, 0 failures (run after fetching commit 54b9fda).
+- Local Android build on Debian is not available in the current environment: no JDK installation, no system Gradle and no Gradle wrapper in the repository. Android build/signing remains delegated to the configured GitHub Actions workflow.
+
+### CI and release gate
+- Research-node CI run 47585285482 for commit 4e49b05ec4b25efd89b64dc18798f3e0a42dbf95 completed successfully before the final CLI integration test was added.
+- Latest commit 54b9fda triggers fresh validation, Android OCR validation and signed APK workflows; these were queued at the time of this checkpoint. Do not treat queued workflows as passing.
+- No new integrated APK has yet been confirmed built, signed, artifact-verified or installed on Redmi 10C.
+- Live packet capture from Redmi 10C, safe connectivity-preserving VPN forwarding, live packet payload evidence, full protocol-specific JuFeng decoder and verified live game actions remain outstanding.
+- Debian local checkout and Python test execution are now verified; earlier timeout note is superseded by this successful local test.
+
+### Next release work
+1. Confirm latest CI for commit 54b9fda (and any later head) including Android compile/unit tests, signed APK, model packaging and Debian parser tests.
+2. Resolve remaining Android network capture design only with a real forwarding path and Android VPN consent; do not ship a capture-only VPN that breaks connectivity.
+3. Complete end-to-end event evidence review and validate the event bus does not leak OCR text or secrets.
+4. Obtain Redmi 10C control-channel availability, then install only the verified integrated artifact and perform bounded field validation.
+5. Produce final artifact SHA-256, signing-certificate fingerprint, versionCode/versionName and installation instructions. Only then report “ready to install”.
