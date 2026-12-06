@@ -66,6 +66,19 @@ class NetworkPacketAnalyzerTest {
     }
 
     @Test
+    fun keepsIncompleteTcpStreamExplicitlyPendingAfterWipingSegmentBuffer() {
+        val partial = ("GET /partial HTTP/1.1\\r\\n" +
+            "Host: api.example.com\\r\\n").toByteArray(Charsets.ISO_8859_1)
+        val analyzer = NetworkPacketAnalyzer()
+        val batch = packed(ipv4Tcp(49152, 80, partial, sequence = 100L, syn = true))
+        assertEquals(1, analyzer.consumePackedBatch(batch, 4_500L))
+        assertTrue(batch.all { it == 0.toByte() })
+        val event = analyzer.drainObservations(5_000L).single()
+        assertEquals("tcp_stream_pending", event.getString("payload_classification"))
+        assertFalse(event.toString().contains("GET /partial"))
+    }
+
+    @Test
     fun extractsTlsClientHelloServerNameWithoutRetainingHandshake() {
         val serverName = "puzzles-config.37games.com".toByteArray(Charsets.US_ASCII)
         val sniEntry = byteArrayOf(0) + u16Bytes(serverName.size) + serverName
