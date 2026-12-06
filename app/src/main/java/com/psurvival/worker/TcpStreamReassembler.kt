@@ -72,16 +72,40 @@ internal class TcpStreamReassembler(
     private fun drainContiguousPending() {
         while (true) {
             val expected = expectedSequence ?: return
-            val segment = pending.remove(expected) ?: return
-            if (buffered >= maxStreamBytes) {
-                segment.fill(0)
-                completed = true
-                return
+            val exact = pending.remove(expected)
+            if (exact != null) {
+                if (buffered >= maxStreamBytes) {
+                    exact.fill(0)
+                    completed = true
+                    return
+                }
+                appendBytes(exact, 0)
+                expectedSequence = (expected + exact.size) and SEQUENCE_MASK
+                exact.fill(0)
+                if (completed) return
+                continue
             }
-            appendBytes(segment, 0)
-            expectedSequence = (expected + segment.size) and SEQUENCE_MASK
-            segment.fill(0)
-            if (completed) return
+
+            val overlapEntry = pending.entries.firstOrNull { entry ->
+                val overlap = (expected - entry.key) and SEQUENCE_MASK
+                overlap in 1L until HALF_SEQUENCE_SPACE && overlap < entry.value.size.toLong()
+            }
+            if (overlapEntry != null) {
+                val segment = pending.remove(overlapEntry.key) ?: continue
+                val overlap = ((expected - overlapEntry.key) and SEQUENCE_MASK).toInt()
+                appendBytes(segment, overlap)
+                expectedSequence = (expected + segment.size - overlap) and SEQUENCE_MASK
+                segment.fill(0)
+                if (completed) return
+                continue
+            }
+
+            val staleKeys = pending.entries.filter { entry ->
+                val overlap = (expected - entry.key) and SEQUENCE_MASK
+                overlap in 1L until HALF_SEQUENCE_SPACE && overlap >= entry.value.size.toLong()
+            }.map { it.key }
+            staleKeys.forEach { key -> pending.remove(key)?.fill(0) }
+            return
         }
     }
 
