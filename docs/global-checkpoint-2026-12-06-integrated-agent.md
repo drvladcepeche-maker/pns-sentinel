@@ -140,3 +140,43 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 3. Complete end-to-end event evidence review and validate the event bus does not leak OCR text or secrets.
 4. Obtain Redmi 10C control-channel availability, then install only the verified integrated artifact and perform bounded field validation.
 5. Produce final artifact SHA-256, signing-certificate fingerprint, versionCode/versionName and installation instructions. Only then report “ready to install”.
+
+
+## Release-candidate verification addendum — 2026-12-06 00:11 UTC
+
+### Latest branch state
+- PR #49 remains open and unmerged, one integrated build line.
+- Head: `583b20351c7c4c302943f27fe99819f5d39bd086`; 60 commits, 26 changed files.
+- Worker release target: `1.0.17-pns-sentinel`, versionCode `18`.
+
+### Signed APK candidate verified
+- GitHub Actions signed build: run `47586142976`, all steps succeeded.
+- Artifact ID: `15960851041`, artifact archive SHA-256: `aaf00ed3bce7ad3140699d5fdfcd115db8095e90b74d8fde11bae4a336668cfc`.
+- Extracted APK size: `256666569` bytes.
+- APK SHA-256: `8eb48efa6183014a4d4890f09c5f0a805b9dd8ab1a1898ee802dfe9df6162599`.
+- Package: `com.psurvival.worker.migrated`; versionCode 18; versionName `1.0.17-pns-sentinel`.
+- APK Signature Scheme v2 verified; signer certificate SHA-256: `d5cf096eb02d789c38cebe307cc90b74f891787414d5a87637018a7f69ca290c`.
+- The signer fingerprint matches the prior signed Worker build from run `47583633094`; this preserves the Android package upgrade signature chain.
+- Workflow now includes `release-metadata.txt` with APK SHA-256, size, aapt package/version metadata and full signer verification output.
+
+### Additional latest-head validation
+- Android OCR validation run `47586148422`: ONNX CPU smoke test passed; classifier tests/debug APK build were running at checkpoint time.
+- Validate run `47586148336`: Deno type-check, PNS/Telegram unit tests, Python compile/tests, unauthenticated endpoint rejection all passed; Android unit tests and debug APK build passed.
+- Isolated Supabase integration in run `47586148336` was still running PostgreSQL security tests; live Edge Function HTTP integration had not yet completed.
+- Debian local research-node test suite: 8/8 passed. Local Deno HTTP contract test for `agent_event_timeline`: passed.
+- Five local Puzzles & Survival 7.0.301 APK split files were inventoried on Debian and per-file JSON inventory reports written under `/home/debian/Downloads/pns-analysis/game-7.0.301-inventory/`.
+
+### Why this is not yet the final install-ready agent
+- The APK currently has APK inventory metadata, visual observation metadata, per-UID aggregate network counters and a shared evidence timeline. It does **not** yet have live packet capture from the Redmi 10C.
+- Debian parser supports offline PCAP/PCAPNG and IPv4/IPv6 parsing, but no live phone capture is connected to it.
+- A VPN capture implementation must preserve game connectivity, route only the selected game package, and require Android's explicit OS consent. A capture-only TUN service that drops traffic is prohibited.
+- New Worker API source accepts `agent_event_timeline`; production Supabase `pns-worker` remains deployed at v6 until the reviewed function update is explicitly deployed. Do not silently deploy production functions.
+- Redmi 10C Worker still reports installed version `1.0.15-pns-sentinel`; no 1.0.17 install has been performed. Remote ADB/Desktop Commander device control is still not confirmed.
+- Therefore artifact `1.0.17` is a signed release candidate, **not** the final integrated agent install candidate. Do not ask the user to install this pre-release yet.
+
+### Remaining release blockers
+1. Implement and test a connectivity-preserving, per-app live network capture path with safe handling of payloads/secrets; keep it opt-in and gated by Android VPN consent.
+2. Complete live packet/flow evidence correlation with APK and visual events.
+3. Complete isolated Supabase HTTP integration test and review the production Edge Function deployment scope.
+4. Obtain explicit deployment approval for the Worker API evidence allowlist update before the APK emits `agent_event_timeline` to production.
+5. Install the final signed APK on Redmi 10C, verify upgrade signature/version/heartbeat, then run bounded live field checks.
