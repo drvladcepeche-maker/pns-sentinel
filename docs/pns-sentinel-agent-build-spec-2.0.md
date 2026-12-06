@@ -197,3 +197,17 @@ Known limitations still to close:
 - IPv4 non-initial fragments are skipped; IPv6 fragment packets with non-zero offsets are skipped. Unsupported IP protocols are not decoded.
 - This source-level implementation has not yet passed the latest native patch build, Kotlin unit tests or Redmi 10C field validation at this checkpoint.
 - Do not describe the live analyzer as a complete game protocol decoder. Custom JuFeng frame parsing and command correlation remain pending static/runtime corroboration.
+
+
+## 15. Bounded live TCP stream reassembly — 2026-12-06
+
+The live Android analyzer now includes a per-flow/per-direction TCP reassembler:
+- Tracks 32-bit TCP sequence numbers modulo 2^32.
+- Handles contiguous segments, out-of-order segments, retransmission overlap and sequence wraparound within a bounded pending window.
+- Maximum contiguous stream buffer is 16 KiB per direction; pending segment count is capped at 32.
+- Protocol classification runs against the reassembled byte stream, allowing HTTP headers and TLS ClientHello/SNI to be recognized when split across TCP packets.
+- If a stream remains unclassified at the cap, it is classified opaque/incomplete; no raw payload is exported.
+- Raw stream buffers and pending segments are zeroed after classification, on FIN/RST, on flow eviction, on service stop, and after 30 seconds of flow inactivity.
+- Added unit tests for out-of-order segments, overlapping retransmission, sequence wraparound, reset and split HTTP header redaction.
+
+The reassembler and integration are source-complete but still require latest-head Android unit/NDK/signed-build CI and Redmi 10C field validation. UDP payloads are classified per datagram; DNS names and QUIC hints are metadata only. This does not decrypt TLS or decode proprietary game payloads.
