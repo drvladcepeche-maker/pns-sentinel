@@ -400,7 +400,7 @@ internal class NetworkPacketAnalyzer {
     private fun parseHttpMetadata(payload: ByteArray): PayloadDetails? {
         if (payload.size < 8) return null
         val sample = String(payload, 0, minOf(payload.size, 2048), Charsets.ISO_8859_1)
-        if (!sample.contains("\\r\\n\\r\\n")) return null
+        if (!sample.contains("\r\n\r\n")) return null
         val firstLine = sample.substringBefore("\r\n")
         val request = Regex("^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) ([^ ]+) HTTP/1\\.[01]$").matchEntire(firstLine)
         if (request != null) {
