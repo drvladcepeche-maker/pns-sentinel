@@ -121,7 +121,11 @@ native_get_tap_dropped (JNIEnv *env, jobject thiz)
 
 replace_once(
     jni_c,
-    '    thread_joinable = 0;\\n    atomic_store_explicit (&is_running, 0, memory_order_release);\\nexit:',
-    '    thread_joinable = 0;\\n    atomic_store_explicit (&is_running, 0, memory_order_release);\\n'
-    '    pns_packet_tap_reset ();\\nexit:',
+    """    thread_joinable = 0;
+    atomic_store_explicit (&is_running, 0, memory_order_release);
+exit:""",
+    """    thread_joinable = 0;
+    atomic_store_explicit (&is_running, 0, memory_order_release);
+    pns_packet_tap_reset ();
+exit:""",
 )
