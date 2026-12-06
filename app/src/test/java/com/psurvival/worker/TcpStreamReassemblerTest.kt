@@ -38,6 +38,18 @@ class TcpStreamReassemblerTest {
     }
 
     @Test
+    fun resetWipesOldStreamAndAllowsFreshSequence() {
+        val stream = TcpStreamReassembler()
+        val first = stream.append(10L, false, "old-secret".toByteArray())
+        first?.fill(0)
+        stream.reset()
+        val fresh = stream.append(900L, false, "new".toByteArray())
+        assertArrayEquals("new".toByteArray(), fresh)
+        fresh?.fill(0)
+        assertEquals(3, stream.size())
+    }
+
+    @Test
     fun handlesSequenceNumberWrapAround() {
         val stream = TcpStreamReassembler()
         assertNull(stream.append(0xffff_fffeL, true, byteArrayOf()))
