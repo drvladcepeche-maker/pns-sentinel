@@ -36,6 +36,11 @@ SERVER="$WORK/hev-socks5-server"
 clone_pinned "hev-socks5-tunnel" "2.20.0" "75dbc1e9ace6c70d3d1b94df7c283efe1de7effc" "$TUNNEL"
 clone_pinned "hev-socks5-server" "2.14.0" "c99cc444098608f2b903cb5c450f9d86c5635220" "$SERVER"
 
+# Apply the bounded in-memory packet tap; no PCAP or raw packet file is written.
+cp "$ROOT/third_party/network-native/pns-packet-tap.c" "$TUNNEL/src/"
+cp "$ROOT/third_party/network-native/pns-packet-tap.h" "$TUNNEL/src/"
+python3 "$ROOT/scripts/patch-hev-packet-tap.py" "$TUNNEL"
+
 "$NDK/ndk-build" -C "$TUNNEL" NDK_PROJECT_PATH="$TUNNEL" APP_BUILD_SCRIPT="$TUNNEL/Android.mk" NDK_APPLICATION_MK="$TUNNEL/Application.mk" APP_ABI=arm64-v8a APP_PLATFORM=android-29 NDK_LIBS_OUT="$WORK/tunnel-libs" NDK_OUT="$WORK/tunnel-obj" V=1
 "$NDK/ndk-build" -C "$SERVER" NDK_PROJECT_PATH="$SERVER" APP_BUILD_SCRIPT="$SERVER/Android.mk" NDK_APPLICATION_MK="$SERVER/Application.mk" APP_ABI=arm64-v8a APP_PLATFORM=android-29 NDK_LIBS_OUT="$WORK/server-libs" NDK_OUT="$WORK/server-obj" APP_CFLAGS="-O3 -DPKGNAME=com/psurvival/worker/nativebridge -DCLSNAME=PnsSocks5Server" V=1
 
