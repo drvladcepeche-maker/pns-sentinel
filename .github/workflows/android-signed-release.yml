@@ -78,6 +78,18 @@ jobs:
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
 
+      - name: Record release metadata and APK SHA-256
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          {
+            echo "APK_SHA256=$(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "APK_SIZE_BYTES=$(stat -c '%s' "$APK")"
+            echo "PACKAGE_METADATA=$( "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 1 )"
+            echo "SIGNATURE_VERIFICATION:"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          } > app/build/outputs/apk/release/release-metadata.txt
+          cat app/build/outputs/apk/release/release-metadata.txt
+
       - name: Verify OpenCV ARM64 native library compatibility
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
@@ -108,7 +120,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pns-sentinel-worker-signed-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/release-metadata.txt
           if-no-files-found: error
           retention-days: 30
 
