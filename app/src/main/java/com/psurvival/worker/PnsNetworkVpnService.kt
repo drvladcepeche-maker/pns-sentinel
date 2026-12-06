@@ -107,7 +107,15 @@ class PnsNetworkVpnService : VpnService() {
         }
 
         try {
-            startForeground(NOTIFICATION_ID, buildNotification())
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, buildNotification())
+            }
             val serverConfig = File(filesDir, "pns-local-socks5.yml")
             serverConfig.writeText(
                 "main:\n" +
@@ -242,7 +250,7 @@ class PnsNetworkVpnService : VpnService() {
         return builder
             .setContentTitle("PNS Sentinel network diagnostics")
             .setContentText("Перенаправление включено только для выбранной игры")
-            .setSmallIcon(android.R.drawable.stat_sys_vpn_ic)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setOngoing(true)
             .build()
     }
