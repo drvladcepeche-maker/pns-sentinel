@@ -218,3 +218,22 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 - No packet tap, PCAP export, on-device TCP reassembly, payload redaction/decoding or runtime payload correlation is implemented yet.
 - This VPN forwarding foundation must not be presented as completed packet capture or full Network Intelligence. It remains disabled until the user explicitly starts it and approves Android's system VPN consent.
 - Next engineering gate: complete native CI build; fix all compilation/linking/runtime failures; add a bounded in-memory packet tap with secret-safe analysis and no raw payload persistence; validate DNS/TCP/UDP/QUIC/IPv4/IPv6 and immediate stop/recovery on Redmi 10C before considering release readiness.
+
+
+## Packet tap implementation checkpoint — 2026-12-06 00:30 UTC
+
+### Implemented in source
+- Added a bounded native packet ring to the pinned HevSocks5Tunnel source through a reproducible patch script. Capacity 512 slots; max 2,048 bytes per packet; overflow drops/zeroes the oldest slot and increments a counter.
+- Tap records both game-to-network TUN packets and network-to-game packets after successful TUN writes.
+- JNI exposes a one-second drain API and cumulative dropped-packet counter. Native ring slots are zeroed on drain and reset at tunnel start/stop.
+- Android Kotlin analyzer parses IPv4/IPv6 TCP/UDP packet headers and aggregates per-flow endpoint/packet/byte metadata.
+- Safe protocol metadata extraction: DNS question names, HTTP method/host/path with query removed and identifier-like path segments redacted, TLS ClientHello SNI where fully present in a single packet, TLS application-data classification, QUIC version hints, and heuristic 2-/4-byte length-prefix candidates.
+- Raw Java packet batch is wiped in a finally block after parsing. Native scratch buffers and ring slots are zeroed. No PCAP or raw payload file is written. Authorization, Cookie, Set-Cookie, HTTP bodies and credential values are not emitted.
+- Added unit tests for DNS query extraction, HTTP metadata redaction and TLS SNI extraction. Added explicit foreground notification permission request before VPN start on Android 13+.
+
+### Validation and current defect
+- A prior signed APK with the VPN forwarding foundation passed native build, Kotlin/Gradle packaging and APK signature checks (workflow 47587260731; APK SHA-256 28e975e3366c56f692d8765a5438f9d8694c03e5680a829da65bb52fee07e21d). It predates the packet tap and is superseded.
+- First packet-tap native CI attempt failed because the Python patch script's JNI registration anchor did not match the pinned upstream source. The failure is localized and has been corrected using a regex-anchored patch.
+- The corrected native patch and analyzer/tests have not yet passed CI at this checkpoint. Latest head continues to run/queue workflows.
+- Live TCP stream reassembly on Android is still missing. Segmented TLS/HTTP handshake metadata may be incomplete/opaque; non-initial IP fragments are skipped. Debian offline PCAP stream reconstruction remains available for separately acquired captures.
+- No VPN was activated, no routing was changed and no APK was installed on Redmi 10C. The phone remains on Worker 1.0.15 according to its last confirmed Supabase heartbeat.
