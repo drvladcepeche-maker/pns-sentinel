@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.VpnService
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -229,6 +230,28 @@ class MainActivity : Activity() {
                     .onFailure { status.text = "Не удалось открыть Usage Access: ${it.message}" }
             }
         }, matchWidth())
+        root.addView(TextView(this).apply {
+            text = "Сетевой канал диагностики"
+            textSize = 20f
+        }, matchWidth())
+        root.addView(TextView(this).apply {
+            text = "Канал перенаправляет трафик только выбранной игры через локальный SOCKS5-маршрутизатор. Остальные приложения и соединение Worker не перенаправляются. Запуск требует системного разрешения Android. На этом этапе передаются только счётчики туннеля, содержимое пакетов не сохраняется."
+            textSize = 14f
+        }, matchWidth())
+        root.addView(Button(this).apply {
+            text = "Запустить сетевой канал выбранной игры"
+            setOnClickListener { requestNetworkDiagnostics() }
+        }, matchWidth())
+        root.addView(Button(this).apply {
+            text = "Остановить сетевой канал"
+            setOnClickListener {
+                val stop = Intent(this@MainActivity, PnsNetworkVpnService::class.java)
+                    .setAction(PnsNetworkVpnService.ACTION_STOP)
+                startService(stop)
+                status.text = "Отправлена команда остановки сетевого канала."
+            }
+        }, matchWidth())
+
         root.addView(Button(this).apply {
             text = "Проверить доступность API"
             setOnClickListener {
@@ -258,6 +281,46 @@ class MainActivity : Activity() {
             addView(root)
         }
         setContentView(scrollView)
+    }
+
+    private fun requestNetworkDiagnostics() {
+        val target = selectedGamePackage()
+        if (target == packageName) {
+            status.text = "Нельзя перенаправлять сам Worker через его диагностический туннель."
+            return
+        }
+        val permission = VpnService.prepare(this)
+        if (permission != null) {
+            startActivityForResult(permission, NETWORK_VPN_REQUEST_CODE)
+        } else {
+            startNetworkDiagnosticsService()
+        }
+    }
+
+    private fun startNetworkDiagnosticsService() {
+        val intent = Intent(this, PnsNetworkVpnService::class.java)
+            .setAction(PnsNetworkVpnService.ACTION_START)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            status.text = "Запрос запуска сетевого канала отправлен. Android покажет постоянное уведомление при активном туннеле."
+        } catch (error: Exception) {
+            status.text = "Не удалось запустить сетевой канал: ${error.message}"
+        }
+    }
+
+    @Deprecated("Uses the Android VPN consent activity result contract")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != NETWORK_VPN_REQUEST_CODE) return
+        if (resultCode == Activity.RESULT_OK) {
+            startNetworkDiagnosticsService()
+        } else {
+            status.text = "Разрешение Android на VPN не предоставлено; сетевой канал не запускался."
+        }
     }
 
     private fun pairWithSentinel() {
@@ -380,6 +443,10 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             "Не удалось открыть игру: ${error.message}"
         }
+    }
+
+    companion object {
+        private const val NETWORK_VPN_REQUEST_CODE = 7401
     }
 
     private fun matchWidth() = LinearLayout.LayoutParams(
