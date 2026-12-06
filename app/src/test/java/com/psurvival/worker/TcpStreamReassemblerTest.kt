@@ -28,6 +28,16 @@ class TcpStreamReassemblerTest {
     }
 
     @Test
+    fun mergesOverlappingOutOfOrderSegment() {
+        val stream = TcpStreamReassembler()
+        assertNull(stream.append(100L, false, byteArrayOf()))
+        assertNull(stream.append(105L, false, "fghij".toByteArray()))
+        val assembled = stream.append(100L, false, "abcdef".toByteArray())
+        assertArrayEquals("abcdefghij".toByteArray(), assembled)
+        assembled?.fill(0)
+    }
+
+    @Test
     fun handlesSequenceNumberWrapAround() {
         val stream = TcpStreamReassembler()
         assertNull(stream.append(0xffff_fffeL, true, byteArrayOf()))
