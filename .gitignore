@@ -3,3 +3,7 @@
 !.env.example
 supabase/.temp/
 .DS_Store
+
+# Generated arm64 native VPN/SOCKS libraries (built from pinned upstream source in CI)
+app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so
+app/src/main/jniLibs/arm64-v8a/libhev-socks5-server.so
