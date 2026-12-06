@@ -72,7 +72,7 @@ replace_once(
 static jbyteArray
 native_drain_packets (JNIEnv *env, jobject thiz)
 {
-    const size_t capacity = 540672;
+    const size_t capacity = 1100000;
     uint8_t *buffer = malloc (capacity);
     size_t length;
     jbyteArray result;
@@ -97,4 +97,11 @@ native_get_tap_dropped (JNIEnv *env, jobject thiz)
 }
 
 #endif /* ANDROID */''',
+)
+
+replace_once(
+    jni_c,
+    '    thread_joinable = 0;\\n    atomic_store_explicit (&is_running, 0, memory_order_release);\\nexit:',
+    '    thread_joinable = 0;\\n    atomic_store_explicit (&is_running, 0, memory_order_release);\\n'
+    '    pns_packet_tap_reset ();\\nexit:',
 )
