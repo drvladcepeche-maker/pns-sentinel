@@ -256,6 +256,7 @@ class PnsNetworkVpnService : VpnService() {
 
     override fun onDestroy() {
         stopTunnel()
+        startupExecutor.shutdownNow()
         super.onDestroy()
     }
 
