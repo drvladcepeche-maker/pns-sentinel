@@ -23,3 +23,9 @@ The opt-in Android per-app forwarding path uses two upstream MIT-licensed native
 - Full packet metadata/payload analysis and redaction remain a separate release gate; do not describe this forwarding layer alone as complete Network Intelligence.
 
 The application includes the upstream license texts alongside this notice.
+
+## PNS in-memory packet tap patch
+
+The build script applies scripts/patch-hev-packet-tap.py to the pinned HevSocks5Tunnel checkout and copies pns-packet-tap.c/.h into its source tree before NDK compilation. The tap is a bounded 512-slot, 2,048-byte-per-packet memory ring. It records both TUN directions, wipes slots after draining, wipes the ring on stop/start, and exposes a drop counter. The Android process drains it once per second.
+
+NetworkPacketAnalyzer emits only safe flow metadata: endpoints, counters, DNS query name, HTTP method/host/path without query, TLS ClientHello SNI when present in one packet, TLS/QUIC encrypted classification and heuristic length-prefix candidates. It does not persist raw packet bytes, HTTP headers/bodies, authorization, cookies or credentials. TCP stream reassembly remains an open implementation item; segmented TLS/HTTP handshakes may be classified as incomplete/opaque.
