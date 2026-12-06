@@ -1,0 +1,39 @@
+package com.psurvival.worker
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TcpStreamReassemblerTest {
+    @Test
+    fun reassemblesOutOfOrderSegmentsAfterSyn() {
+        val stream = TcpStreamReassembler()
+        assertNull(stream.append(100L, true, byteArrayOf()))
+        assertNull(stream.append(106L, false, "world".toByteArray()))
+        val assembled = stream.append(101L, false, "hello".toByteArray())
+        assertArrayEquals("helloworld".toByteArray(), assembled)
+        assembled?.fill(0)
+        assertEquals(10, stream.size())
+    }
+
+    @Test
+    fun skipsRetransmittedOverlap() {
+        val stream = TcpStreamReassembler()
+        val first = stream.append(10L, false, "hello".toByteArray())
+        first?.fill(0)
+        val second = stream.append(12L, false, "llo world".toByteArray())
+        assertArrayEquals("hello world".toByteArray(), second)
+        second?.fill(0)
+    }
+
+    @Test
+    fun handlesSequenceNumberWrapAround() {
+        val stream = TcpStreamReassembler()
+        assertNull(stream.append(0xffff_fffeL, true, byteArrayOf()))
+        assertNull(stream.append(1L, false, "cd".toByteArray()))
+        val assembled = stream.append(0xffff_ffffL, false, "ab".toByteArray())
+        assertArrayEquals("abcd".toByteArray(), assembled)
+        assembled?.fill(0)
+    }
+}
