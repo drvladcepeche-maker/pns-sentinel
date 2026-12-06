@@ -33,7 +33,8 @@ import java.util.concurrent.Executors
  * Only the selected game package is routed into the TUN. The Worker app and its
  * local SOCKS5 forwarder are not in the allowed-app set, so their outbound
  * sockets use the underlying Android network and cannot loop back into the TUN.
- * This service reports tunnel counters only; it does not persist packet payloads.
+ * A bounded in-memory packet tap emits safe flow/protocol metadata only. Raw packet
+ * payloads are wiped after parsing and are never written to disk or uploaded.
  */
 class PnsNetworkVpnService : VpnService() {
     companion object {
