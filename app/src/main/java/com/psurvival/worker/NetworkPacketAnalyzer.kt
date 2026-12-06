@@ -180,6 +180,7 @@ internal class NetworkPacketAnalyzer {
         if (packet.key.protocol == "tcp") {
             val stream = if (packet.direction == DIRECTION_GAME_TO_NETWORK) flow.txStream else flow.rxStream
             val segment = packet.tcpPayload ?: ByteArray(0)
+            val hasSegmentPayload = segment.isNotEmpty()
             val assembled = try {
                 stream.append(packet.tcpSequence ?: 0L, packet.tcpSyn, segment)
             } finally {
@@ -197,7 +198,7 @@ internal class NetworkPacketAnalyzer {
                 } else if (flow.classification == "no_payload") {
                     flow.classification = "tcp_stream_pending"
                 }
-            } else if (segment.isNotEmpty() && flow.classification == "no_payload") {
+            } else if (hasSegmentPayload && flow.classification == "no_payload") {
                 flow.classification = "tcp_stream_pending"
             }
             if (packet.tcpClose) {
