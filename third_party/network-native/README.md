@@ -19,8 +19,10 @@ The opt-in Android per-app forwarding path uses two upstream MIT-licensed native
 - The SOCKS5 server binds only to 127.0.0.1.
 - The VPN service is opt-in and has a persistent Android notification and explicit stop control.
 - If the proxy listener or native TUN worker fails to start, the service tears down the TUN and local proxy.
-- This stage reports tunnel packet/byte counters only. It does not persist packet payloads, decrypt TLS, or modify game traffic.
-- Full packet metadata/payload analysis and redaction remain a separate release gate; do not describe this forwarding layer alone as complete Network Intelligence.
+- The native tunnel now feeds a bounded in-memory packet tap (512 slots, 2,048 bytes per packet) for both TUN directions. The Android analyzer extracts safe flow metadata and wipes packet batches after parsing; no PCAP/raw payload file is written.
+- Android TCP streams are reassembled per flow and direction with modulo-2^32 sequence handling, retransmission overlap, bounded out-of-order buffering (32 segments), a 16 KiB stream cap and a 64-flow cap. Buffers are wiped on classification, close/reset, eviction, stop and idle timeout.
+- DNS names, redacted HTTP request metadata, TLS SNI when the ClientHello is available, QUIC classification/version hints and heuristic length-prefix candidates are supported. TLS/QUIC application payloads remain encrypted; no TLS decryption, credential extraction or traffic modification is performed.
+- This implementation is not yet field-validated on Redmi 10C. DNS/TCP/UDP/QUIC, IPv4/IPv6 connectivity, failure recovery and route restoration remain release gates; do not describe CI success as proof of live-device correctness.
 
 The application includes the upstream license texts alongside this notice.
 
