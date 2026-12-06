@@ -1,4 +1,8 @@
 name: Validate PNS Sentinel and Telegram relay
+concurrency:
+  group: pns-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
