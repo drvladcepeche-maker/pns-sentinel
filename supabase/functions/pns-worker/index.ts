@@ -22,6 +22,7 @@ const EVIDENCE_TYPES = new Set([
   "ocr",
   "screen_classification",
   "worker_diagnostic",
+  "agent_event_timeline",
 ]);
 
 function hasExactKeys(
