@@ -188,3 +188,33 @@ The previously referenced separate list of 66 reusable projects and a 99-source 
 - Latest signed release workflow run `47586142976`: all jobs passed, including release build/sign, aapt version metadata, APK SHA-256, signer verification, OpenCV ARM64 compatibility, Tesseract model, PaddleOCR models, artifact upload and signing-material cleanup.
 - The release artifact ZIP was downloaded and inspected. Its `release-metadata.txt` matches the extracted APK hash, package, versionCode/versionName and signer certificate.
 - The signed 1.0.17 candidate is technically installable and upgrade-signature compatible, but it remains a pre-release candidate rather than the requested final three-channel agent because live on-device packet capture and production API deployment are still outstanding.
+
+## Continued implementation checkpoint — 2026-12-06 00:21 UTC
+
+### Device reachability
+- Desktop Commander reports Debian online and Redmi10c/localhost online.
+- Redmi10c shell is Termux on Android 13, model 220333QNY. pm list packages confirms both com.psurvival.worker.migrated and com.global.ztmslg are installed.
+- Supabase heartbeat at 2026-12-06 00:15:05 UTC still reports Worker appVersion 1.0.15-pns-sentinel; do not assume 1.0.17 was installed.
+- Termux adb devices -l returned an empty device list; no ADB transport was established. No package install or routing change was performed.
+
+### Android event timeline correction
+- Reinspection found AgentEventBus.publishRuntimeSnapshot(current) was implemented but never called by the live runtime monitor. Thus earlier timeline evidence could contain visual events but omit actual APK/network runtime samples.
+- Fixed WorkerAccessibilityService to publish sanitized installed-game package/version metadata and per-UID aggregate counters into the bus.
+- Added per-sample RX/TX delta events (only aggregate counts; no payload).
+- Changed runtime monitor executor to scheduled background execution and sample every 15 seconds only while the selected game is foregrounded.
+- The prior Android CI/test runs predate these commits; latest-head CI must validate them.
+
+### Consent-gated per-app forwarding foundation added
+- Added PnsNetworkVpnService with explicit start/stop UI controls and Android VPN consent request.
+- Uses Builder.addAllowedApplication(selectedGamePackage), default IPv4/IPv6 routes, current network DNS servers, and a loopback SOCKS5 server on 127.0.0.1:1080.
+- Pinned native forwarding dependencies: HevSocks5Tunnel 2.20.0 (commit 75dbc1e9ace6c70d3d1b94df7c283efe1de7effc) and HevSocks5Server 2.14.0 (commit c99cc444098608f2b903cb5c450f9d86c5635220), both MIT-licensed; license texts are included.
+- Added CI build script scripts/build-network-tunnel-android.sh to compile arm64-v8a native libraries from those exact source commits and package them as generated jniLibs.
+- The local Worker app is excluded from the VPN allowed-app set; its SOCKS server uses the underlying network directly to avoid a TUN loop.
+- Startup verifies local SOCKS listener readiness and TUN worker liveness. Failure and stop paths tear down TUN/proxy and foreground notification.
+- Emits tunnel packet/byte counters to the shared event bus; does not persist raw packet payloads.
+
+### Current validation status
+- Latest Android/native build workflow jobs are queued as of this checkpoint. Native build, Kotlin compilation, APK packaging, signer verification and on-device forwarding have not yet been confirmed for this implementation.
+- No packet tap, PCAP export, on-device TCP reassembly, payload redaction/decoding or runtime payload correlation is implemented yet.
+- This VPN forwarding foundation must not be presented as completed packet capture or full Network Intelligence. It remains disabled until the user explicitly starts it and approves Android's system VPN consent.
+- Next engineering gate: complete native CI build; fix all compilation/linking/runtime failures; add a bounded in-memory packet tap with secret-safe analysis and no raw payload persistence; validate DNS/TCP/UDP/QUIC/IPv4/IPv6 and immediate stop/recovery on Redmi 10C before considering release readiness.
